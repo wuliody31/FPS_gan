@@ -149,7 +149,9 @@ namespace FPSGan.Squad
                 Random.Range(-aimErrorDeg, aimErrorDeg),
                 0f) * dir;
 
-            if (Physics.Raycast(origin, dir.normalized, out var hit, engageRange + 5f))
+            SquadNoise.ReportLoud(transform.position);
+
+            if (Physics.Raycast(origin, dir.normalized, out var hit, engageRange + 5f, ~0, QueryTriggerInteraction.Ignore))
             {
                 LastHitName = hit.collider.name;
                 var dmg = hit.collider.GetComponentInParent<IDamageable>();
@@ -179,10 +181,23 @@ namespace FPSGan.Squad
             {
                 var oh = dog.GetComponent<Health>();
                 if (oh == null || oh.IsDead) continue;
+                // 不打还没发现小队的敌人：潜行时由队长决定什么时候开第一枪
+                if (dog.IsUnaware) continue;
                 float d = Vector3.Distance(transform.position, dog.transform.position);
                 if (d < bestDist) { bestDist = d; best = dog.transform; }
             }
             return best;
+        }
+
+        /// <summary>测试用：把队友瞬移到指定位置。</summary>
+        public void DebugPlace(Vector3 position)
+        {
+            if (agent.enabled && agent.isOnNavMesh)
+            {
+                agent.Warp(position);
+                agent.ResetPath();
+            }
+            else transform.position = position + Vector3.up * agent.baseOffset;
         }
 
         void Die()

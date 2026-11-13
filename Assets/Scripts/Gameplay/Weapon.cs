@@ -33,39 +33,45 @@ namespace FPSGan.Gameplay
 
         public System.Action Fired;   // 敌人/导演侦测用（暴露）
         public System.Action<Vector3, Vector3> Tracer; // (from, to) 视觉
-        public System.Action<IDamageable, float> Hit;  // (目标, 伤害) 命中反馈
+        public System.Action<IDamageable, float> Hit;  // (目标, 实际伤害) 命中反馈
+        public System.Action<Vector3, Vector3, bool> Impact; // (落点, 法线, 是否打在角色身上)
 
         float nextFireTime;
         float reloadEndTime;
+        bool automated;
 
         void Awake()
         {
             MagAmmo = magSize;
             if (cam == null) cam = GetComponentInChildren<Camera>();
-            Fired += () => FPSGan.AI.PlayerNoise.LastFireTime = Time.time;
+            automated = Core.DevFlags.Automated;
+            Fired += () =>
+            {
+                SquadNoise.ReportLoud(transform.position);
+                // 第一次开火即视为潜行结束（SPEC §4.1 步骤 0）
+                Core.GameState.Instance?.NotifyDetected("gunfire");
+            };
         }
 
         void Update()
         {
+            // 换弹计时不依赖输入设备：没有键鼠（bot / headless）时也要能换完弹
+            if (IsReloading && Time.time >= reloadEndTime)
+                FinishReload();
+
+            // 自检 / bot 在跑时不读真实键鼠：否则旁边有人用电脑，点一下鼠标就会开火
+            if (automated) return;
+
             var kb = Keyboard.current;
             var mouse = Mouse.current;
-            if (kb == null) return;
+            if (kb == null || mouse == null) return;
 
             if (kb.rKey.wasPressedThisFrame) StartReload();
-
-            if (mouse == null)
-            {
-                // 无鼠标（headless/测试）时留一个代码触发口
-                return;
-            }
 
             IsAiming = mouse.rightButton.isPressed;
 
             if (mouse.leftButton.isPressed && Time.time >= nextFireTime)
                 TryFire();
-
-            if (IsReloading && Time.time >= reloadEndTime)
-                FinishReload();
         }
 
         public void StartReload()
@@ -91,9 +97,6 @@ namespace FPSGan.Gameplay
             if (IsReloading) return;
             if (MagAmmo <= 0) { StartReload(); return; }
 
-            nextFireTime = Time.time + 60f / roundsPerMinute;
-            MagAmmo--;
-
             Vector3 origin = cam != null ? cam.transform.position : transform.position;
             Vector3 dir = cam != null ? cam.transform.forward : transform.forward;
             float spread = baseSpreadDeg * (IsAiming ? adsSpreadMultiplier : 1f);
@@ -102,48 +105,42 @@ namespace FPSGan.Gameplay
                 Random.Range(-spread, spread),
                 0f) * dir;
 
+            Shoot(origin, dir);
+        }
+
+        /// <summary>bot / 测试用：直接朝一个点开一枪（无散布，同样触发全部事件）。</summary>
+        public void FireAt(Vector3 point)
+        {
+            if (Time.time < nextFireTime || MagAmmo <= 0 || IsReloading) return;
+            Vector3 origin = cam != null ? cam.transform.position : transform.position;
+            Shoot(origin, (point - origin).normalized);
+        }
+
+        void Shoot(Vector3 origin, Vector3 dir)
+        {
+            nextFireTime = Time.time + 60f / roundsPerMinute;
+            MagAmmo--;
+
             Vector3 end = origin + dir * range;
             if (Physics.Raycast(origin, dir, out var hit, range, hitMask, QueryTriggerInteraction.Ignore))
             {
                 end = hit.point;
-                if (TryDamage(hit, out var dmg))
-                    Hit?.Invoke(dmg, damage * MultiplierFor(hit.collider));
+                var target = hit.collider.GetComponentInParent<IDamageable>();
+                if (target != null && !target.IsDead && !SquadRegistry.IsMember(target as Health)) // 子弹不伤小队成员
+                {
+                    // 倍率要在结算前取：结算会改变目标状态（未察觉 → 死亡），之后再取就不对了
+                    float dealt = damage * MultiplierFor(hit.collider);
+                    target.TakeDamage(dealt, hit.point, hit.normal, gameObject);
+                    Hit?.Invoke(target, dealt);
+                }
+                Impact?.Invoke(hit.point, hit.normal, target != null);
             }
 
-            Vector3 from = muzzle != null ? muzzle.position : origin;
-            Tracer?.Invoke(from, end);
-            Fired?.Invoke();
-        }
-
-        /// <summary>测试 / bot 用：直接朝一个点开一枪（同样触发反馈事件）。</summary>
-        public void FireAt(Vector3 point)
-        {
-            if (Time.time < nextFireTime || MagAmmo <= 0 || IsReloading) return;
-            nextFireTime = Time.time + 60f / roundsPerMinute;
-            MagAmmo--;
-            Vector3 origin = cam != null ? cam.transform.position : transform.position;
-            Vector3 dir = (point - origin).normalized;
-            Vector3 end = point;
-            if (Physics.Raycast(origin, dir, out var hit, range, hitMask, QueryTriggerInteraction.Ignore))
-            {
-                end = hit.point;
-                if (TryDamage(hit, out var dmg))
-                    Hit?.Invoke(dmg, damage * MultiplierFor(hit.collider));
-            }
             Tracer?.Invoke(muzzle != null ? muzzle.position : origin, end);
             Fired?.Invoke();
         }
 
-        /// <summary>结算伤害：查询 IDamageModifier（暗杀 / 打翻倍率）后调用。</summary>
-        bool TryDamage(RaycastHit hit, out IDamageable dmg)
-        {
-            dmg = hit.collider.GetComponentInParent<IDamageable>();
-            if (dmg == null || dmg.IsDead) return false;
-            if (SquadRegistry.IsMember(dmg as Health)) return false; // 子弹不伤小队成员
-            dmg.TakeDamage(damage * MultiplierFor(hit.collider), hit.point, hit.normal, gameObject);
-            return true;
-        }
-
+        /// <summary>受击方的伤害倍率（暗杀 ×3、打翻 ×1.5）。</summary>
         float MultiplierFor(Collider col)
         {
             var mod = col.GetComponentInParent<IDamageModifier>();

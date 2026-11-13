@@ -296,20 +296,29 @@ namespace FPSGan.Core
             var dogsRoot = new GameObject("Dogs").transform;
             dogsRoot.SetParent(root, false);
 
-            var routes = config.patrolRoutes.Length > 0 ? config.patrolRoutes : null;
-            int count = 4;
-            for (int i = 0; i < count; i++)
+            // 一条巡逻路线一只狗，出生在路线的第一个点、面朝第二个点
+            var routes = config.patrolRoutes;
+            for (int i = 0; i < routes.Length; i++)
             {
-                var routeWaypoints = routes != null ? routes[i % routes.Length].waypoints : new Vector3[0];
-                Vector3 spawn = routeWaypoints.Length > 0 ? routeWaypoints[0] : new Vector3(i * 3f, 0f, -40f);
+                var waypoints = routes[i].waypoints;
+                if (waypoints == null || waypoints.Length == 0) continue;
+
+                Vector3 spawn = waypoints[0];
                 var dog = CreateDog(dogsRoot, spawn, $"Dog_{i}");
                 var ai = dog.GetComponent<AI.DogAI>();
-                ai.GroupSize = count;
-                ai.GroupIndex = i;
-                ai.patrolWaypoints = routeWaypoints;
+                ai.groupSize = routes.Length;
+                ai.groupIndex = i;
+                ai.patrolWaypoints = waypoints;
 
                 if (UnityEngine.AI.NavMesh.SamplePosition(spawn, out var navHit, 10f, UnityEngine.AI.NavMesh.AllAreas))
                     dog.transform.position = navHit.position + Vector3.up * 0.5f; // 与 DogAI 的 baseOffset 一致
+
+                if (waypoints.Length > 1)
+                {
+                    Vector3 facing = waypoints[1] - waypoints[0];
+                    facing.y = 0f;
+                    if (facing.sqrMagnitude > 0.001f) dog.transform.rotation = Quaternion.LookRotation(facing);
+                }
             }
         }
 

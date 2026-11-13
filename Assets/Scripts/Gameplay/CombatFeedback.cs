@@ -34,7 +34,15 @@ namespace FPSGan.Gameplay
         Material decalMat;
         Material tracerMat;
 
-        public int DecalCount => decals.Count;
+        public int DecalCount
+        {
+            get
+            {
+                int n = 0;
+                foreach (var d in decals) if (d != null) n++;
+                return n;
+            }
+        }
         public int ActiveTracers => tracers.Count;
 
         static Texture2D pixel;
@@ -96,6 +104,7 @@ namespace FPSGan.Gameplay
             weapon = w;
             weapon.Tracer += OnTracer;
             weapon.Hit += OnHit;
+            weapon.Impact += OnImpact;
         }
 
         void UnbindWeapon()
@@ -103,6 +112,7 @@ namespace FPSGan.Gameplay
             if (weapon == null) return;
             weapon.Tracer -= OnTracer;
             weapon.Hit -= OnHit;
+            weapon.Impact -= OnImpact;
             weapon = null;
         }
 
@@ -116,8 +126,12 @@ namespace FPSGan.Gameplay
             line.SetPosition(1, to);
             line.enabled = true;
             tracers.Add(new TracerShot { line = line, endTime = Time.time + tracerLife });
+        }
 
-            SpawnDecal(to);
+        /// <summary>弹孔只贴在场景几何体上：没打中东西不贴，打在角色身上也不贴（角色会动，贴上去会留在原地）。</summary>
+        void OnImpact(Vector3 point, Vector3 normal, bool hitCharacter)
+        {
+            if (!hitCharacter) SpawnDecal(point, normal);
         }
 
         LineRenderer GetTracerLine()
@@ -141,17 +155,21 @@ namespace FPSGan.Gameplay
             return lr;
         }
 
-        void SpawnDecal(Vector3 point)
+        void SpawnDecal(Vector3 point, Vector3 normal)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
             go.name = "BulletHole";
-            Destroy(go.GetComponent<Collider>());
-            go.transform.position = point + Vector3.up * 0.002f;
+            var col = go.GetComponent<Collider>();
+            col.enabled = false; // Destroy 要到帧末才生效，先关掉，免得同一帧的射线打到它
+            Destroy(col);
+            go.transform.SetParent(transform, true);
+            go.transform.position = point + normal * 0.01f;
             go.transform.localScale = Vector3.one * 0.07f;
-            go.transform.forward = Camera.main != null ? -Camera.main.transform.forward : Vector3.up;
+            go.transform.forward = -normal; // Quad 的可见面朝 -Z，所以让 -Z 对着表面外侧
             go.GetComponent<MeshRenderer>().sharedMaterial = decalMat;
-            decals.Add(go);
 
+            decals.RemoveAll(d => d == null); // 到期自毁的先清掉
+            decals.Add(go);
             while (decals.Count > maxDecals) RemoveDecal(0);
             Destroy(go, decalLife);
         }
