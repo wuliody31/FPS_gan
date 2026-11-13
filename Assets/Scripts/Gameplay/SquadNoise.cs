@@ -30,8 +30,9 @@ namespace FPSGan.Gameplay
             return Vector3.Distance(listener, source) <= radius;
         }
 
+        /// <summary>重开一局时清掉上一局残留的声音记录。</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetOnLoad()
+        public static void ResetState()
         {
             CurrentStance = Stance.Walk;
             LastLoudTime = -999f;

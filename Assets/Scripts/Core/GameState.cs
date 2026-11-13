@@ -43,11 +43,8 @@ namespace FPSGan.Core
 
         void Awake()
         {
-            if (Instance != null && Instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
+            // 重开一局时新场景的 GameState 直接接管。不要在这里 Destroy(gameObject)：
+            // 这个物体同时挂着 SceneBuilder 和整棵 Generated 子树，销毁它等于把关卡删了
             Instance = this;
         }
 

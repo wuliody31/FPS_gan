@@ -77,7 +77,7 @@ namespace FPSGan.Audio
             DogAI.StateChanged += OnDogState;
             DogAI.Howled += OnHowl;
             SquadMate.Fired += OnMateFired;
-            ExplosiveBarrel.Exploded += OnExplosion;
+            ExplosiveBarrel.Detonated += OnExplosion;
             AlarmDirector.TellStarted += OnTell;
             AlarmDirector.WaveSpawned += OnWave;
             RelayObjective.Completed += OnRelayDone;
@@ -90,7 +90,7 @@ namespace FPSGan.Audio
             DogAI.StateChanged -= OnDogState;
             DogAI.Howled -= OnHowl;
             SquadMate.Fired -= OnMateFired;
-            ExplosiveBarrel.Exploded -= OnExplosion;
+            ExplosiveBarrel.Detonated -= OnExplosion;
             AlarmDirector.TellStarted -= OnTell;
             AlarmDirector.WaveSpawned -= OnWave;
             RelayObjective.Completed -= OnRelayDone;

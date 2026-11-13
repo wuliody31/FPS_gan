@@ -47,11 +47,11 @@ namespace FPSGan.Core
         public float adsSpreadMultiplier = 0.5f;
         public float moveSpreadMultiplier = 1.4f;
         public float crouchSpreadMultiplier = 0.8f;
-        [Tooltip("连射时每发增加的散布")]
-        public float bloomPerShot = 0.35f;
+        [Tooltip("连射时每发增加的散布。600 RPM 下每秒 10 发，要大于每秒恢复量才积累得起来")]
+        public float bloomPerShot = 0.4f;
         public float bloomMax = 3f;
-        [Tooltip("停火后每秒恢复多少度")]
-        public float bloomRecovery = 5f;
+        [Tooltip("每秒恢复多少度（开火时也在恢复）")]
+        public float bloomRecovery = 2.5f;
 
         [Header("开镜")]
         public float adsFov = 40f;
@@ -94,7 +94,8 @@ namespace FPSGan.Core
         [Header("基础")]
         public float maxHP = 60f;
         public float patrolSpeed = 2.5f;
-        public float chaseSpeed = 7f;
+        [Tooltip("追击速度。要高于玩家的冲刺速度（7），否则转身就跑就能甩掉，没有压迫感")]
+        public float chaseSpeed = 8.5f;
         [Tooltip("起步 / 刹车的加速度。Unity 默认 8，狗要一秒才能跑起来，显得迟钝")]
         public float acceleration = 30f;
         public float angularSpeed = 540f;

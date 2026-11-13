@@ -46,6 +46,8 @@ namespace FPSGan.AI
         /// <summary>视觉警觉度 0–1，涨满即确认目标。</summary>
         public float Suspicion { get; private set; }
         public Health Target => target;
+        /// <summary>是怎么发现目标的：vision / footsteps / loud / hit / pack / alarm。</summary>
+        public string DetectReason => detectReason;
 
         DogTuning T => config != null ? config.dog : DogTuning.Default;
 
@@ -499,7 +501,9 @@ namespace FPSGan.AI
 
         void TickPounce(float dt)
         {
-            Vector3 step = pounceDir * (T.pounceLungeSpeed * dt);
+            // 咬中之后不再往前冲（否则会穿过目标冲出去好几米），留在目标身边
+            float speed = pounceHit ? T.pounceLungeSpeed * 0.15f : T.pounceLungeSpeed;
+            Vector3 step = pounceDir * (speed * dt);
             if (OnMesh) agent.Move(step);   // 走 NavMesh：不会穿墙扑过来
             else transform.position += step;
 

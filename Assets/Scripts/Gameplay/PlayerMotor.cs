@@ -39,6 +39,9 @@ namespace FPSGan.Gameplay
         public bool IsMoving { get; private set; }
         public bool IsDead { get; private set; }
         public float WalkSpeed => T.walkSpeed;
+        public float AimMoveSpeed => T.aimMoveSpeed;
+        /// <summary>后坐力当前把镜头顶起了多少度。</summary>
+        public float RecoilPitchDeg => recoil.y;
         /// <summary>举枪到位程度 0–1，由 Weapon 每帧写入。举枪时走得慢、不能冲刺、鼠标灵敏度按视野缩小。</summary>
         public float AimBlend { get; set; }
 

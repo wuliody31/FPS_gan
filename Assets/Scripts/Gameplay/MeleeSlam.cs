@@ -170,7 +170,15 @@ namespace FPSGan.Gameplay
             Executed?.Invoke();
         }
 
-        /// <summary>测试 / bot 用：跳过前摇立即结算一次猛击。</summary>
+        /// <summary>bot 用：等同于按一下 V 出猛击（走真实的前摇和冷却）。在冷却或前摇中返回 false。</summary>
+        public bool TrySlam()
+        {
+            if (CooldownRemaining > 0f || IsWindup || !isActiveAndEnabled) return false;
+            StartCoroutine(DoSlam());
+            return true;
+        }
+
+        /// <summary>测试用：跳过前摇立即结算一次猛击。</summary>
         public int DebugSlamNow() => ResolveSlam();
 
         /// <summary>测试 / bot 用：跳过按住时间，对范围内可处决目标立即处决。</summary>

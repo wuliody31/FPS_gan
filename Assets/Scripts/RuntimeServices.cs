@@ -22,6 +22,8 @@ namespace FPSGan
             if (Object.FindFirstObjectByType<GameState>() == null) return; // 不是游戏场景（比如模板场景）
             if (GameObject.Find("[Runtime]") != null) return;
 
+            Gameplay.SquadNoise.ResetState(); // 上一局最后的枪声不能把新一局的狗引过来
+
             var go = new GameObject("[Runtime]");
             go.AddComponent<Gameplay.CombatFeedback>();
             go.AddComponent<UI.GameHud>();

@@ -68,7 +68,12 @@ namespace FPSGan.Director
             if (Instance == this) Instance = null;
         }
 
-        void OnAlarm(RelayObjective relay) => StartCoroutine(Wave(relay));
+        void OnAlarm(RelayObjective relay)
+        {
+            // 拉响警报本身就结束潜行（哪怕一路没被发现）
+            GameState.Instance?.NotifyDetected($"relay {relay.relayId} alarm");
+            StartCoroutine(Wave(relay));
+        }
 
         IEnumerator Wave(RelayObjective relay)
         {
@@ -141,10 +146,12 @@ namespace FPSGan.Director
             for (int i = 0; i < count; i++)
             {
                 // 轮流用不同的刷怪点，敌人才会从多个方向来
-                Vector3 p = points[i % points.Count];
+                Vector3 point = points[i % points.Count];
                 Vector2 jitter = Random.insideUnitCircle * 2f;
-                p += new Vector3(jitter.x, 0f, jitter.y);
+                Vector3 p = point + new Vector3(jitter.x, 0f, jitter.y);
+                if (TooCloseToSquad(p)) p = point; // 抖动不能把刷怪位置推进最小距离以内
                 if (!NavMesh.SamplePosition(p, out var hit, 4f, NavMesh.AllAreas)) continue;
+                if (TooCloseToSquad(hit.position)) continue;
 
                 Vector3 look = focus - hit.position;
                 look.y = 0f;
@@ -179,13 +186,7 @@ namespace FPSGan.Director
             {
                 if (Flat(p, focus) > T.spawnMaxDistanceFromRelay) continue;
 
-                bool tooClose = false;
-                foreach (var m in SquadRegistry.Members)
-                {
-                    if (m == null || m.IsDead) continue;
-                    if (Flat(p, m.transform.position) < T.spawnMinDistance) { tooClose = true; break; }
-                }
-                if (tooClose) continue;
+                if (TooCloseToSquad(p)) continue;
 
                 (SeenByCamera(cam, p) ? visible : hidden).Add(p);
             }
@@ -194,6 +195,16 @@ namespace FPSGan.Director
             result.Sort((a, b) => Flat(a, focus).CompareTo(Flat(b, focus)));
             if (result.Count > 3) result.RemoveRange(3, result.Count - 3);
             return result;
+        }
+
+        bool TooCloseToSquad(Vector3 p)
+        {
+            foreach (var m in SquadRegistry.Members)
+            {
+                if (m == null || m.IsDead) continue;
+                if (Flat(p, m.transform.position) < T.spawnMinDistance) return true;
+            }
+            return false;
         }
 
         static bool SeenByCamera(Camera cam, Vector3 groundPoint)

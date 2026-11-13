@@ -20,7 +20,7 @@ namespace FPSGan.Gameplay
         /// <summary>本局累计爆炸次数（战报与自检用）。</summary>
         public static int ExplosionCount { get; private set; }
         /// <summary>(爆炸中心)。音效与镜头震动用。</summary>
-        public static event System.Action<Vector3> Exploded;
+        public static event System.Action<Vector3> Detonated;
         public bool Exploded { get; private set; }
 
         Health health;
@@ -29,7 +29,7 @@ namespace FPSGan.Gameplay
         static void ResetOnLoad()
         {
             ExplosionCount = 0;
-            Exploded = null;
+            Detonated = null;
         }
 
         void Awake()
@@ -64,7 +64,7 @@ namespace FPSGan.Gameplay
             }
 
             ExplosionFlash.Spawn(center, radius);
-            Exploded?.Invoke(center);
+            Detonated?.Invoke(center);
             Destroy(gameObject);
         }
 

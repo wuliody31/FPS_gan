@@ -272,6 +272,9 @@ namespace FPSGan.UI
             }
             Label(new Rect(0f, 22f, vw, 34f), text, 26, col, TextAnchor.UpperCenter);
 
+            if (gs.Blackout && !gs.IsOver)
+                Label(new Rect(vw - 420f, 44f, 400f, 24f), "已断电 — 敌人视野缩短", 18, new Color(0.6f, 0.8f, 1f, 0.9f), TextAnchor.UpperRight);
+
             if (gs.CurrentPhase == GameState.Phase.Infiltration)
                 Label(new Rect(0f, 58f, vw, 26f), "未被发现 — 蹲下 [Ctrl] 更安静，贴近背后按住 [V] 处决", 18, new Color(0.55f, 1f, 0.6f, 0.9f), TextAnchor.UpperCenter);
             else if (Time.time < exposedFlashUntil)
