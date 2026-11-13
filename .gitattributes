@@ -1,0 +1,20 @@
+* text=auto
+
+*.cs      text diff=csharp
+*.md      text
+
+# Unity 的 YAML 资产：按文本存，统一 LF，避免换行符造成整文件 diff
+*.unity   text eol=lf
+*.prefab  text eol=lf
+*.asset   text eol=lf
+*.meta    text eol=lf
+*.mat     text eol=lf
+*.inputactions text eol=lf
+
+*.png     binary
+*.jpg     binary
+*.exr     binary
+*.hdr     binary
+*.fbx     binary
+*.wav     binary
+*.ogg     binary

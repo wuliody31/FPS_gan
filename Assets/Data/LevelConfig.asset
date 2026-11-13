@@ -1,0 +1,136 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5cc9b1502028115418f88cf228f6b752, type: 3}
+  m_Name: LevelConfig
+  m_EditorClassIdentifier: Assembly-CSharp::FPSGan.Core.LevelConfig
+  playerSpawn: {x: 0, y: 0, z: -80}
+  relays:
+  - id: A
+    position: {x: 0, y: 0, z: -10}
+    fixedFirst: 1
+  - id: B
+    position: {x: 60, y: 0, z: -20}
+    fixedFirst: 0
+  - id: C
+    position: {x: 0, y: 0, z: 60}
+    fixedFirst: 0
+  exfilBeacon: {x: 0, y: 0, z: 90}
+  landingPad: {x: 0, y: 0, z: 115}
+  defenseEntrances:
+  - label: West
+    position: {x: -18, y: 0, z: 90}
+  - label: North
+    position: {x: 0, y: 0, z: 100}
+  - label: East
+    position: {x: 18, y: 0, z: 90}
+  enemySpawnPoints:
+  - label: S1
+    position: {x: -15, y: 0, z: -50}
+  - label: S2
+    position: {x: 15, y: 0, z: -50}
+  - label: A1
+    position: {x: -25, y: 0, z: -5}
+  - label: A2
+    position: {x: 25, y: 0, z: -5}
+  - label: B1
+    position: {x: 50, y: 0, z: -35}
+  - label: B2
+    position: {x: 50, y: 0, z: -5}
+  - label: C1
+    position: {x: -20, y: 0, z: 55}
+  - label: C2
+    position: {x: 20, y: 0, z: 55}
+  - label: D1
+    position: {x: -20, y: 0, z: 75}
+  - label: D2
+    position: {x: 20, y: 0, z: 75}
+  coverPoints: []
+  patrolRoutes:
+  - label: Intro1
+    waypoints:
+    - {x: -12, y: 0, z: -60}
+    - {x: -12, y: 0, z: -40}
+  - label: Intro2
+    waypoints:
+    - {x: 12, y: 0, z: -62}
+    - {x: 12, y: 0, z: -42}
+  - label: A1
+    waypoints:
+    - {x: -25, y: 0, z: -10}
+    - {x: 25, y: 0, z: -10}
+  airWaypoints:
+  - {x: 0, y: 8, z: -60}
+  - {x: -20, y: 8, z: -20}
+  - {x: 20, y: 8, z: 20}
+  - {x: 0, y: 8, z: 60}
+  supplyPoints:
+  - label: A
+    position: {x: 10, y: 0, z: -10}
+  - label: Corridor
+    position: {x: 30, y: 0, z: 20}
+  - label: B
+    position: {x: 60, y: 0, z: -35}
+  - label: C1
+    position: {x: -8, y: 0, z: 60}
+  - label: C2
+    position: {x: 8, y: 0, z: 60}
+  - label: Dock
+    position: {x: 0, y: 0, z: 85}
+  barrelPoints:
+  - label: A1
+    position: {x: -5, y: 0, z: -18}
+  - label: A2
+    position: {x: 6, y: 0, z: 2}
+  - label: A3
+    position: {x: -8, y: 0, z: 5}
+  - label: B1
+    position: {x: 55, y: 0, z: -15}
+  - label: C1
+    position: {x: -10, y: 0, z: 68}
+  lights:
+  - label: SpawnWarm
+    position: {x: 0, y: 0, z: -80}
+    blackoutable: 1
+    range: 18
+    intensity: 400
+    color: {r: 1, g: 0.75, b: 0.5, a: 1}
+  - label: AWarm
+    position: {x: -10, y: 0, z: -10}
+    blackoutable: 1
+    range: 20
+    intensity: 400
+    color: {r: 1, g: 0.7, b: 0.45, a: 1}
+  - label: AEmergency
+    position: {x: 10, y: 0, z: -10}
+    blackoutable: 0
+    range: 10
+    intensity: 80
+    color: {r: 1, g: 0.15, b: 0.1, a: 1}
+  - label: BCool
+    position: {x: 60, y: 0, z: -20}
+    blackoutable: 1
+    range: 20
+    intensity: 350
+    color: {r: 0.6, g: 0.75, b: 1, a: 1}
+  - label: CEmergency
+    position: {x: -8, y: 0, z: 60}
+    blackoutable: 0
+    range: 12
+    intensity: 80
+    color: {r: 1, g: 0.15, b: 0.1, a: 1}
+  - label: Exfil
+    position: {x: 0, y: 0, z: 90}
+    blackoutable: 0
+    range: 25
+    intensity: 500
+    color: {r: 1, g: 0.95, b: 0.85, a: 1}
+  groundSize: {x: 250, y: 250}

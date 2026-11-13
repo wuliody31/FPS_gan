@@ -1,0 +1,45 @@
+# Unity 生成目录（可随时重建）
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# IDE / 工程文件（Unity 会重新生成）
+*.csproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+.vs/
+.idea/
+.vscode/
+
+# Unity Version Control (Plastic) 工作区元数据
+/.plastic/
+
+# 反馈闭环的产出物：留在本地看，不进版本库
+/Screenshots/
+/Autoplay/
+
+# 构建产物
+*.apk
+*.aab
+*.unitypackage
+*.pdb
+*.mdb
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 编辑器崩溃时 Unity 自动留下的恢复场景副本
+/Assets/_Recovery/
+/Assets/_Recovery.meta
