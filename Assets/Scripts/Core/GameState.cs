@@ -29,6 +29,8 @@ namespace FPSGan.Core
         public int RelaysCut { get; private set; }
         /// <summary>潜行被打破的时刻（Time.time）；还没被发现时为 -1。</summary>
         public float StealthBrokenTime { get; private set; } = -1f;
+        /// <summary>潜行是被什么打破的（"Dog_1 (vision)" / "gunfire" …）。</summary>
+        public string StealthBrokenBy { get; private set; } = "";
         public event Action<string> RelayCut;
         public event Action<Phase> PhaseChanged;
 
@@ -54,6 +56,7 @@ namespace FPSGan.Core
         {
             if (CurrentPhase != Phase.Infiltration) return;
             StealthBrokenTime = Time.time;
+            StealthBrokenBy = by;
             Debug.Log($"[STEALTH] broken at {Time.time:F1}s by {by}");
             SetPhase(Phase.Relay);
         }
@@ -84,6 +87,7 @@ namespace FPSGan.Core
             Alert = Blackout = ReinforceCancel = false;
             RelaysCut = 0;
             StealthBrokenTime = -1f;
+            StealthBrokenBy = "";
         }
     }
 }

@@ -143,11 +143,8 @@ namespace FPSGan.Squad
             Vector3 origin = transform.position + Vector3.up * 0.5f + transform.right * 0.5f;
             Vector3 dir = aimPoint - origin;
 
-            // 瞄准误差：在射击瞬间随机偏 3.5°
-            dir = Quaternion.Euler(
-                Random.Range(-aimErrorDeg, aimErrorDeg),
-                Random.Range(-aimErrorDeg, aimErrorDeg),
-                0f) * dir;
+            // 瞄准误差：在射击瞬间随机偏转，最大 aimErrorDeg
+            dir = Ballistics.Deviate(dir, aimErrorDeg);
 
             SquadNoise.ReportLoud(transform.position);
 

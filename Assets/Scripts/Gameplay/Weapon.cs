@@ -100,12 +100,7 @@ namespace FPSGan.Gameplay
             Vector3 origin = cam != null ? cam.transform.position : transform.position;
             Vector3 dir = cam != null ? cam.transform.forward : transform.forward;
             float spread = baseSpreadDeg * (IsAiming ? adsSpreadMultiplier : 1f);
-            dir = Quaternion.Euler(
-                Random.Range(-spread, spread),
-                Random.Range(-spread, spread),
-                0f) * dir;
-
-            Shoot(origin, dir);
+            Shoot(origin, Ballistics.Deviate(dir, spread));
         }
 
         /// <summary>bot / 测试用：直接朝一个点开一枪（无散布，同样触发全部事件）。</summary>

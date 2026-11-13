@@ -11,7 +11,7 @@
    - **构图编辑化**：美术构图由用户在编辑器手摆；**agent 不得改写 `.unity` 场景文件与 `.prefab` 内容**。
 2. **资产引用只走 `FPSGan.Core.AssetRefs`**，禁止散落硬编码路径。
 3. **每次改动必须能编译、能 Play**，0 error 才算完成。
-4. **commit early & often**，一个功能一个 commit。
+4. **commit early & often**，一个功能一个 commit。`main` 是上一次验收过的状态，进行中的里程碑放在分支上（当前 `m1-vertical-slice`），里程碑验收后再合并。`Screenshots/`、`Autoplay/` 不进版本库。
 5. **命名空间**：`FPSGan`，子空间 `Core / Gameplay / AI / Squad / Director / Objectives`。
 6. **Director 只调预算和节奏**，不直接扣血、不传送敌人；所有 Director / 队友 / 敌人数值走 `ScriptableObject` 配置，不写死在代码里。
 
@@ -52,8 +52,15 @@ Assets/
 - **视觉**：两种方式：
   1. agent 直接截编辑器 Game 视图（不用进 Play）：`unity command "capture game_view" --output-path Screenshots/xxx.png`，然后读 PNG。多 project 同开时加 `--project-path`。
   2. 运行时截全屏超采样图：Play 时按 F12 / `ScreenshotTool.CaptureNow()` → `Screenshots/shot_<时间戳>_<序号>.png`。
-- **玩法**：`AutoPlayBot` 写 `Autoplay/run_<时间戳>.log`，每 5 s 一行 `[FPS]`，含 Director 日志行 `[DIRECTOR] ...`（格式见 SPEC §6.5）。开关走 EditorPrefs（`FPSGan.Autoplay.Toggle Enabled` 菜单），开一次跨 Play / 域重载保持，直到再切一次。别用静态字段开关，会被域重载重置。
-- **脚本批量作业**：`unity command "script run" --file AgentScripts/Xxx.cs --entry Xxx.Entry`。`AgentScripts/` 放在 Assets 外（不触发导入），相对路径按项目根解析。临时验证脚本用完可删。
+- **玩法**：`AutoPlayBot` 写 `Autoplay/run_<时间戳>.log`（边跑边落盘）。日志行：`[FPS]` 每 5 s、`[PHASE]` 阶段切换（含潜行被什么打破）、`[CHECKPOINT]` 每切一个 relay、`[AMMO]` 开火数与每分钟消耗、`[SQUAD]` 队友状态、`[RESULT]`（`ALL_RELAYS_CUT` / `LOSE` / `TIMEOUT` / `STUCK`），以后还有 `[DIRECTOR]`（格式见 SPEC §6.5）。bot 走主路径：去下一个可切的 relay，20 m 内有已察觉的敌人就先打，到位后按住交互；带 0.4 s 反应时间和 1° 瞄准误差，但不闪避、不猛击、不用掩体，战绩不代表真人难度。
+- **开发开关**集中在 `FPSGan.Core.DevFlags`（存 EditorPrefs，跨 Play / 域重载保持；别用静态字段，会被域重载重置）。自检和 bot 不能同时开。**任一开着时游戏不读真实键鼠**（否则旁边有人用电脑、点一下鼠标就会开火，测试结果作废），也不锁鼠标。agent 用脚本切换，跑完务必两个都关掉，否则用户手动试玩时按键没反应：
+  ```
+  unity command "script run" --file AgentScripts/DevSwitch.cs --entry DevSwitch.Set --args '[true, false]'   # [自检, bot]
+  ```
+- **脚本批量作业**：`unity command "script run" --file AgentScripts/Xxx.cs --entry Xxx.Entry`。`AgentScripts/` 放在 Assets 外（不触发导入），相对路径按项目根解析。常驻的几份：
+  - `BakeNav.cs`（`BakeNav.Run`）：重建 Bootstrap 场景里的 `Generated` 子树 + 烘焙 NavMesh + 保存。只动 `Generated`；当前打开的是别的场景且有未保存改动时会拒绝执行。改了 SceneBuilder 或 LevelConfig 之后跑它。
+  - `Scaffold.cs`：`LevelData.ApplyIntroPatrols` 只更新 LevelConfig 的巡逻路线；`Scaffold.Create` 是从零建场景用的，**会新建并覆盖 Bootstrap.unity，场景里有手摆内容后不要再跑**。
+  - `DevSwitch.cs`、`FrameView.cs`（对准 Scene 视图截图）、`CheckSpread.cs`（散布数值检查）。
 - **输入**：工程只启用新 Input System（`activeInputHandler=1`），legacy `Input.GetKeyDown` 运行时会抛异常，一律用 `Keyboard.current`。
 - **Play Mode 测试纪律**：
   - 游戏内自检写在 `Assets/Scripts/Dev/DevSelfTest.cs`（`[RuntimeInitializeOnLoadMethod]` 自动挂载，菜单 `FPSGan/Dev/Enable Self Test` 开关），结果打到 Console 搜 `[SELFTEST]`，**不要在 Play Mode 里用 `script run` 驱动运行中对象**——它引起的编译重载会把 Play Mode 踢掉。
