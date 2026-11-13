@@ -23,13 +23,26 @@ namespace FPSGan.AI
         public float maxHP = 60f;
         public float patrolSpeed = 2.5f;
         public float chaseSpeed = 7f;
-        public float detectionRadius = 25f;
         public float pounceRange = 3f;
         public float pounceWindup = 0.4f;
         public float parryWindowLast = 0.2f;
         public float pounceDamage = 20f;
         public float pounceLungeSpeed = 11f;
         public float cooldown = 1.2f;
+
+        [Header("侦测（SPEC §7.4）")]
+        [Tooltip("视觉距离（灯亮）；枪声也按这个半径传播")]
+        public float detectionRadius = 25f;
+        [Tooltip("断电且目标无光时的视觉距离")]
+        public float blackoutVisionRadius = 10f;
+        [Tooltip("视锥半角（度）")]
+        public float visionHalfAngle = 55f;
+        [Tooltip("脚步声半径：走 / 蹲 / 跑。蹲行半径必须小于处决距离 1.6 m，否则摸不到背后")]
+        public float hearWalk = 5f;
+        public float hearCrouch = 1.5f;
+        public float hearSprint = 10f;
+        [Tooltip("枪声 / 爆炸在多少秒内仍然能引来敌人")]
+        public float loudMemory = 3f;
 
         [Header("绕侧")]
         public float flankMinDist = 8f;
@@ -45,9 +58,9 @@ namespace FPSGan.AI
         /// <summary>只有"打翻"和"未察觉"可处决；普通受击硬直（0.3 s）不算。</summary>
         public bool CanBeExecuted => (State == DogState.Stunned && knockedDown) || State == DogState.Patrol;
 
-        /// <summary>同组狗（绕侧判定用）。由生成方设置。</summary>
-        public int GroupSize { get; set; } = 1;
-        public int GroupIndex { get; set; }
+        /// <summary>同组狗（绕侧判定用），由 SceneBuilder / 刷怪方设置。必须是序列化字段，否则存进场景后会丢。</summary>
+        public int groupSize = 1;
+        public int groupIndex;
         public bool IsUnaware => State == DogState.Patrol;
 
         NavMeshAgent agent;
@@ -58,6 +71,7 @@ namespace FPSGan.AI
         Vector3 pounceDir;
         bool pounceHit;
         float retargetTimer;
+        string detectReason = "unknown";
         float flankSign;
         bool knockedDown;
 
@@ -78,7 +92,7 @@ namespace FPSGan.AI
         void Start()
         {
             Retarget();
-            flankSign = GroupIndex % 2 == 0 ? 1f : -1f;
+            flankSign = groupIndex % 4 == 1 ? 1f : -1f;
             if (patrolWaypoints.Length > 0) agent.SetDestination(patrolWaypoints[0]);
         }
 
@@ -151,7 +165,14 @@ namespace FPSGan.AI
 
         void TickPatrol(float dist)
         {
-            if (dist <= DetectionRadius()) { SetState(DogState.Alert); return; }
+            var sensed = DetectAny();
+            if (sensed != null)
+            {
+                chaseTarget = sensed.transform;
+                SetState(DogState.Alert);
+                return;
+            }
+
             if (patrolWaypoints.Length == 0) return;
             if (!agent.pathPending && agent.remainingDistance < 1f)
             {
@@ -160,17 +181,70 @@ namespace FPSGan.AI
             }
         }
 
-        /// <summary>断电后侦测半径缩短（SPEC §7.4），由 Core.GameState 的状态驱动。</summary>
-        float DetectionRadius()
+        // ---------- 侦测 ----------
+        // 三条通道，任意一条成立就算被发现：
+        //   视觉：视觉距离内 + 视锥内 + 视线没被场景挡住
+        //   脚步：很近的全向半径，蹲行最小
+        //   枪声 / 爆炸：loudMemory 秒内、声源在 detectionRadius 内，不看朝向
+
+        Health DetectAny()
+        {
+            bool heardLoud = SquadNoise.LoudHeardAt(transform.position, detectionRadius, loudMemory);
+            if (heardLoud) detectReason = "loud";
+
+            Health best = null;
+            float bestDist = float.MaxValue;
+            foreach (var m in SquadRegistry.Members)
+            {
+                if (m == null || m.IsDead) continue;
+                float d = FlatDistance(transform.position, m.transform.position);
+                if (!heardLoud && !CanSense(m, d)) continue;
+                if (d < bestDist) { bestDist = d; best = m; }
+            }
+            return best;
+        }
+
+        bool CanSense(Health m, float dist)
+        {
+            if (dist <= FootstepRadius()) { detectReason = "footsteps"; return true; }
+            if (dist > VisionRadius()) return false;
+
+            Vector3 to = m.transform.position - transform.position;
+            to.y = 0f;
+            Vector3 fwd = transform.forward;
+            fwd.y = 0f;
+            if (Vector3.Angle(fwd, to) > visionHalfAngle) return false;
+
+            if (!HasLineOfSight(m)) return false;
+            detectReason = "vision";
+            return true;
+        }
+
+        float FootstepRadius()
+        {
+            switch (SquadNoise.CurrentStance)
+            {
+                case SquadNoise.Stance.Crouch: return hearCrouch;
+                case SquadNoise.Stance.Sprint: return hearSprint;
+                default: return hearWalk;
+            }
+        }
+
+        /// <summary>断电后视觉距离缩短（SPEC §7.4）。手电在 M2b 接入，目前断电一律按"目标无光"算。</summary>
+        float VisionRadius()
         {
             var gs = Core.GameState.Instance;
-            bool dark = gs != null && gs.Blackout;
-            float r = dark ? 10f : detectionRadius;
-            // 玩家开火后 3 s 内按灯亮数值（简化：武器 Fired 事件写静态时间戳）
-            if (dark && PlayerNoise.LastFireTime > 0f &&
-                Time.time - PlayerNoise.LastFireTime < 3f)
-                r = detectionRadius;
-            return r;
+            return gs != null && gs.Blackout ? blackoutVisionRadius : detectionRadius;
+        }
+
+        bool HasLineOfSight(Health m)
+        {
+            var col = m.GetComponent<Collider>();
+            Vector3 eye = transform.position + Vector3.up * 0.3f;
+            Vector3 point = col != null ? col.bounds.center : m.transform.position + Vector3.up;
+            if (!Physics.Linecast(eye, point, out var hit, ~0, QueryTriggerInteraction.Ignore)) return true;
+            // 只有场景几何体挡视线；打到角色（目标本人、别的狗、别的队员）不算遮挡
+            return hit.collider.GetComponentInParent<Health>() != null;
         }
 
         void TickChase(float dist)
@@ -180,7 +254,7 @@ namespace FPSGan.AI
 
             if (dist <= pounceRange && cooldownTimer <= 0f) { SetState(DogState.Windup); return; }
 
-            if (GroupSize >= 2 && GroupIndex % 2 == 1 &&
+            if (groupSize >= 2 && groupIndex % 2 == 1 &&
                 dist > flankMinDist && dist < flankMaxDist)
             {
                 SetState(DogState.Flank);
@@ -250,8 +324,11 @@ namespace FPSGan.AI
 
         void SetState(DogState next)
         {
+            bool wasUnaware = State == DogState.Patrol;
             State = next;
             stateTimer = 0f;
+            if (wasUnaware && next != DogState.Patrol && next != DogState.Dead)
+                Core.GameState.Instance?.NotifyDetected($"{name} ({detectReason})");
             if (next != DogState.Windup && next != DogState.Pounce && next != DogState.Stunned)
             {
                 IsParryWindow = false;
@@ -285,6 +362,9 @@ namespace FPSGan.AI
         void OnDamaged(float dmg, float remaining)
         {
             if (State == DogState.Dead) return;
+            // 致命一击不进硬直：否则暗杀 / 处决会先把目标"打醒"一帧，误报潜行被打破
+            if (remaining <= 0f) return;
+            if (State == DogState.Patrol) detectReason = "hit";
             // 单次 ≥ 15 硬直 0.3 s（扑咬前摇中受击也打断）
             if (dmg >= 15f && State != DogState.Stunned)
             {
@@ -312,6 +392,19 @@ namespace FPSGan.AI
             Destroy(gameObject, 0.1f);
         }
 
+        /// <summary>测试用：把狗放到指定位置和朝向，并停止巡逻（原地不动，朝向不变）。</summary>
+        public void DebugPlace(Vector3 position, Vector3 forward)
+        {
+            patrolWaypoints = new Vector3[0];
+            if (agent.enabled && agent.isOnNavMesh)
+            {
+                agent.Warp(position);
+                agent.ResetPath();
+            }
+            forward.y = 0f;
+            if (forward.sqrMagnitude > 0.001f) transform.rotation = Quaternion.LookRotation(forward);
+        }
+
         void OnDrawGizmosSelected()
         {
             Gizmos.color = Color.yellow;
@@ -319,11 +412,5 @@ namespace FPSGan.AI
             Gizmos.color = Color.red;
             Gizmos.DrawWireSphere(transform.position, pounceRange);
         }
-    }
-
-    /// <summary>玩家暴露时间戳（开火 / 灯光）。敌人侦测规则读这里。</summary>
-    public static class PlayerNoise
-    {
-        public static float LastFireTime;
     }
 }

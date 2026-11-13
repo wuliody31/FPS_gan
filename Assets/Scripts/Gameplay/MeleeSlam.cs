@@ -37,12 +37,16 @@ namespace FPSGan.Gameplay
 
         int ammoRefunded;
         bool executing;
+        bool automated;
+
+        void Awake() => automated = Core.DevFlags.Automated;
 
         void Update()
         {
-            var kb = Keyboard.current;
-            if (kb == null) return;
             if (CooldownRemaining > 0f) CooldownRemaining -= Time.deltaTime;
+
+            var kb = Keyboard.current;
+            if (kb == null || automated) return; // 自检 / bot 在跑时不读真实键盘
 
             if (kb.vKey.wasPressedThisFrame)
             {

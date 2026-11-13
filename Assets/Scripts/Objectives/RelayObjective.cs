@@ -30,6 +30,12 @@ namespace FPSGan.Objectives
         bool interacting;
         bool playerInRange;
         int assistingTeammates;
+        bool automated;
+
+        /// <summary>bot 用：等同于按住 E。走的是和真实按键相同的逐帧读条逻辑。</summary>
+        public bool ExternalHold { get; set; }
+
+        void Awake() => automated = DevFlags.Automated;
 
         /// <summary>队友"协助"指令是否生效（§5.3）。M2b 接入，接口先留着。</summary>
         public void SetAssistingCount(int count) => assistingTeammates = Mathf.Max(0, count);
@@ -68,7 +74,8 @@ namespace FPSGan.Objectives
 
             playerInRange = Vector3.Distance(transform.position, player.transform.position) <= interactRadius;
             var kb = Keyboard.current;
-            interacting = playerInRange && kb != null && kb.eKey.isPressed;
+            bool keyHeld = !automated && kb != null && kb.eKey.isPressed;
+            interacting = playerInRange && (keyHeld || ExternalHold);
 
             if (interacting)
             {

@@ -77,12 +77,7 @@ public static class Scaffold
             new LevelConfig.LightDef { label = "CEmergency", position = new Vector3(-8, 0, 60), blackoutable = false, range = 12, intensity = 80, color = new Color(1f, 0.15f, 0.1f) },
             new LevelConfig.LightDef { label = "Exfil", position = new Vector3(0, 0, 90), blackoutable = false, range = 25, intensity = 500, color = new Color(1f, 0.95f, 0.85f) },
         };
-        cfg.patrolRoutes = new[]
-        {
-            new LevelConfig.PatrolRoute { label = "Intro1", waypoints = new[] { new Vector3(-12, 0, -60), new Vector3(-12, 0, -40) } },
-            new LevelConfig.PatrolRoute { label = "Intro2", waypoints = new[] { new Vector3(12, 0, -62), new Vector3(12, 0, -42) } },
-            new LevelConfig.PatrolRoute { label = "A1", waypoints = new[] { new Vector3(-25, 0, -10), new Vector3(25, 0, -10) } },
-        };
+        cfg.patrolRoutes = LevelData.IntroPatrols();
         cfg.airWaypoints = new[]
         {
             new Vector3(0, 8, -60), new Vector3(-20, 8, -20), new Vector3(20, 8, 20), new Vector3(0, 8, 60),
@@ -110,5 +105,36 @@ public static class Scaffold
 
         AssetDatabase.Refresh();
         return $"OK scene={ScenePath} config={ConfigPath} relays={cfg.relays.Length} lights={cfg.lights.Length}";
+    }
+}
+
+/// <summary>
+/// 关卡数据里由 agent 维护的部分。只改 LevelConfig 资产，不碰场景。
+/// 开场巡逻（SPEC §4.1 步骤 0）：一条路线一只狗；所有路线点离出生点 (0,-80) 都在 30 m 以上，
+/// 超出狗的 25 m 视觉距离，保证出生点是安全的。
+/// </summary>
+public static class LevelData
+{
+    public static LevelConfig.PatrolRoute[] IntroPatrols() => new[]
+    {
+        Route("Intro1", new Vector3(-14, 0, -50), new Vector3(-14, 0, -34)),
+        Route("Intro2", new Vector3(14, 0, -36), new Vector3(14, 0, -52)),
+        Route("Intro3", new Vector3(-8, 0, -26), new Vector3(8, 0, -26)),
+        Route("A1", new Vector3(-22, 0, -14), new Vector3(-8, 0, -20)),
+        Route("A2", new Vector3(22, 0, -8), new Vector3(8, 0, -2)),
+    };
+
+    static LevelConfig.PatrolRoute Route(string label, params Vector3[] waypoints) =>
+        new LevelConfig.PatrolRoute { label = label, waypoints = waypoints };
+
+    /// <summary>只更新现有 LevelConfig 资产里的巡逻路线，其他字段不动。</summary>
+    public static string ApplyIntroPatrols()
+    {
+        var cfg = AssetDatabase.LoadAssetAtPath<LevelConfig>("Assets/Data/LevelConfig.asset");
+        if (cfg == null) return "FAIL: LevelConfig.asset not found";
+        cfg.patrolRoutes = IntroPatrols();
+        EditorUtility.SetDirty(cfg);
+        AssetDatabase.SaveAssets();
+        return $"OK patrolRoutes={cfg.patrolRoutes.Length}";
     }
 }

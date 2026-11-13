@@ -35,7 +35,6 @@ namespace FPSGan.Core
         static readonly Color RelayColor = new Color(1f, 0.55f, 0.1f);
         static readonly Color SpawnColor = new Color(0.9f, 0.2f, 0.2f);
         static readonly Color SupplyColor = new Color(0.2f, 0.9f, 0.3f);
-        static readonly Color BarrelColor = new Color(0.95f, 0.75f, 0.1f);
         static readonly Color EntranceColor = new Color(0.3f, 0.6f, 1f);
 
         [ContextMenu("Rebuild Level")]
@@ -56,9 +55,11 @@ namespace FPSGan.Core
             root.SetParent(transform, false);
 
             BuildGround(root);
+            BuildMoonlight(root);
             BuildLights(root);
             BuildMarkers(root);
             BuildRelays(root);
+            BuildBarrels(root);
             BuildPlayer(root);
             BuildTargets(root);
 
@@ -124,8 +125,6 @@ namespace FPSGan.Core
                 CreateMarker(root, "Cover_" + p.label, p.position, Color.gray, 0.3f);
             foreach (var p in config.supplyPoints)
                 CreateMarker(root, "Supply_" + p.label, p.position, SupplyColor, 0.5f);
-            foreach (var p in config.barrelPoints)
-                CreateMarker(root, "Barrel_" + p.label, p.position, BarrelColor, 0.5f);
             foreach (var p in config.defenseEntrances)
                 CreateMarker(root, "Entrance_" + p.label, p.position, EntranceColor, 1f);
             foreach (var w in config.airWaypoints)
@@ -177,8 +176,35 @@ namespace FPSGan.Core
             }
         }
 
-        /// <summary>代码基线：月光方向光 + 一台俯瞰全图的相机。最终光照由用户手调。</summary>
-        void BuildCameraBaseline(Transform root)
+        /// <summary>爆炸油桶（SPEC §8）：圆柱占位 + Health + ExplosiveBarrel。挂 NavMeshObstacle，寻路会绕开，炸掉后自动让出。</summary>
+        void BuildBarrels(Transform root)
+        {
+            var barrelsRoot = new GameObject("Barrels").transform;
+            barrelsRoot.SetParent(root, false);
+
+            foreach (var p in config.barrelPoints)
+            {
+                var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                go.name = "Barrel_" + p.label;
+                go.transform.SetParent(barrelsRoot, false);
+                go.transform.position = p.position + Vector3.up * 0.6f;
+                go.transform.localScale = new Vector3(0.7f, 0.6f, 0.7f); // 直径 0.7 m，高 1.2 m
+                go.GetComponent<MeshRenderer>().sharedMaterial = CreateLitMaterial(new Color(0.8f, 0.22f, 0.08f), 0.15f);
+
+                var hp = go.AddComponent<Health>();
+                hp.maxHP = 20f; // 步枪一发引爆
+                go.AddComponent<ExplosiveBarrel>();
+
+                var obstacle = go.AddComponent<UnityEngine.AI.NavMeshObstacle>();
+                obstacle.shape = UnityEngine.AI.NavMeshObstacleShape.Capsule;
+                obstacle.radius = 0.5f;
+                obstacle.height = 2f;
+                obstacle.carving = true;
+            }
+        }
+
+        /// <summary>代码基线：冷色月光方向光。最终光照由用户手调。</summary>
+        void BuildMoonlight(Transform root)
         {
             var sunGo = new GameObject("Moonlight_Baseline");
             sunGo.transform.SetParent(root, false);
@@ -296,20 +322,29 @@ namespace FPSGan.Core
             var dogsRoot = new GameObject("Dogs").transform;
             dogsRoot.SetParent(root, false);
 
-            var routes = config.patrolRoutes.Length > 0 ? config.patrolRoutes : null;
-            int count = 4;
-            for (int i = 0; i < count; i++)
+            // 一条巡逻路线一只狗，出生在路线的第一个点、面朝第二个点
+            var routes = config.patrolRoutes;
+            for (int i = 0; i < routes.Length; i++)
             {
-                var routeWaypoints = routes != null ? routes[i % routes.Length].waypoints : new Vector3[0];
-                Vector3 spawn = routeWaypoints.Length > 0 ? routeWaypoints[0] : new Vector3(i * 3f, 0f, -40f);
+                var waypoints = routes[i].waypoints;
+                if (waypoints == null || waypoints.Length == 0) continue;
+
+                Vector3 spawn = waypoints[0];
                 var dog = CreateDog(dogsRoot, spawn, $"Dog_{i}");
                 var ai = dog.GetComponent<AI.DogAI>();
-                ai.GroupSize = count;
-                ai.GroupIndex = i;
-                ai.patrolWaypoints = routeWaypoints;
+                ai.groupSize = routes.Length;
+                ai.groupIndex = i;
+                ai.patrolWaypoints = waypoints;
 
                 if (UnityEngine.AI.NavMesh.SamplePosition(spawn, out var navHit, 10f, UnityEngine.AI.NavMesh.AllAreas))
                     dog.transform.position = navHit.position + Vector3.up * 0.5f; // 与 DogAI 的 baseOffset 一致
+
+                if (waypoints.Length > 1)
+                {
+                    Vector3 facing = waypoints[1] - waypoints[0];
+                    facing.y = 0f;
+                    if (facing.sqrMagnitude > 0.001f) dog.transform.rotation = Quaternion.LookRotation(facing);
+                }
             }
         }
 

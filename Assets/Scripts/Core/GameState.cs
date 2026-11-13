@@ -27,6 +27,10 @@ namespace FPSGan.Core
         public bool ReinforceCancel { get; private set; }
 
         public int RelaysCut { get; private set; }
+        /// <summary>潜行被打破的时刻（Time.time）；还没被发现时为 -1。</summary>
+        public float StealthBrokenTime { get; private set; } = -1f;
+        /// <summary>潜行是被什么打破的（"Dog_1 (vision)" / "gunfire" …）。</summary>
+        public string StealthBrokenBy { get; private set; } = "";
         public event Action<string> RelayCut;
         public event Action<Phase> PhaseChanged;
 
@@ -47,11 +51,22 @@ namespace FPSGan.Core
             PhaseChanged?.Invoke(phase);
         }
 
+        /// <summary>有敌人第一次发现小队：潜行开场结束，正式进入战斗（SPEC §4.1 步骤 0）。</summary>
+        public void NotifyDetected(string by)
+        {
+            if (CurrentPhase != Phase.Infiltration) return;
+            StealthBrokenTime = Time.time;
+            StealthBrokenBy = by;
+            Debug.Log($"[STEALTH] broken at {Time.time:F1}s by {by}");
+            SetPhase(Phase.Relay);
+        }
+
         /// <summary>切断一个 relay。flag 绑定 relay 本身，不绑顺序（SPEC §4.1）。</summary>
         public bool CutRelay(string relayId)
         {
             if (string.IsNullOrEmpty(relayId)) return false;
 
+            if (CurrentPhase == Phase.Infiltration) SetPhase(Phase.Relay);
             RelaysCut++;
             switch (relayId)
             {
@@ -71,6 +86,8 @@ namespace FPSGan.Core
             CurrentPhase = Phase.Infiltration;
             Alert = Blackout = ReinforceCancel = false;
             RelaysCut = 0;
+            StealthBrokenTime = -1f;
+            StealthBrokenBy = "";
         }
     }
 }

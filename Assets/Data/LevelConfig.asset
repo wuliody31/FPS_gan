@@ -57,16 +57,24 @@ MonoBehaviour:
   patrolRoutes:
   - label: Intro1
     waypoints:
-    - {x: -12, y: 0, z: -60}
-    - {x: -12, y: 0, z: -40}
+    - {x: -14, y: 0, z: -50}
+    - {x: -14, y: 0, z: -34}
   - label: Intro2
     waypoints:
-    - {x: 12, y: 0, z: -62}
-    - {x: 12, y: 0, z: -42}
+    - {x: 14, y: 0, z: -36}
+    - {x: 14, y: 0, z: -52}
+  - label: Intro3
+    waypoints:
+    - {x: -8, y: 0, z: -26}
+    - {x: 8, y: 0, z: -26}
   - label: A1
     waypoints:
-    - {x: -25, y: 0, z: -10}
-    - {x: 25, y: 0, z: -10}
+    - {x: -22, y: 0, z: -14}
+    - {x: -8, y: 0, z: -20}
+  - label: A2
+    waypoints:
+    - {x: 22, y: 0, z: -8}
+    - {x: 8, y: 0, z: -2}
   airWaypoints:
   - {x: 0, y: 8, z: -60}
   - {x: -20, y: 8, z: -20}
