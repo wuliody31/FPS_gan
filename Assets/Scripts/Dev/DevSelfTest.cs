@@ -72,6 +72,7 @@ namespace FPSGan.Dev
             yield return DogProbe();
             yield return RelayProbe();
             yield return SquadProbe();
+            yield return BarrelProbe();
 
             Debug.Log("[SELFTEST] DONE");
         }
@@ -431,6 +432,74 @@ namespace FPSGan.Dev
                       $"dogAwareAtStart={dogAwareAtStart} combatSeen={combatSeen} shots +{mate.ShotsFired - shots0} lastHit={mate.LastHitName} " +
                       $"dogHP {dogHP0}->{dogHP1} (expect drop) mateHP {mateHP0}->{mate.GetComponent<Health>().currentHP}");
             OnlyDogs();
+        }
+        // ---------- 6. 爆炸油桶 ----------
+
+        /// <summary>克隆一只全新的（未察觉的）狗，原地不动。前面的探针已经把场景里的狗用得差不多了。</summary>
+        DogAI SpawnFreshDog(Vector3 groundPos, Vector3 forward)
+        {
+            var template = dogs.Values.FirstOrDefault(d => d != null);
+            if (template == null) return null;
+            var go = Instantiate(template.gameObject, groundPos + Vector3.up * 0.5f, Quaternion.identity);
+            go.name = "Dog_clone";
+            go.SetActive(true);
+            var dog = go.GetComponent<DogAI>();
+            dog.DebugPlace(groundPos, forward);
+            return dog;
+        }
+
+        IEnumerator BarrelProbe()
+        {
+            var template = FindFirstObjectByType<ExplosiveBarrel>();
+            if (template == null) { Debug.Log("[SELFTEST] barrel: no ExplosiveBarrel in scene"); yield break; }
+
+            OnlyDogs();
+            MateActive(false);
+            playerHP.ResetHP();
+            motor.ExternalCrouch = true;   // 蹲着靠近，保证爆炸前两只狗都没察觉
+            yield return null;
+            yield return null;
+
+            // --- A：不开枪直接引爆，单独验证爆炸本身 ---
+            // b1、b2 相距 3 m（应连锁）；近狗离 b1 2 m（应炸死）；远狗离 b1 12 m（炸不到，但应被爆炸声惊动）；
+            // 玩家离 b1 3.5 m、离 b2 4.6 m（只吃 b1 的 20）
+            Vector3 c1 = new Vector3(-80f, 0.6f, -90f);
+            var b1 = Instantiate(template.gameObject, c1, Quaternion.identity);
+            var b2 = Instantiate(template.gameObject, c1 + Vector3.right * 3f, Quaternion.identity);
+            var near = SpawnFreshDog(Ground(-80f, -88f), Vector3.forward);
+            var far = SpawnFreshDog(Ground(-80f, -78f), Vector3.forward);
+            PlacePlayer(Ground(-80f, -93.5f), c1);
+            yield return new WaitForSeconds(0.6f);
+
+            if (near == null || far == null) { Debug.Log("[SELFTEST] barrel: no dog left to clone"); yield break; }
+            bool bothUnaware = near.IsUnaware && far.IsUnaware;
+            var nearHP = near.GetComponent<Health>();
+            var farHP = far.GetComponent<Health>();
+            int count0 = ExplosiveBarrel.ExplosionCount;
+            float hp0 = playerHP.currentHP;
+
+            b1.GetComponent<Health>().TakeDamage(999f, c1, Vector3.up, gameObject);
+            yield return new WaitForSeconds(0.8f);
+
+            Debug.Log($"[SELFTEST] barrel A: dogsUnawareBefore={bothUnaware} explosions +{ExplosiveBarrel.ExplosionCount - count0} " +
+                      $"b1Gone={(b1 == null)} b2Gone={(b2 == null)} nearDogDead={(nearHP == null || nearHP.IsDead)} " +
+                      $"farDogHP={(farHP != null ? farHP.currentHP : -1f)} farDogAlerted={(far != null && !far.IsUnaware)} " +
+                      $"playerHP {hp0}->{playerHP.currentHP} (expect True, +2, True, True, True, 60, True, 100->80)");
+            if (far != null) Destroy(far.gameObject);
+
+            // --- B：用步枪打油桶，一发引爆；玩家在 10 m 外不受伤 ---
+            motor.ExternalCrouch = false;
+            Vector3 c3 = new Vector3(-60f, 0.6f, -90f);
+            var b3 = Instantiate(template.gameObject, c3, Quaternion.identity);
+            PlacePlayer(Ground(-60f, -100f), c3);
+            yield return new WaitForSeconds(0.3f);
+            int count1 = ExplosiveBarrel.ExplosionCount;
+            float hp1 = playerHP.currentHP;
+            int mag1 = weapon.MagAmmo;
+            weapon.FireAt(Center(b3.GetComponent<Health>()));
+            yield return new WaitForSeconds(0.6f);
+            Debug.Log($"[SELFTEST] barrel B: shots={mag1 - weapon.MagAmmo} explosions +{ExplosiveBarrel.ExplosionCount - count1} " +
+                      $"b3Gone={(b3 == null)} playerHP {hp1}->{playerHP.currentHP} (expect 1, +1, True, unchanged)");
         }
     }
 }
