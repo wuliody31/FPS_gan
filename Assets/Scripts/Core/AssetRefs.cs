@@ -9,6 +9,7 @@ namespace FPSGan.Core
     public static class AssetRefs
     {
         public const string LevelConfigPath = "Assets/Data/LevelConfig.asset";
+        public const string CombatConfigPath = "Assets/Data/CombatConfig.asset";
 
         // 场景名（Build Settings 里注册的场景）
         public const string BootstrapScene = "Assets/Scenes/Bootstrap.unity";

@@ -1,86 +1,114 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using FPSGan.Core;
+using FPSGan.Gameplay;
 
 namespace FPSGan.Objectives
 {
     /// <summary>
-    /// relay 交互（SPEC §4.1）：
-    /// - 靠近后按住 E 读条，基础 5 s；每名"协助"队友 −1.5 s（最低 2 s）。
-    /// - 松手 / 离开不清零，进度每秒衰减 10%。
+    /// relay 交互（SPEC §4.1）。数值来自 CombatConfig.relay。
+    /// - 靠近后按住 E 读条；每名"协助"队友缩短读条时间（M2b 接入指令后生效）。
+    /// - 第一次开始读条会拉响警报（AlarmRaised）：预兆之后一波敌人赶来。
+    /// - 松手 / 离开不清零，进度按比例衰减；读条时挨打会被打断一小段时间。
     /// - 读条完成 → GameState.CutRelay(id)，触发对应 flag（alert / blackout / reinforce_cancel）。
     /// - A 固定第一：B、C 在 A 切断前不可交互。
     /// </summary>
     public class RelayObjective : MonoBehaviour
     {
-        [Header("数据")]
+        [Tooltip("数值来源，由 SceneBuilder 赋值；为空时用代码默认值")]
+        public CombatConfig config;
         public string relayId = "A";
         public bool fixedFirst;
-        public float baseTime = 5f;
-        public float assistBonusPerTeammate = 1.5f;
-        public float minTime = 2f;
-        public float decayRate = 0.10f;   // 每秒衰减 10% 进度
-        public float interactRadius = 2.5f;
-        public float lockoutUntilCut = -1f; // 大于 0 表示以此为 id 的 relay 未切断前锁定
+
+        public static readonly List<RelayObjective> All = new List<RelayObjective>();
+        /// <summary>某个 relay 第一次开始读条。</summary>
+        public static event System.Action<RelayObjective> AlarmRaised;
+        public static event System.Action<RelayObjective> Interrupted;
+        public static event System.Action<RelayObjective> Completed;
 
         public float Progress { get; private set; }      // 0–1
         public bool IsCut { get; private set; }
-        public bool IsInteracting => interacting;
-
-        bool interacting;
-        bool playerInRange;
-        int assistingTeammates;
-        bool automated;
+        public bool IsInteracting { get; private set; }
+        public bool PlayerInRange { get; private set; }
+        public bool HasRaisedAlarm { get; private set; }
+        /// <summary>被打断后还要等多久才能继续读条。</summary>
+        public float InterruptRemaining { get; private set; }
+        public float InteractRadius => T.interactRadius;
+        public bool IsLocked => relayId != "A" && (GameState.Instance == null || !GameState.Instance.Alert);
 
         /// <summary>bot 用：等同于按住 E。走的是和真实按键相同的逐帧读条逻辑。</summary>
         public bool ExternalHold { get; set; }
 
-        void Awake() => automated = DevFlags.Automated;
+        RelayTuning T => config != null ? config.relay : RelayTuning.Default;
 
-        /// <summary>队友"协助"指令是否生效（§5.3）。M2b 接入，接口先留着。</summary>
+        Transform player;
+        Health playerHealth;
+        Renderer lamp;
+        MaterialPropertyBlock mpb;
+        int assistingTeammates;
+        bool automated;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            All.Clear();
+            AlarmRaised = null;
+            Interrupted = null;
+            Completed = null;
+        }
+
+        void Awake()
+        {
+            automated = DevFlags.Automated;
+            var lampT = transform.Find("Lamp");
+            if (lampT != null) lamp = lampT.GetComponent<Renderer>();
+            mpb = new MaterialPropertyBlock();
+        }
+
+        void OnEnable() { if (!All.Contains(this)) All.Add(this); }
+
+        void OnDisable()
+        {
+            All.Remove(this);
+            if (playerHealth != null) playerHealth.Damaged -= OnPlayerDamaged;
+        }
+
+        /// <summary>队友"协助"人数（§5.3）。指令轮盘在 M2b 接入，接口先留着。</summary>
         public void SetAssistingCount(int count) => assistingTeammates = Mathf.Max(0, count);
 
-        /// <summary>测试 / bot 用：模拟"按住 E"推进给定秒数。</summary>
-        public void DebugHold(float seconds)
-        {
-            var gs = GameState.Instance;
-            if (gs == null || IsCut)
-            {
-                Debug.Log($"[RELAY] DebugHold ignored: gs={(gs != null)} cut={IsCut} locked={IsLocked(gs)}");
-                return;
-            }
-            if (IsLocked(gs)) { Debug.Log($"[RELAY] {relayId} locked"); return; }
-
-            float duration = Mathf.Max(minTime, baseTime - assistingTeammates * assistBonusPerTeammate);
-            Progress = Mathf.Clamp01(Progress + seconds / duration);
-            if (Progress >= 1f) Cut(gs);
-        }
-
-        /// <summary>测试 / bot 用：模拟松手，进度按衰减率倒退。</summary>
-        public void DebugRelease(float seconds)
-        {
-            Progress = Mathf.Max(0f, Progress - decayRate * seconds);
-        }
+        /// <summary>当前读满一次需要的秒数。</summary>
+        public float Duration => Mathf.Max(T.minTime, T.baseTime - assistingTeammates * T.assistBonusPerTeammate);
 
         void Update()
         {
+            UpdateLamp();
+
             var gs = GameState.Instance;
-            if (gs == null || IsCut) return;
+            if (gs == null || IsCut || gs.IsOver) { IsInteracting = false; return; }
 
-            if (IsLocked(gs)) return;
+            if (!BindPlayer()) return;
 
-            var player = GameObject.FindGameObjectWithTag("Player");
-            if (player == null) return;
+            Vector3 d = player.position - transform.position;
+            d.y = 0f;
+            PlayerInRange = d.magnitude <= T.interactRadius;
 
-            playerInRange = Vector3.Distance(transform.position, player.transform.position) <= interactRadius;
-            var kb = Keyboard.current;
-            bool keyHeld = !automated && kb != null && kb.eKey.isPressed;
-            interacting = playerInRange && (keyHeld || ExternalHold);
+            if (InterruptRemaining > 0f) InterruptRemaining -= Time.deltaTime;
 
-            if (interacting)
+            var kb = automated ? null : Keyboard.current;
+            bool held = ExternalHold || (kb != null && kb.eKey.isPressed);
+            IsInteracting = held && PlayerInRange && !IsLocked && InterruptRemaining <= 0f &&
+                            playerHealth != null && !playerHealth.IsDead;
+
+            if (IsInteracting)
             {
-                float duration = Mathf.Max(minTime, baseTime - assistingTeammates * assistBonusPerTeammate);
-                Progress += Time.deltaTime / duration;
+                if (!HasRaisedAlarm)
+                {
+                    HasRaisedAlarm = true;
+                    AlarmRaised?.Invoke(this);
+                }
+
+                Progress += Time.deltaTime / Duration;
                 if (Progress >= 1f)
                 {
                     Progress = 1f;
@@ -89,70 +117,71 @@ namespace FPSGan.Objectives
             }
             else if (Progress > 0f)
             {
-                // 离开或被打断：每秒衰减 10%（不是清零）
-                Progress = Mathf.Max(0f, Progress - decayRate * Time.deltaTime);
+                // 松手、离开或被打断：按比例衰减（不是清零），所以撤下来打一会儿再回来是合法选择
+                Progress = Mathf.Max(0f, Progress - T.decayRate * Time.deltaTime);
             }
         }
 
-        bool IsLocked(GameState gs)
+        bool BindPlayer()
         {
-            if (relayId == "A") return false;
-            // B / C 在 A 未切断前锁定
-            return lockoutUntilCut > 0f ? true : !gs.Alert;
+            if (player != null) return true;
+            var go = GameObject.FindGameObjectWithTag("Player");
+            if (go == null) return false;
+            player = go.transform;
+            playerHealth = go.GetComponent<Health>();
+            if (playerHealth != null) playerHealth.Damaged += OnPlayerDamaged;
+            return true;
+        }
+
+        void OnPlayerDamaged(float damage, float remaining)
+        {
+            if (!IsInteracting) return;
+            InterruptRemaining = T.interruptSeconds;
+            IsInteracting = false;
+            Interrupted?.Invoke(this);
         }
 
         void Cut(GameState gs)
         {
             IsCut = true;
-            interacting = false;
+            IsInteracting = false;
             gs.CutRelay(relayId);
             Debug.Log($"[RELAY] {relayId} cut, flags alert={gs.Alert} blackout={gs.Blackout} reinforce_cancel={gs.ReinforceCancel}");
-            var renderer = GetComponent<Renderer>();
-            if (renderer != null)
-            {
-                var mat = new Material(Shader.Find("HDRP/Lit"));
-                mat.SetColor("_BaseColor", new Color(0.3f, 0.3f, 0.3f));
-                renderer.sharedMaterial = mat;
-            }
+            Completed?.Invoke(this);
         }
 
-        void OnGUI()
+        /// <summary>顶灯：锁定时暗；可用时橙色；读条时快闪；警报后发红；切断后熄灭。</summary>
+        void UpdateLamp()
         {
-            if (IsCut) return;
+            if (lamp == null) return;
+            Color c;
+            if (IsCut) c = Color.black;
+            else if (IsLocked) c = new Color(0.3f, 0.3f, 0.35f) * 0.5f;
+            else if (IsInteracting) c = new Color(1f, 0.6f, 0.1f) * (10f + 8f * Mathf.Sin(Time.time * 25f));
+            else if (HasRaisedAlarm) c = new Color(1f, 0.1f, 0.05f) * (7f + 5f * Mathf.Sin(Time.time * 8f));
+            else c = new Color(1f, 0.55f, 0.1f) * 9f;
+            lamp.GetPropertyBlock(mpb);
+            mpb.SetColor("_EmissiveColor", c);
+            lamp.SetPropertyBlock(mpb);
+        }
+
+        // ---------- 测试入口：只推进 / 回退进度，不拉警报 ----------
+
+        /// <summary>测试用：把进度推进"按住 seconds 秒"的量。不触发警报、不看距离。</summary>
+        public void DebugHold(float seconds)
+        {
             var gs = GameState.Instance;
-            if (gs != null && IsLocked(gs) && playerInRange)
-            {
-                Label("需要先切断中继器 A", Color.gray);
-                return;
-            }
-            if (!playerInRange) return;
+            if (gs == null || IsCut) return;
+            if (IsLocked) { Debug.Log($"[RELAY] {relayId} locked"); return; }
 
-            if (Progress <= 0f)
-            {
-                Label("按住 E 切断中继器", Color.white);
-                return;
-            }
-
-            float w = 260f, h = 14f;
-            var rect = new Rect((Screen.width - w) * 0.5f, Screen.height * 0.62f, w, h);
-            GUI.color = new Color(0f, 0f, 0f, 0.6f);
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = new Color(1f, 0.65f, 0.15f);
-            GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width * Progress, rect.height), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            GUI.Label(new Rect(rect.x, rect.y - 22f, rect.width, 20f), $"切断中 {Progress * 100f:F0}%");
+            Progress = Mathf.Clamp01(Progress + seconds / Duration);
+            if (Progress >= 1f) Cut(gs);
         }
 
-        static GUIStyle centered;
-
-        void Label(string text, Color color)
+        /// <summary>测试用：模拟松手 seconds 秒，进度按衰减率倒退。</summary>
+        public void DebugRelease(float seconds)
         {
-            if (centered == null)
-                centered = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 18 };
-            var prev = GUI.color;
-            GUI.color = color;
-            GUI.Label(new Rect(0f, Screen.height * 0.62f, Screen.width, 24f), text, centered);
-            GUI.color = prev;
+            Progress = Mathf.Max(0f, Progress - T.decayRate * seconds);
         }
     }
 }

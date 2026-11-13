@@ -2,48 +2,58 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using FPSGan.Core;
 
 namespace FPSGan.Gameplay
 {
     /// <summary>
-    /// 近战猛击（SPEC §7.5）：V，射程 2.2 m，前摇 0.15 s，伤害 25，冷却 2 s。
-    /// 完美猛击：命中时目标正处于弹反窗口（狗扑咬前摇的后 0.2 s）→ 打翻 1.5 s + 返还 10 发弹药。
-    /// 处决：对"打翻 / 瘫痪 / 未察觉"的敌人按住 V 0.5 s → 必杀 + 返还 15 发弹药（本局上限 60）。
+    /// 近战猛击与处决（SPEC §7.5）。数值来自 CombatConfig.player。
+    /// 猛击：V，有前摇和冷却。
+    /// 完美猛击：命中时目标正处于弹反窗口（狗扑咬前摇的最后一段，头部闪白）→ 打翻 + 返还弹药。
+    /// 处决：对"打翻 / 未察觉"的敌人按住 V → 必杀 + 返还弹药（一局有上限）。
     /// 身边有可处决目标时，按 V 只走处决，不出猛击（否则猛击会先把"未察觉"的目标打醒）。
     /// </summary>
     public class MeleeSlam : MonoBehaviour
     {
-        [Header("数值（SPEC §7.5）")]
-        public float range = 2.2f;
-        public float windup = 0.15f;
-        public float damage = 25f;
-        public float cooldown = 2f;
-        [Tooltip("完美猛击返还的弹药。SPEC 写的是掉落弹药包，这里先简化成直接入备弹")]
-        public int perfectSlamAmmo = 10;
-
-        [Header("处决")]
-        public float executeHoldTime = 0.5f;
-        public float executeRange = 1.6f;
-        public int executeAmmoRefund = 15;
-        public int executeAmmoCap = 60;
+        [Tooltip("数值来源，由 SceneBuilder 赋值；为空时用代码默认值")]
+        public CombatConfig config;
 
         public float CooldownRemaining { get; private set; }
+        public float Cooldown => T.slamCooldown;
         public bool IsWindup { get; private set; }
+        /// <summary>处决按住进度 0–1。</summary>
         public float ExecuteProgress { get; private set; }
+        /// <summary>身边有没有可处决的目标（HUD 提示用，每 0.1 s 刷新）。</summary>
+        public bool HasExecuteTarget { get; private set; }
         public int PerfectSlams { get; private set; }
         public int Executions { get; private set; }
+        public int ExecuteAmmoRefund => T.executeAmmoRefund;
+        public int PerfectSlamAmmo => T.perfectSlamAmmo;
 
-        public System.Action<Collider> SlamHit;
+        public System.Action<int> Slammed;      // 命中的敌人数（0 = 挥空）
+        public System.Action PerfectSlammed;
+        public System.Action Executed;
+
+        PlayerTuning T => config != null ? config.player : PlayerTuning.Default;
 
         int ammoRefunded;
+        float executeHeld;
         bool executing;
         bool automated;
+        float scanTimer;
 
-        void Awake() => automated = Core.DevFlags.Automated;
+        void Awake() => automated = DevFlags.Automated;
 
         void Update()
         {
             if (CooldownRemaining > 0f) CooldownRemaining -= Time.deltaTime;
+
+            scanTimer -= Time.deltaTime;
+            if (scanTimer <= 0f)
+            {
+                scanTimer = 0.1f;
+                HasExecuteTarget = FindExecuteTarget() != null;
+            }
 
             var kb = Keyboard.current;
             if (kb == null || automated) return; // 自检 / bot 在跑时不读真实键盘
@@ -58,28 +68,32 @@ namespace FPSGan.Gameplay
             if (executing && kb.vKey.isPressed)
             {
                 var target = FindExecuteTarget();
-                if (target == null) { executing = false; ExecuteProgress = 0f; }
+                if (target == null) CancelExecute();
                 else
                 {
-                    ExecuteProgress += Time.deltaTime;
-                    if (ExecuteProgress >= executeHoldTime)
+                    executeHeld += Time.deltaTime;
+                    ExecuteProgress = Mathf.Clamp01(executeHeld / Mathf.Max(0.01f, T.executeHoldTime));
+                    if (executeHeld >= T.executeHoldTime)
                     {
                         Execute(target);
-                        executing = false;
+                        CancelExecute();
                     }
                 }
             }
-            else
-            {
-                executing = false;
-                ExecuteProgress = 0f;
-            }
+            else CancelExecute();
+        }
+
+        void CancelExecute()
+        {
+            executing = false;
+            executeHeld = 0f;
+            ExecuteProgress = 0f;
         }
 
         IEnumerator DoSlam()
         {
             IsWindup = true;
-            yield return new WaitForSeconds(windup);
+            yield return new WaitForSeconds(T.slamWindup);
             IsWindup = false;
             ResolveSlam();
         }
@@ -87,10 +101,10 @@ namespace FPSGan.Gameplay
         /// <summary>结算一次猛击命中。返回命中的敌人数。</summary>
         int ResolveSlam()
         {
-            CooldownRemaining = cooldown;
+            CooldownRemaining = T.slamCooldown;
 
-            Vector3 center = transform.position + Vector3.up * 0.9f + transform.forward * (range * 0.5f);
-            var hits = Physics.OverlapSphere(center, range * 0.6f);
+            Vector3 center = transform.position + Vector3.up * 0.9f + transform.forward * (T.slamRange * 0.5f);
+            var hits = Physics.OverlapSphere(center, T.slamRange * 0.6f, ~0, QueryTriggerInteraction.Ignore);
             var seen = new HashSet<Health>();
             int count = 0;
 
@@ -105,7 +119,7 @@ namespace FPSGan.Gameplay
                 var parry = c.GetComponentInParent<IParryTarget>();
                 bool perfect = parry != null && parry.IsParryWindow;
 
-                hp.TakeDamage(damage, c.ClosestPoint(transform.position), -transform.forward, gameObject);
+                hp.TakeDamage(T.slamDamage, c.ClosestPoint(transform.position), -transform.forward, gameObject);
                 count++;
 
                 if (perfect && !hp.IsDead)
@@ -113,18 +127,19 @@ namespace FPSGan.Gameplay
                     parry.OnParried();
                     PerfectSlams++;
                     var weapon = GetComponent<Weapon>();
-                    if (weapon != null) weapon.AddReserveAmmo(perfectSlamAmmo);
+                    if (weapon != null) weapon.AddReserveAmmo(T.perfectSlamAmmo);
+                    PerfectSlammed?.Invoke();
                 }
-
-                SlamHit?.Invoke(c);
             }
+
+            Slammed?.Invoke(count);
             return count;
         }
 
         /// <summary>IExecutable 和 Health 是目标身上的两个不同组件，要分别取。</summary>
         Health FindExecuteTarget()
         {
-            var hits = Physics.OverlapSphere(transform.position + Vector3.up * 0.9f, executeRange);
+            var hits = Physics.OverlapSphere(transform.position + Vector3.up * 0.9f, T.executeRange, ~0, QueryTriggerInteraction.Ignore);
             Health best = null;
             float bestDist = float.MaxValue;
             foreach (var c in hits)
@@ -142,17 +157,17 @@ namespace FPSGan.Gameplay
 
         void Execute(Health target)
         {
-            ExecuteProgress = 0f;
             target.TakeDamage(9999f, target.transform.position, Vector3.zero, gameObject);
             Executions++;
 
             var weapon = GetComponent<Weapon>();
-            if (weapon != null && ammoRefunded < executeAmmoCap)
+            if (weapon != null && ammoRefunded < T.executeAmmoCap)
             {
-                int refund = Mathf.Min(executeAmmoRefund, executeAmmoCap - ammoRefunded);
+                int refund = Mathf.Min(T.executeAmmoRefund, T.executeAmmoCap - ammoRefunded);
                 weapon.AddReserveAmmo(refund);
                 ammoRefunded += refund;
             }
+            Executed?.Invoke();
         }
 
         /// <summary>测试 / bot 用：跳过前摇立即结算一次猛击。</summary>

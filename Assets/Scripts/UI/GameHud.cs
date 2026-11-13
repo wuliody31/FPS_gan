@@ -1,0 +1,506 @@
+using System.Collections.Generic;
+using UnityEngine;
+using FPSGan.AI;
+using FPSGan.Core;
+using FPSGan.Director;
+using FPSGan.Gameplay;
+using FPSGan.Objectives;
+using FPSGan.Squad;
+
+namespace FPSGan.UI
+{
+    /// <summary>
+    /// 占位 HUD（IMGUI）：准星与击中标记、血量 / 治疗针 / 弹药、任务目标与 relay 方位、
+    /// 警觉度与威胁方向、受伤方向与低血量、警报倒计时、各种按键提示、失败界面。
+    ///
+    /// 所有坐标按 1080 高的虚拟屏幕写，再整体缩放，所以任何分辨率下大小一致。
+    /// 正式 UI 在 M3 换成 UI Toolkit；这里只求信息齐全、读得清。
+    /// </summary>
+    public class GameHud : MonoBehaviour
+    {
+        const float VH = 1080f;
+
+        GameObject player;
+        Weapon weapon;
+        Health hp;
+        StimPack stim;
+        MeleeSlam melee;
+        PlayerMotor motor;
+        Camera cam;
+        CombatFeedback feedback;
+        SquadMate mate;
+
+        Texture2D pixel;
+        Texture2D vignette;
+        readonly Dictionary<int, GUIStyle> styles = new Dictionary<int, GUIStyle>();
+
+        struct DamagePing
+        {
+            public Vector3 from;
+            public float time;
+        }
+
+        readonly List<DamagePing> pings = new List<DamagePing>();
+        float damageFlash;
+        float exposedFlashUntil;
+        float waveBannerUntil;
+        int waveBannerCount;
+        float interruptedUntil;
+        float fps;
+        float vw; // 虚拟屏幕宽度
+
+        void OnEnable()
+        {
+            AlarmDirector.WaveSpawned += OnWaveSpawned;
+            RelayObjective.Interrupted += OnInterrupted;
+        }
+
+        void OnDisable()
+        {
+            AlarmDirector.WaveSpawned -= OnWaveSpawned;
+            RelayObjective.Interrupted -= OnInterrupted;
+            if (hp != null) hp.DamagedFrom -= OnDamaged;
+            if (GameState.Instance != null) GameState.Instance.PhaseChanged -= OnPhase;
+        }
+
+        void Start()
+        {
+            pixel = new Texture2D(1, 1) { hideFlags = HideFlags.DontSave };
+            pixel.SetPixel(0, 0, Color.white);
+            pixel.Apply();
+
+            // 径向渐变：中心透明、边缘不透明，用来画受伤红晕
+            const int n = 96;
+            vignette = new Texture2D(n, n, TextureFormat.RGBA32, false) { hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float dx = (x + 0.5f) / n * 2f - 1f, dy = (y + 0.5f) / n * 2f - 1f;
+                float a = Mathf.SmoothStep(0.45f, 1.25f, Mathf.Sqrt(dx * dx + dy * dy));
+                vignette.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+            }
+            vignette.Apply();
+
+            if (GameState.Instance != null) GameState.Instance.PhaseChanged += OnPhase;
+        }
+
+        void Update()
+        {
+            if (player == null) Bind();
+            damageFlash = Mathf.MoveTowards(damageFlash, 0f, Time.deltaTime * 1.6f);
+            fps = Mathf.Lerp(fps, 1f / Mathf.Max(0.0001f, Time.unscaledDeltaTime), 0.05f);
+            for (int i = pings.Count - 1; i >= 0; i--)
+                if (Time.time - pings[i].time > 1.4f) pings.RemoveAt(i);
+        }
+
+        void Bind()
+        {
+            player = GameObject.FindGameObjectWithTag("Player");
+            if (player == null) return;
+            weapon = player.GetComponent<Weapon>();
+            hp = player.GetComponent<Health>();
+            stim = player.GetComponent<StimPack>();
+            melee = player.GetComponent<MeleeSlam>();
+            motor = player.GetComponent<PlayerMotor>();
+            cam = weapon != null ? weapon.cam : Camera.main;
+            feedback = FindFirstObjectByType<CombatFeedback>();
+            mate = FindFirstObjectByType<SquadMate>(FindObjectsInactive.Include);
+            if (hp != null) hp.DamagedFrom += OnDamaged;
+        }
+
+        void OnDamaged(float amount, Vector3 from)
+        {
+            damageFlash = Mathf.Clamp01(damageFlash + amount / 40f);
+            pings.Add(new DamagePing { from = from, time = Time.time });
+        }
+
+        void OnPhase(GameState.Phase phase)
+        {
+            if (phase == GameState.Phase.Relay && GameState.Instance.StealthBrokenTime >= 0f)
+                exposedFlashUntil = Time.time + 3f;
+        }
+
+        void OnWaveSpawned(RelayObjective relay, int count)
+        {
+            waveBannerUntil = Time.time + 2.5f;
+            waveBannerCount = count;
+        }
+
+        void OnInterrupted(RelayObjective relay) => interruptedUntil = Time.time + 1f;
+
+        // ---------- 绘制 ----------
+
+        void OnGUI()
+        {
+            if (Event.current.type != EventType.Repaint || pixel == null) return;
+            var gs = GameState.Instance;
+            if (gs == null || player == null || cam == null) return;
+
+            float s = Screen.height / VH;
+            vw = Screen.width / s;
+            var saved = GUI.matrix;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1f));
+
+            DrawDamage();
+            if (gs.CurrentPhase != GameState.Phase.Lost)
+            {
+                DrawRelayMarkers(gs, s);
+                DrawAwareness(gs);
+                DrawCrosshair();
+                DrawVitals();
+                DrawAmmo();
+                DrawPrompts(gs);
+                DrawAlarm();
+            }
+            DrawObjective(gs);
+            DrawEndScreens(gs);
+
+            Label(new Rect(vw - 170f, 14f, 150f, 26f), $"{fps:F0} fps", 18, new Color(1f, 1f, 1f, 0.45f), TextAnchor.UpperRight);
+
+            GUI.matrix = saved;
+            GUI.color = Color.white;
+        }
+
+        void DrawCrosshair()
+        {
+            if (weapon == null) return;
+            float cx = vw * 0.5f, cy = VH * 0.5f;
+
+            // 准星张开的程度就是当前散布：屏幕上的像素数 = tan(散布角) / tan(半视野) × 半屏高
+            float halfFov = cam.fieldOfView * 0.5f * Mathf.Deg2Rad;
+            float gap = Mathf.Max(3f, Mathf.Tan(weapon.CurrentSpreadDeg * Mathf.Deg2Rad) / Mathf.Tan(halfFov) * VH * 0.5f);
+            float len = Mathf.Lerp(9f, 5f, weapon.AimBlend);
+
+            var c = new Color(1f, 1f, 1f, weapon.IsReloading || weapon.Suppressed ? 0.3f : 0.9f);
+            Box(new Rect(cx - gap - len, cy - 1f, len, 2f), c);
+            Box(new Rect(cx + gap, cy - 1f, len, 2f), c);
+            Box(new Rect(cx - 1f, cy - gap - len, 2f, len), c);
+            Box(new Rect(cx - 1f, cy + gap, 2f, len), c);
+            Box(new Rect(cx - 1f, cy - 1f, 2f, 2f), c);
+
+            if (feedback != null && feedback.HitMarker01 > 0f)
+            {
+                var hc = feedback.LastHitKill ? new Color(1f, 0.3f, 0.25f) : Color.white;
+                hc.a = feedback.HitMarker01;
+                float r = feedback.LastHitKill ? 16f : 12f;
+                Rotated(new Rect(cx - r, cy - 1.5f, r * 2f, 3f), 45f, new Vector2(cx, cy), hc);
+                Rotated(new Rect(cx - r, cy - 1.5f, r * 2f, 3f), -45f, new Vector2(cx, cy), hc);
+            }
+        }
+
+        void DrawVitals()
+        {
+            if (hp == null) return;
+            float x = 60f, y = VH - 96f, w = 380f, h = 22f;
+            float t = hp.Normalized;
+            var col = t > 0.6f ? new Color(0.35f, 0.9f, 0.45f) : t > 0.35f ? new Color(1f, 0.8f, 0.2f) : new Color(1f, 0.25f, 0.2f);
+            if (t <= 0.35f) col.a = 0.65f + 0.35f * Mathf.Sin(Time.time * 9f);
+
+            Box(new Rect(x - 3f, y - 3f, w + 6f, h + 6f), new Color(0f, 0f, 0f, 0.55f));
+            Box(new Rect(x, y, w * t, h), col);
+            Label(new Rect(x, y - 38f, 200f, 34f), $"{Mathf.CeilToInt(hp.currentHP)}", 30, Color.white, TextAnchor.LowerLeft);
+
+            if (stim != null)
+            {
+                var sc = stim.Count > 0 ? Color.white : new Color(1f, 1f, 1f, 0.4f);
+                Label(new Rect(x + 120f, y - 34f, 300f, 28f), $"治疗针 ×{stim.Count}   [H]", 20, sc, TextAnchor.LowerLeft);
+                if (stim.IsUsing)
+                {
+                    Box(new Rect(x - 3f, y - 66f, w + 6f, 14f), new Color(0f, 0f, 0f, 0.55f));
+                    Box(new Rect(x, y - 63f, w * stim.Progress, 8f), new Color(0.4f, 0.9f, 1f));
+                    Label(new Rect(x, y - 96f, w, 26f), "注射中…不能开火", 20, new Color(0.6f, 0.95f, 1f), TextAnchor.LowerLeft);
+                }
+            }
+
+            if (mate != null)
+            {
+                var mh = mate.GetComponent<Health>();
+                float mt = mh.Normalized;
+                string state = mh.IsDead ? "阵亡" : mate.State == SquadMate.MateState.Combat ? "交战" : "跟随";
+                Label(new Rect(x, 60f, 320f, 24f), $"突击位  {state}", 18, mh.IsDead ? new Color(1f, 0.4f, 0.35f) : Color.white, TextAnchor.UpperLeft);
+                Box(new Rect(x - 2f, 88f, 204f, 10f), new Color(0f, 0f, 0f, 0.55f));
+                Box(new Rect(x, 90f, 200f * mt, 6f), new Color(0.4f, 0.85f, 0.5f));
+            }
+        }
+
+        void DrawAmmo()
+        {
+            if (weapon == null) return;
+            float x = vw - 60f, y = VH - 96f;
+            bool low = weapon.MagAmmo <= 8;
+            bool empty = weapon.MagAmmo <= 0 && weapon.Reserve <= 0;
+
+            Label(new Rect(x - 330f, y - 60f, 220f, 80f), $"{weapon.MagAmmo}", 64, low ? new Color(1f, 0.35f, 0.3f) : Color.white, TextAnchor.LowerRight);
+            Label(new Rect(x - 100f, y - 22f, 100f, 40f), $"/ {weapon.Reserve}", 28, new Color(1f, 1f, 1f, 0.75f), TextAnchor.LowerLeft);
+
+            if (weapon.IsReloading)
+            {
+                Box(new Rect(x - 303f, y + 25f, 306f, 12f), new Color(0f, 0f, 0f, 0.55f));
+                Box(new Rect(x - 300f, y + 28f, 300f * weapon.ReloadProgress, 6f), Color.white);
+                Label(new Rect(x - 300f, y - 96f, 300f, 26f), "换弹中", 20, Color.white, TextAnchor.LowerRight);
+            }
+            else if (empty) Label(new Rect(x - 400f, y - 96f, 400f, 26f), "弹药耗尽 — 找补给箱，或处决回弹", 20, new Color(1f, 0.4f, 0.35f), TextAnchor.LowerRight);
+            else if (low && weapon.Reserve > 0) Label(new Rect(x - 300f, y - 96f, 300f, 26f), "[R] 换弹", 20, new Color(1f, 0.8f, 0.3f), TextAnchor.LowerRight);
+
+            if (melee != null)
+            {
+                float ready = 1f - Mathf.Clamp01(melee.CooldownRemaining / Mathf.Max(0.01f, melee.Cooldown));
+                Label(new Rect(x - 300f, y + 44f, 190f, 24f), "猛击 [V]", 18, ready >= 1f ? Color.white : new Color(1f, 1f, 1f, 0.45f), TextAnchor.UpperRight);
+                Box(new Rect(x - 102f, y + 51f, 104f, 10f), new Color(0f, 0f, 0f, 0.55f));
+                Box(new Rect(x - 100f, y + 53f, 100f * ready, 6f), ready >= 1f ? new Color(0.5f, 0.9f, 1f) : new Color(1f, 1f, 1f, 0.5f));
+            }
+        }
+
+        void DrawObjective(GameState gs)
+        {
+            string text;
+            Color col = Color.white;
+            switch (gs.CurrentPhase)
+            {
+                case GameState.Phase.Infiltration:
+                    text = "潜入：切断中继器 A";
+                    break;
+                case GameState.Phase.Relay:
+                    text = gs.Alert ? $"切断中继器 B、C（任意顺序）  {gs.RelaysCut}/3" : "切断中继器 A";
+                    break;
+                case GameState.Phase.Defense:
+                    text = "三个中继器已全部切断";
+                    col = new Color(0.5f, 1f, 0.6f);
+                    break;
+                default:
+                    return;
+            }
+            Label(new Rect(0f, 22f, vw, 34f), text, 26, col, TextAnchor.UpperCenter);
+
+            if (gs.CurrentPhase == GameState.Phase.Infiltration)
+                Label(new Rect(0f, 58f, vw, 26f), "未被发现 — 蹲下 [Ctrl] 更安静，贴近背后按住 [V] 处决", 18, new Color(0.55f, 1f, 0.6f, 0.9f), TextAnchor.UpperCenter);
+            else if (Time.time < exposedFlashUntil)
+            {
+                var c = new Color(1f, 0.3f, 0.25f, 0.6f + 0.4f * Mathf.Sin(Time.time * 14f));
+                Label(new Rect(0f, 58f, vw, 30f), "已暴露！", 24, c, TextAnchor.UpperCenter);
+            }
+        }
+
+        void DrawRelayMarkers(GameState gs, float scale)
+        {
+            foreach (var r in RelayObjective.All)
+            {
+                if (r == null || r.IsCut || r.IsLocked) continue; // B、C 的位置要切断 A 之后才知道
+                Vector3 world = r.transform.position + Vector3.up * 3.2f;
+                Vector3 sp = cam.WorldToScreenPoint(world);
+                float x = sp.x / scale, y = (Screen.height - sp.y) / scale;
+                bool behind = sp.z <= 0f;
+                if (behind) { x = vw - x; y = VH - y; }
+
+                const float m = 90f;
+                bool off = behind || x < m || x > vw - m || y < m || y > VH - m;
+                if (off)
+                {
+                    // 压到屏幕边缘：沿中心到目标的方向推出去
+                    Vector2 c = new Vector2(vw * 0.5f, VH * 0.5f);
+                    Vector2 d = new Vector2(x, y) - c;
+                    if (behind && d.sqrMagnitude < 1f) d = Vector2.down;
+                    d.Normalize();
+                    float kx = d.x != 0f ? (vw * 0.5f - m) / Mathf.Abs(d.x) : float.MaxValue;
+                    float ky = d.y != 0f ? (VH * 0.5f - m) / Mathf.Abs(d.y) : float.MaxValue;
+                    Vector2 p = c + d * Mathf.Min(kx, ky);
+                    x = p.x; y = p.y;
+                }
+
+                var col = new Color(1f, 0.65f, 0.15f, off ? 0.75f : 0.95f);
+                Rotated(new Rect(x - 9f, y - 9f, 18f, 18f), 45f, new Vector2(x, y), col);
+                float dist = Vector3.Distance(player.transform.position, r.transform.position);
+                Label(new Rect(x - 80f, y + 14f, 160f, 24f), $"{r.relayId}  {dist:F0} m", 18, col, TextAnchor.UpperCenter);
+            }
+        }
+
+        /// <summary>警觉度（黄 → 红的弧段，指向正在注意你的狗）和画面外已察觉的狗（红色短条）。</summary>
+        void DrawAwareness(GameState gs)
+        {
+            Vector2 c = new Vector2(vw * 0.5f, VH * 0.5f);
+            Vector3 fwd = cam.transform.forward;
+            fwd.y = 0f;
+
+            foreach (var dog in DogAI.All)
+            {
+                if (dog == null) continue;
+                Vector3 to = dog.transform.position - player.transform.position;
+                float dist = to.magnitude;
+                to.y = 0f;
+                float angle = Vector3.SignedAngle(fwd, to, Vector3.up);
+
+                if (dog.IsUnaware)
+                {
+                    if (dog.Suspicion < 0.03f) continue;
+                    var col = Color.Lerp(new Color(1f, 0.9f, 0.2f), new Color(1f, 0.25f, 0.15f), dog.Suspicion);
+                    col.a = 0.5f + 0.5f * dog.Suspicion;
+                    float w = Mathf.Lerp(26f, 90f, dog.Suspicion);
+                    Rotated(new Rect(c.x - 45f, c.y - 176f, 90f, 10f), angle, c, new Color(0f, 0f, 0f, 0.45f));
+                    Rotated(new Rect(c.x - w * 0.5f, c.y - 174f, w, 6f), angle, c, col);
+                }
+                else if (dist < 25f && Mathf.Abs(angle) > 40f)
+                {
+                    float a = Mathf.InverseLerp(25f, 6f, dist) * 0.7f + 0.3f;
+                    Rotated(new Rect(c.x - 14f, c.y - 232f, 28f, 8f), angle, c, new Color(1f, 0.2f, 0.15f, a));
+                }
+            }
+        }
+
+        void DrawDamage()
+        {
+            float low = hp != null && !hp.IsDead && hp.Normalized <= 0.35f
+                ? (0.22f + 0.14f * Mathf.Sin(Time.time * 6f)) * Mathf.InverseLerp(0.35f, 0.1f, hp.Normalized) + 0.12f
+                : 0f;
+            float a = Mathf.Max(low, damageFlash * 0.75f);
+            if (hp != null && hp.IsDead) a = 0.8f;
+            if (a > 0.01f)
+            {
+                GUI.color = new Color(0.85f, 0.05f, 0.03f, a);
+                GUI.DrawTexture(new Rect(0f, 0f, vw, VH), vignette, ScaleMode.StretchToFill);
+            }
+
+            // 受伤方向：红色弧段指向打你的东西
+            Vector2 c = new Vector2(vw * 0.5f, VH * 0.5f);
+            Vector3 fwd = cam.transform.forward;
+            fwd.y = 0f;
+            foreach (var p in pings)
+            {
+                Vector3 to = p.from - player.transform.position;
+                to.y = 0f;
+                if (to.sqrMagnitude < 0.01f) continue;
+                float angle = Vector3.SignedAngle(fwd, to, Vector3.up);
+                float fade = 1f - (Time.time - p.time) / 1.4f;
+                Rotated(new Rect(c.x - 70f, c.y - 300f, 140f, 14f), angle, c, new Color(1f, 0.12f, 0.08f, fade * 0.9f));
+            }
+        }
+
+        void DrawAlarm()
+        {
+            var ad = AlarmDirector.Instance;
+            if (ad != null && ad.TellRemaining > 0f)
+            {
+                var col = new Color(1f, 0.25f, 0.2f, 0.65f + 0.35f * Mathf.Sin(Time.time * 16f));
+                Label(new Rect(0f, 150f, vw, 44f), $"警报已触发 — 增援 {Mathf.CeilToInt(ad.TellRemaining)} 秒后抵达", 34, col, TextAnchor.UpperCenter);
+            }
+            else if (Time.time < waveBannerUntil)
+            {
+                Label(new Rect(0f, 150f, vw, 44f), $"增援抵达  ×{waveBannerCount}", 34, new Color(1f, 0.3f, 0.25f), TextAnchor.UpperCenter);
+            }
+        }
+
+        void DrawPrompts(GameState gs)
+        {
+            float y = VH * 0.66f;
+
+            // 弹反：有狗冲着你进入弹反窗口，而且够得着
+            foreach (var dog in DogAI.All)
+            {
+                if (dog == null || !dog.IsParryWindow) continue;
+                if (Vector3.Distance(dog.transform.position, player.transform.position) > 3.5f) continue;
+                Label(new Rect(0f, VH * 0.5f + 60f, vw, 50f), "[V] 弹反！", 40, Color.white, TextAnchor.UpperCenter);
+                break;
+            }
+
+            if (melee != null && melee.HasExecuteTarget)
+            {
+                Label(new Rect(0f, y, vw, 30f), "按住 [V] 处决", 24, new Color(0.5f, 0.95f, 1f), TextAnchor.UpperCenter);
+                if (melee.ExecuteProgress > 0f) Bar(y + 36f, melee.ExecuteProgress, new Color(0.5f, 0.95f, 1f));
+                return;
+            }
+
+            foreach (var r in RelayObjective.All)
+            {
+                if (r == null || r.IsCut || !r.PlayerInRange) continue;
+                if (r.IsLocked)
+                    Label(new Rect(0f, y, vw, 30f), "需要先切断中继器 A", 24, new Color(1f, 1f, 1f, 0.6f), TextAnchor.UpperCenter);
+                else if (Time.time < interruptedUntil || r.InterruptRemaining > 0f)
+                {
+                    Label(new Rect(0f, y, vw, 30f), "读条被打断！", 24, new Color(1f, 0.35f, 0.3f), TextAnchor.UpperCenter);
+                    Bar(y + 36f, r.Progress, new Color(1f, 0.35f, 0.3f));
+                }
+                else if (r.IsInteracting)
+                {
+                    Label(new Rect(0f, y, vw, 30f), $"切断中 {r.Progress * 100f:F0}%", 24, Color.white, TextAnchor.UpperCenter);
+                    Bar(y + 36f, r.Progress, new Color(1f, 0.65f, 0.15f));
+                }
+                else if (r.Progress > 0f)
+                {
+                    Label(new Rect(0f, y, vw, 30f), "按住 [E] 继续 — 进度正在流失", 24, new Color(1f, 0.8f, 0.3f), TextAnchor.UpperCenter);
+                    Bar(y + 36f, r.Progress, new Color(1f, 0.65f, 0.15f, 0.5f));
+                }
+                else
+                {
+                    string warn = r.HasRaisedAlarm ? "" : "（会触发警报）";
+                    Label(new Rect(0f, y, vw, 30f), $"按住 [E] 切断中继器 {r.relayId}{warn}", 24, Color.white, TextAnchor.UpperCenter);
+                }
+                return;
+            }
+
+            foreach (var crate in SupplyCrate.All)
+            {
+                if (crate == null || crate.Used || !crate.PlayerInRange) continue;
+                Label(new Rect(0f, y, vw, 30f), "按 [E] 打开补给箱：弹药补满 + 1 支治疗针", 24, new Color(0.6f, 1f, 0.65f), TextAnchor.UpperCenter);
+                return;
+            }
+        }
+
+        void DrawEndScreens(GameState gs)
+        {
+            if (gs.CurrentPhase == GameState.Phase.Lost)
+            {
+                Box(new Rect(0f, 0f, vw, VH), new Color(0.12f, 0f, 0f, 0.55f));
+                Label(new Rect(0f, VH * 0.36f, vw, 90f), "任务失败", 72, new Color(1f, 0.3f, 0.25f), TextAnchor.UpperCenter);
+                Label(new Rect(0f, VH * 0.36f + 100f, vw, 36f), gs.LoseReason, 26, Color.white, TextAnchor.UpperCenter);
+                Label(new Rect(0f, VH * 0.36f + 150f, vw, 36f), "按 [R] 重新开始", 28, Color.white, TextAnchor.UpperCenter);
+            }
+            else if (gs.CurrentPhase == GameState.Phase.Defense)
+            {
+                Label(new Rect(0f, 96f, vw, 30f), "撤离防守与登船在下一个里程碑（M2c）实装 — 本次试玩到此为止", 20, new Color(1f, 1f, 1f, 0.8f), TextAnchor.UpperCenter);
+                Label(new Rect(0f, 124f, vw, 30f), "按 [F5] 重新开始", 20, new Color(1f, 1f, 1f, 0.8f), TextAnchor.UpperCenter);
+            }
+        }
+
+        // ---------- 小工具 ----------
+
+        void Bar(float y, float t, Color col)
+        {
+            const float w = 320f, h = 12f;
+            float x = (vw - w) * 0.5f;
+            Box(new Rect(x - 3f, y - 3f, w + 6f, h + 6f), new Color(0f, 0f, 0f, 0.6f));
+            Box(new Rect(x, y, w * Mathf.Clamp01(t), h), col);
+        }
+
+        void Box(Rect r, Color c)
+        {
+            GUI.color = c;
+            GUI.DrawTexture(r, pixel);
+        }
+
+        /// <summary>绕 pivot 旋转 angle 度后画一个矩形（坐标都是虚拟屏幕坐标）。</summary>
+        void Rotated(Rect r, float angle, Vector2 pivot, Color c)
+        {
+            var saved = GUI.matrix;
+            GUI.matrix = saved
+                         * Matrix4x4.TRS(pivot, Quaternion.Euler(0f, 0f, angle), Vector3.one)
+                         * Matrix4x4.TRS(-pivot, Quaternion.identity, Vector3.one);
+            Box(r, c);
+            GUI.matrix = saved;
+        }
+
+        void Label(Rect r, string text, int size, Color c, TextAnchor anchor)
+        {
+            int key = size * 16 + (int)anchor;
+            if (!styles.TryGetValue(key, out var style))
+            {
+                style = new GUIStyle(GUI.skin.label) { fontSize = size, alignment = anchor, wordWrap = false, clipping = TextClipping.Overflow };
+                style.normal.textColor = Color.white;
+                styles[key] = style;
+            }
+            // 先画一层偏移的黑字当描边，亮背景上也读得清
+            GUI.color = new Color(0f, 0f, 0f, c.a * 0.8f);
+            GUI.Label(new Rect(r.x + 2f, r.y + 2f, r.width, r.height), text, style);
+            GUI.color = c;
+            GUI.Label(r, text, style);
+        }
+    }
+}

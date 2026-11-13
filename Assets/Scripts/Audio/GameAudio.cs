@@ -1,0 +1,421 @@
+using UnityEngine;
+using FPSGan.AI;
+using FPSGan.Core;
+using FPSGan.Director;
+using FPSGan.Gameplay;
+using FPSGan.Objectives;
+using FPSGan.Squad;
+
+namespace FPSGan.Audio
+{
+    /// <summary>
+    /// 占位音效：全部用代码合成（正弦 / 噪声 + 包络），不依赖任何音频资产。正式音效在 M3 替换。
+    ///
+    /// 目的是让关键信息能"听见"：枪声、狗的前摇低吼与嚎叫、受伤、爆炸、警报、弹反成功、
+    /// 低血量心跳、有敌人在追你时的紧张脉冲。
+    /// 自检 / bot 运行时，或菜单 FPSGan/Dev/Mute Audio 打开时静音（事件照常走，只是没声音）。
+    /// </summary>
+    public class GameAudio : MonoBehaviour
+    {
+        const int Rate = 32000;
+
+        [Range(0f, 1f)] public float masterVolume = 0.5f;
+
+        delegate float Synth(float t, float u); // t = 秒，u = 0–1 的进度
+
+        class Noise
+        {
+            readonly System.Random rng;
+            float low;
+            public Noise(int seed) { rng = new System.Random(seed); }
+            public float White() => (float)(rng.NextDouble() * 2.0 - 1.0);
+            /// <summary>一阶低通后的噪声；a 越小越闷。</summary>
+            public float Low(float a) { low += a * (White() - low); return low; }
+        }
+
+        AudioSource[] flat;      // 2D 一次性音效
+        AudioSource[] spatial;   // 3D 一次性音效
+        int flatIndex, spatialIndex;
+        AudioSource ambience, hum, heartbeat, tension;
+
+        AudioClip shot, mateShot, dryClick, reloadOut, reloadIn, growl, howl, hurt, explosion, alarm, waveArrive,
+            parry, execute, relayDone, interrupted, sting, stimHiss, supply, slam, hitTick, killThock, lose;
+
+        GameObject player;
+        Weapon weapon;
+        Health hp;
+        MeleeSlam melee;
+        StimPack stim;
+        bool muted;
+
+        void Awake()
+        {
+            muted = DevFlags.Automated || DevFlags.MuteAudio;
+            AudioListener.volume = muted ? 0f : masterVolume;
+
+            BuildClips();
+
+            flat = new AudioSource[4];
+            for (int i = 0; i < flat.Length; i++) flat[i] = NewSource($"Flat{i}", 0f);
+            spatial = new AudioSource[8];
+            for (int i = 0; i < spatial.Length; i++) spatial[i] = NewSource($"Spatial{i}", 1f);
+
+            ambience = NewLoop("Ambience", MakeAmbience(), 0.25f);
+            hum = NewLoop("RelayHum", Make("hum", 1f, (t, u) =>
+                (0.5f * Sin(180f, t) + 0.3f * Sin(270f, t)) * (0.75f + 0.25f * Sin(8f, t)), true), 0f);
+            heartbeat = NewLoop("Heartbeat", Make("heartbeat", 0.9f, (t, u) =>
+                Thump(t, 0f) + 0.7f * Thump(t, 0.28f), true), 0f);
+            tension = NewLoop("Tension", Make("tension", 2f, (t, u) =>
+            {
+                float beat = t % 0.5f;
+                return Sin(58f, t) * Mathf.Exp(-beat * 9f) * 0.9f + Sin(116f, t) * Mathf.Exp(-beat * 14f) * 0.25f;
+            }, true), 0f);
+        }
+
+        void OnEnable()
+        {
+            DogAI.StateChanged += OnDogState;
+            DogAI.Howled += OnHowl;
+            SquadMate.Fired += OnMateFired;
+            ExplosiveBarrel.Exploded += OnExplosion;
+            AlarmDirector.TellStarted += OnTell;
+            AlarmDirector.WaveSpawned += OnWave;
+            RelayObjective.Completed += OnRelayDone;
+            RelayObjective.Interrupted += OnInterrupted;
+            SupplyCrate.Opened += OnSupply;
+        }
+
+        void OnDisable()
+        {
+            DogAI.StateChanged -= OnDogState;
+            DogAI.Howled -= OnHowl;
+            SquadMate.Fired -= OnMateFired;
+            ExplosiveBarrel.Exploded -= OnExplosion;
+            AlarmDirector.TellStarted -= OnTell;
+            AlarmDirector.WaveSpawned -= OnWave;
+            RelayObjective.Completed -= OnRelayDone;
+            RelayObjective.Interrupted -= OnInterrupted;
+            SupplyCrate.Opened -= OnSupply;
+            if (GameState.Instance != null) GameState.Instance.PhaseChanged -= OnPhase;
+            UnbindPlayer();
+        }
+
+        void Start()
+        {
+            if (GameState.Instance != null) GameState.Instance.PhaseChanged += OnPhase;
+        }
+
+        void Update()
+        {
+            if (player == null) BindPlayer();
+            float dt = Time.deltaTime;
+
+            // 低血量心跳：35% 以下出现，越低越响越快
+            float low = hp != null && !hp.IsDead ? Mathf.InverseLerp(0.35f, 0.08f, hp.Normalized) : 0f;
+            heartbeat.volume = Mathf.MoveTowards(heartbeat.volume, hp != null && hp.Normalized <= 0.35f && !hp.IsDead ? 0.35f + 0.5f * low : 0f, dt * 2f);
+            heartbeat.pitch = 1f + 0.35f * low;
+
+            // relay 读条的嗡鸣：进度越高音调越高
+            float humTarget = 0f, humPitch = 1f;
+            foreach (var r in RelayObjective.All)
+            {
+                if (r == null || !r.IsInteracting) continue;
+                humTarget = 0.3f;
+                humPitch = 0.8f + 0.7f * r.Progress;
+            }
+            hum.volume = Mathf.MoveTowards(hum.volume, humTarget, dt * 3f);
+            hum.pitch = humPitch;
+
+            // 紧张脉冲：有几只狗在追你
+            int hunting = 0;
+            foreach (var d in DogAI.All)
+                if (d != null && !d.IsUnaware) hunting++;
+            bool over = GameState.Instance != null && GameState.Instance.IsOver;
+            tension.volume = Mathf.MoveTowards(tension.volume, over ? 0f : Mathf.Min(0.55f, hunting * 0.14f), dt * 0.8f);
+            tension.pitch = 1f + Mathf.Min(0.25f, hunting * 0.04f);
+
+            // 预兆：环境音骤然静默
+            var ad = AlarmDirector.Instance;
+            bool tell = ad != null && ad.TellRemaining > 0f;
+            ambience.volume = Mathf.MoveTowards(ambience.volume, tell ? 0f : 0.25f, dt * (tell ? 2f : 0.3f));
+        }
+
+        // ---------- 绑定玩家 ----------
+
+        void BindPlayer()
+        {
+            player = GameObject.FindGameObjectWithTag("Player");
+            if (player == null) return;
+            weapon = player.GetComponent<Weapon>();
+            hp = player.GetComponent<Health>();
+            melee = player.GetComponent<MeleeSlam>();
+            stim = player.GetComponent<StimPack>();
+
+            if (weapon != null)
+            {
+                weapon.Fired += OnFired;
+                weapon.ReloadStarted += OnReloadStart;
+                weapon.ReloadFinished += OnReloadEnd;
+                weapon.DryFired += OnDry;
+                weapon.Hit += OnHit;
+            }
+            if (hp != null) hp.Damaged += OnHurt;
+            if (melee != null)
+            {
+                melee.Slammed += OnSlam;
+                melee.PerfectSlammed += OnParry;
+                melee.Executed += OnExecute;
+            }
+            if (stim != null) stim.Started += OnStim;
+        }
+
+        void UnbindPlayer()
+        {
+            if (weapon != null)
+            {
+                weapon.Fired -= OnFired;
+                weapon.ReloadStarted -= OnReloadStart;
+                weapon.ReloadFinished -= OnReloadEnd;
+                weapon.DryFired -= OnDry;
+                weapon.Hit -= OnHit;
+            }
+            if (hp != null) hp.Damaged -= OnHurt;
+            if (melee != null)
+            {
+                melee.Slammed -= OnSlam;
+                melee.PerfectSlammed -= OnParry;
+                melee.Executed -= OnExecute;
+            }
+            if (stim != null) stim.Started -= OnStim;
+            player = null;
+        }
+
+        // ---------- 事件 → 声音 ----------
+
+        void OnFired() => Play(shot, 0.55f, Random.Range(0.96f, 1.04f));
+        void OnReloadStart() => Play(reloadOut, 0.5f);
+        void OnReloadEnd() => Play(reloadIn, 0.5f);
+        void OnDry() => Play(dryClick, 0.5f);
+        void OnHit(IDamageable target, float dmg) => Play(target.IsDead ? killThock : hitTick, target.IsDead ? 0.55f : 0.3f);
+        void OnHurt(float dmg, float remaining) => Play(hurt, 0.8f);
+        void OnSlam(int hits) => Play(slam, hits > 0 ? 0.7f : 0.4f, hits > 0 ? 0.85f : 1.15f);
+        void OnParry() => Play(parry, 0.8f);
+        void OnExecute() => Play(execute, 0.8f);
+        void OnStim() => Play(stimHiss, 0.5f);
+        void OnMateFired(SquadMate m) => PlayAt(mateShot, m.transform.position, 0.45f, Random.Range(0.85f, 0.95f), 6f, 70f);
+        void OnExplosion(Vector3 at) => PlayAt(explosion, at, 1f, Random.Range(0.9f, 1.05f), 10f, 120f);
+        void OnHowl(DogAI d) => PlayAt(howl, d.transform.position, 0.8f, Random.Range(0.9f, 1.1f), 8f, 80f);
+        void OnTell(RelayObjective r, float seconds) => Play(alarm, 0.6f);
+        void OnWave(RelayObjective r, int count) { if (count > 0) Play(waveArrive, 0.7f); }
+        void OnRelayDone(RelayObjective r) => Play(relayDone, 0.7f);
+        void OnInterrupted(RelayObjective r) => Play(interrupted, 0.6f);
+        void OnSupply(SupplyCrate c) => Play(supply, 0.6f);
+
+        void OnDogState(DogAI dog, DogAI.DogState state)
+        {
+            if (state == DogAI.DogState.Windup)
+                PlayAt(growl, dog.transform.position, 0.9f, Random.Range(0.92f, 1.08f), 3f, 30f);
+        }
+
+        void OnPhase(GameState.Phase phase)
+        {
+            var gs = GameState.Instance;
+            if (phase == GameState.Phase.Relay && gs != null && gs.StealthBrokenTime >= 0f) Play(sting, 0.7f);
+            if (phase == GameState.Phase.Lost) Play(lose, 0.8f);
+        }
+
+        // ---------- 播放 ----------
+
+        void Play(AudioClip clip, float volume, float pitch = 1f)
+        {
+            if (clip == null) return;
+            var src = flat[flatIndex];
+            flatIndex = (flatIndex + 1) % flat.Length;
+            src.pitch = pitch;
+            src.PlayOneShot(clip, volume);
+        }
+
+        void PlayAt(AudioClip clip, Vector3 position, float volume, float pitch, float minDistance, float maxDistance)
+        {
+            if (clip == null) return;
+            var src = spatial[spatialIndex];
+            spatialIndex = (spatialIndex + 1) % spatial.Length;
+            src.transform.position = position;
+            src.pitch = pitch;
+            src.minDistance = minDistance;
+            src.maxDistance = maxDistance;
+            src.PlayOneShot(clip, volume);
+        }
+
+        AudioSource NewSource(string name, float spatialBlend)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            var src = go.AddComponent<AudioSource>();
+            src.playOnAwake = false;
+            src.spatialBlend = spatialBlend;
+            src.rolloffMode = AudioRolloffMode.Linear;
+            src.dopplerLevel = 0f;
+            return src;
+        }
+
+        AudioSource NewLoop(string name, AudioClip clip, float volume)
+        {
+            var src = NewSource(name, 0f);
+            src.clip = clip;
+            src.loop = true;
+            src.volume = volume;
+            src.Play();
+            return src;
+        }
+
+        // ---------- 合成 ----------
+
+        static float Sin(float hz, float t) => Mathf.Sin(2f * Mathf.PI * hz * t);
+        static float Saw(float hz, float t) => 2f * (hz * t - Mathf.Floor(hz * t + 0.5f));
+
+        /// <summary>从 at 秒开始的一下低沉的"咚"。</summary>
+        static float Thump(float t, float at)
+        {
+            float x = t - at;
+            return x < 0f ? 0f : Sin(52f, x) * Mathf.Exp(-x * 22f);
+        }
+
+        static AudioClip Make(string name, float seconds, Synth f, bool loop = false)
+        {
+            int n = Mathf.Max(8, Mathf.RoundToInt(seconds * Rate));
+            var data = new float[n];
+            float peak = 0.0001f;
+            for (int i = 0; i < n; i++)
+            {
+                data[i] = f(i / (float)Rate, i / (float)n);
+                peak = Mathf.Max(peak, Mathf.Abs(data[i]));
+            }
+
+            // 归一化到 0.9；一次性音效两端各加 3 ms 淡入淡出，避免爆音
+            float gain = 0.9f / peak;
+            int fade = loop ? 0 : Mathf.Min(n / 2, Rate * 3 / 1000);
+            for (int i = 0; i < n; i++)
+            {
+                float edge = 1f;
+                if (i < fade) edge = i / (float)fade;
+                else if (i >= n - fade) edge = (n - 1 - i) / (float)fade;
+                data[i] *= gain * edge;
+            }
+
+            var clip = AudioClip.Create(name, n, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        /// <summary>环境底噪：低频嗡鸣（频率都取整周期，首尾天然相接）+ 一层首尾交叉淡化过的风噪。</summary>
+        static AudioClip MakeAmbience()
+        {
+            const float seconds = 4f;
+            int n = Mathf.RoundToInt(seconds * Rate);
+            int xf = Rate / 2;
+            var noise = new Noise(7);
+            var wind = new float[n + xf];
+            for (int i = 0; i < wind.Length; i++) wind[i] = noise.Low(0.015f) * 9f;
+            for (int i = 0; i < xf; i++)
+            {
+                float k = i / (float)xf;
+                wind[i] = wind[i] * k + wind[n + i] * (1f - k);
+            }
+
+            return Make("ambience", seconds, (t, u) =>
+            {
+                int i = Mathf.Min(n - 1, Mathf.RoundToInt(t * Rate));
+                float drone = 0.35f * Sin(55f, t) + 0.2f * Sin(82.5f, t) + 0.08f * Sin(164.75f, t);
+                return drone * (0.8f + 0.2f * Sin(0.25f, t)) + wind[i] * (0.7f + 0.3f * Sin(0.5f, t));
+            }, true);
+        }
+
+        void BuildClips()
+        {
+            var n1 = new Noise(1);
+            shot = Make("shot", 0.2f, (t, u) =>
+                n1.Low(0.55f) * Mathf.Exp(-t * 34f) + 0.8f * Sin(105f * (1f - t * 1.8f), t) * Mathf.Exp(-t * 20f));
+
+            var n2 = new Noise(2);
+            mateShot = Make("mateShot", 0.22f, (t, u) =>
+                n2.Low(0.3f) * Mathf.Exp(-t * 28f) + 0.6f * Sin(90f, t) * Mathf.Exp(-t * 18f));
+
+            var n3 = new Noise(3);
+            dryClick = Make("dry", 0.035f, (t, u) => n3.White() * Mathf.Exp(-t * 160f));
+
+            var n4 = new Noise(4);
+            reloadOut = Make("reloadOut", 0.3f, (t, u) =>
+                n4.Low(0.7f) * (Mathf.Exp(-t * 90f) + 0.7f * Mathf.Exp(-Mathf.Abs(t - 0.22f) * 90f)));
+            var n5 = new Noise(5);
+            reloadIn = Make("reloadIn", 0.25f, (t, u) =>
+                n5.Low(0.8f) * (Mathf.Exp(-t * 80f) + Mathf.Exp(-Mathf.Abs(t - 0.14f) * 70f)) + 0.3f * Sin(900f, t) * Mathf.Exp(-Mathf.Abs(t - 0.14f) * 60f));
+
+            // 狗的前摇：音调往上爬的低吼，0.4 s，听到就该准备弹反或变向
+            growl = Make("growl", 0.42f, (t, u) =>
+                Saw(Mathf.Lerp(85f, 230f, u * u), t) * (0.35f + 0.65f * u) * (0.75f + 0.25f * Sin(32f, t)));
+
+            howl = Make("howl", 0.75f, (t, u) =>
+                Sin(430f + 360f * Mathf.Sin(Mathf.PI * u) + 14f * Sin(7f, t), t) * Mathf.Sin(Mathf.PI * u) * 0.9f
+                + 0.25f * Sin(860f + 720f * Mathf.Sin(Mathf.PI * u), t) * Mathf.Sin(Mathf.PI * u));
+
+            var n6 = new Noise(6);
+            hurt = Make("hurt", 0.22f, (t, u) =>
+                Sin(72f, t) * Mathf.Exp(-t * 16f) + 0.5f * n6.Low(0.4f) * Mathf.Exp(-t * 36f));
+
+            var n7 = new Noise(8);
+            explosion = Make("explosion", 1.1f, (t, u) =>
+                n7.Low(0.12f) * 3f * Mathf.Exp(-t * 4.2f) + 0.9f * Sin(44f, t) * Mathf.Exp(-t * 5.5f));
+
+            // 警报：两个音高交替，覆盖整个 3 s 预兆
+            alarm = Make("alarm", 3f, (t, u) =>
+            {
+                float hz = (int)(t / 0.25f) % 2 == 0 ? 660f : 495f;
+                float tone = Sin(hz, t) * 0.6f + Sin(hz * 2f, t) * 0.2f;
+                return tone * Mathf.Min(1f, t * 6f) * (1f - u * 0.3f) + 0.5f * Sin(55f, t) * u;
+            });
+
+            waveArrive = Make("waveArrive", 0.7f, (t, u) =>
+                (Saw(82f, t) * 0.6f + Saw(123f, t) * 0.4f) * Mathf.Exp(-t * 4.5f));
+
+            parry = Make("parry", 0.4f, (t, u) =>
+                (Sin(1320f, t) + 0.7f * Sin(1987f, t) + 0.5f * Sin(2640f, t) + 0.3f * Sin(3310f, t)) * Mathf.Exp(-t * 13f));
+
+            var n8 = new Noise(9);
+            execute = Make("execute", 0.3f, (t, u) =>
+                n8.Low(0.25f) * 2f * Mathf.Exp(-t * 18f) + Sin(58f, t) * Mathf.Exp(-t * 12f));
+
+            relayDone = Make("relayDone", 0.9f, (t, u) =>
+                Sin(880f * Mathf.Exp(-t * 2.2f), t) * Mathf.Exp(-t * 3.5f) + 0.4f * Sin(60f, t) * Mathf.Exp(-t * 5f));
+
+            interrupted = Make("interrupted", 0.25f, (t, u) => Saw(160f, t) * Mathf.Exp(-t * 14f));
+
+            var n9 = new Noise(10);
+            sting = Make("sting", 0.7f, (t, u) =>
+                (Sin(311f, t) + Sin(329f, t) + 0.8f * Sin(466f, t)) * Mathf.Exp(-t * 4.5f) + n9.Low(0.5f) * Mathf.Exp(-t * 40f));
+
+            var n10 = new Noise(11);
+            stimHiss = Make("stim", 0.35f, (t, u) => (n10.White() - n10.Low(0.2f)) * Mathf.Sin(Mathf.PI * u));
+
+            supply = Make("supply", 0.36f, (t, u) => Sin(t < 0.16f ? 660f : 880f, t) * Mathf.Exp(-(t % 0.16f) * 12f));
+
+            var n11 = new Noise(12);
+            slam = Make("slam", 0.2f, (t, u) => n11.Low(0.1f + 0.5f * u) * Mathf.Sin(Mathf.PI * u));
+
+            hitTick = Make("hitTick", 0.045f, (t, u) => Sin(1900f, t) * Mathf.Exp(-t * 90f));
+            killThock = Make("killThock", 0.13f, (t, u) => Sin(520f * Mathf.Exp(-t * 9f), t) * Mathf.Exp(-t * 26f));
+
+            lose = Make("lose", 1.6f, (t, u) =>
+                (Sin(110f * (1f - 0.3f * u), t) + 0.6f * Sin(165f * (1f - 0.3f * u), t)) * (1f - u));
+        }
+
+#if UNITY_EDITOR
+        [UnityEditor.MenuItem("FPSGan/Dev/Mute Audio")]
+        static void ToggleMute()
+        {
+            DevFlags.MuteAudio = !DevFlags.MuteAudio;
+            Debug.Log("[AUDIO] muted = " + DevFlags.MuteAudio);
+        }
+#endif
+    }
+}

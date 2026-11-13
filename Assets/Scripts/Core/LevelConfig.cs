@@ -51,6 +51,22 @@ namespace FPSGan.Core
             public Vector3[] waypoints;
         }
 
+        public enum ObstacleKind { Container, Wall, LowCover, Crate }
+
+        /// <summary>灰盒障碍物：一个盒子。挡子弹、挡视线、挖 NavMesh。</summary>
+        [Serializable]
+        public struct ObstacleDef
+        {
+            public string label;
+            public ObstacleKind kind;
+            [Tooltip("底面中心（y 一般为 0）")]
+            public Vector3 position;
+            [Tooltip("x = 宽，y = 高，z = 长")]
+            public Vector3 size;
+            [Tooltip("绕 y 轴的朝向（度）。0 = 长边沿 z 轴")]
+            public float yaw;
+        }
+
         [Header("任务点")]
         public Vector3 playerSpawn = new Vector3(0f, 0f, -80f);
         public RelayDef[] relays = Array.Empty<RelayDef>();
@@ -67,6 +83,8 @@ namespace FPSGan.Core
         [Header("物资与场景")]
         public PointDef[] supplyPoints = Array.Empty<PointDef>();
         public PointDef[] barrelPoints = Array.Empty<PointDef>();
+        [Tooltip("灰盒掩体与墙。功能性布局（哪里有掩体、哪里是通道）归这里；美术构图由用户在编辑器里手摆")]
+        public ObstacleDef[] obstacles = Array.Empty<ObstacleDef>();
         public LightDef[] lights = Array.Empty<LightDef>();
         [Header("地形")]
         [Tooltip("生成的地面尺寸（米）")]

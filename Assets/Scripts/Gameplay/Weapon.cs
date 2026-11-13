@@ -1,135 +1,223 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using FPSGan.Core;
 
 namespace FPSGan.Gameplay
 {
     /// <summary>
-    /// 步枪：hitscan + 曳光（SPEC §5.1：20 伤害 / 600 RPM / 弹匣 30 / 备弹 90 / 换弹 2 s）。
-    /// 右键 ADS：散布 −50%。开火事件供 Director 与敌人侦测使用。
+    /// 步枪：hitscan + 曳光（SPEC §5.1）。数值来自 CombatConfig.player。
+    ///
+    /// 左键开火，右键开镜（视野收窄、散布减半、后坐力减小、移动变慢、不能冲刺），R 换弹。
+    /// 连射会让散布变大（准星张开），停火后恢复；每发都有后坐力，镜头会自己回正。
     /// </summary>
     public class Weapon : MonoBehaviour
     {
-        [Header("数值（SPEC §5.1）")]
-        public float damage = 20f;
-        public float roundsPerMinute = 600f;
-        public int magSize = 30;
-        public int reserveAmmo = 90;
-        public float reloadTime = 2f;
-        public float range = 150f;
-        public float baseSpreadDeg = 1.2f;
-        [Tooltip("ADS 时散布倍率")]
-        public float adsSpreadMultiplier = 0.5f;
+        [Tooltip("数值来源，由 SceneBuilder 赋值；为空时用代码默认值")]
+        public CombatConfig config;
 
         [Header("引用")]
         public Transform muzzle;
         public Camera cam;
+        [Tooltip("第一人称枪模的根（可空）。开镜时移到屏幕中央，开火时后坐")]
+        public Transform viewModel;
         public LayerMask hitMask = ~0;
 
         public int MagAmmo { get; private set; }
-        public int Reserve => reserveAmmo;
+        public int Reserve { get; private set; }
         public bool IsReloading { get; private set; }
-        public bool IsAiming { get; private set; }
-        public float TotalAmmo => MagAmmo + reserveAmmo;
+        /// <summary>举枪到位程度 0–1。</summary>
+        public float AimBlend { get; private set; }
+        public bool IsAiming => AimBlend > 0.5f;
+        public float ReloadProgress => IsReloading ? Mathf.Clamp01(1f - (reloadEndTime - Time.time) / T.reloadTime) : 0f;
+        /// <summary>当前这一发的最大散布角（度），准星按它画。</summary>
+        public float CurrentSpreadDeg { get; private set; }
+        public int ShotsFired { get; private set; }
+        /// <summary>为 true 时不能开火、不能开镜、不能换弹（打治疗针、死亡）。</summary>
+        public bool Suppressed { get; set; }
+        /// <summary>bot / 测试用：等同于按住右键。</summary>
+        public bool ExternalAim { get; set; }
 
-        public System.Action Fired;   // 敌人/导演侦测用（暴露）
-        public System.Action<Vector3, Vector3> Tracer; // (from, to) 视觉
-        public System.Action<IDamageable, float> Hit;  // (目标, 实际伤害) 命中反馈
-        public System.Action<Vector3, Vector3, bool> Impact; // (落点, 法线, 是否打在角色身上)
+        public int MagSize => T.magSize;
+        public int ReserveMax => T.reserveAmmo;
+        public float Damage => T.rifleDamage;
+        public float RoundsPerMinute => T.roundsPerMinute;
+        public float ReloadTime => T.reloadTime;
 
+        public System.Action Fired;                            // 敌人侦测 / 音效
+        public System.Action<Vector3, Vector3> Tracer;         // (起点, 终点)
+        public System.Action<IDamageable, float> Hit;          // (目标, 实际伤害)
+        public System.Action<Vector3, Vector3, bool> Impact;   // (落点, 法线, 是否打在角色身上)
+        public System.Action ReloadStarted;
+        public System.Action ReloadFinished;
+        public System.Action DryFired;
+
+        PlayerTuning T => config != null ? config.player : PlayerTuning.Default;
+
+        PlayerMotor motor;
         float nextFireTime;
         float reloadEndTime;
+        float bloom;
+        float hipFov;
+        Vector3 viewHipPos;
+        float viewKick;
         bool automated;
+        bool dryFireLatch;
 
         void Awake()
         {
-            MagAmmo = magSize;
+            motor = GetComponent<PlayerMotor>();
             if (cam == null) cam = GetComponentInChildren<Camera>();
-            automated = Core.DevFlags.Automated;
+            if (cam != null) hipFov = cam.fieldOfView;
+            if (viewModel != null) viewHipPos = viewModel.localPosition;
+
+            MagAmmo = T.magSize;
+            Reserve = T.reserveAmmo;
+            automated = DevFlags.Automated;
+
             Fired += () =>
             {
                 SquadNoise.ReportLoud(transform.position);
                 // 第一次开火即视为潜行结束（SPEC §4.1 步骤 0）
-                Core.GameState.Instance?.NotifyDetected("gunfire");
+                GameState.Instance?.NotifyDetected("gunfire");
             };
         }
 
         void Update()
         {
+            float dt = Time.deltaTime;
+
             // 换弹计时不依赖输入设备：没有键鼠（bot / headless）时也要能换完弹
-            if (IsReloading && Time.time >= reloadEndTime)
-                FinishReload();
+            if (IsReloading && Time.time >= reloadEndTime) FinishReload();
+
+            bloom = Mathf.Max(0f, bloom - T.bloomRecovery * dt);
 
             // 自检 / bot 在跑时不读真实键鼠：否则旁边有人用电脑，点一下鼠标就会开火
-            if (automated) return;
+            var kb = automated ? null : Keyboard.current;
+            var mouse = automated ? null : Mouse.current;
 
-            var kb = Keyboard.current;
-            var mouse = Mouse.current;
-            if (kb == null || mouse == null) return;
+            bool aimHeld = ExternalAim || (mouse != null && mouse.rightButton.isPressed);
+            bool wantAim = aimHeld && !IsReloading && !Suppressed;
+            AimBlend = Mathf.MoveTowards(AimBlend, wantAim ? 1f : 0f, dt / Mathf.Max(0.01f, T.adsTime));
+            if (motor != null) motor.AimBlend = AimBlend;
 
-            if (kb.rKey.wasPressedThisFrame) StartReload();
+            CurrentSpreadDeg = ComputeSpread();
+            UpdateView(dt);
 
-            IsAiming = mouse.rightButton.isPressed;
+            if (kb != null && kb.rKey.wasPressedThisFrame && !Suppressed) StartReload();
 
-            if (mouse.leftButton.isPressed && Time.time >= nextFireTime)
-                TryFire();
+            if (mouse != null)
+            {
+                if (!mouse.leftButton.isPressed) dryFireLatch = false;
+                else if (Time.time >= nextFireTime) TryFire();
+            }
+        }
+
+        float ComputeSpread()
+        {
+            float spread = T.hipSpreadDeg + bloom;
+            spread *= Mathf.Lerp(1f, T.adsSpreadMultiplier, AimBlend);
+            if (motor != null)
+            {
+                if (motor.IsCrouching) spread *= T.crouchSpreadMultiplier;
+                else if (motor.IsMoving) spread *= T.moveSpreadMultiplier;
+            }
+            return spread;
+        }
+
+        void UpdateView(float dt)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, AimBlend);
+            if (cam != null && hipFov > 1f) cam.fieldOfView = Mathf.Lerp(hipFov, T.adsFov, k);
+
+            if (viewModel == null) return;
+            viewKick = Mathf.MoveTowards(viewKick, 0f, dt * 0.6f);
+            Vector3 adsPos = new Vector3(0f, viewHipPos.y + 0.075f, viewHipPos.z - 0.06f);
+            Vector3 pos = Vector3.Lerp(viewHipPos, adsPos, k);
+            pos.z -= viewKick;
+            // 换弹：枪往下沉再抬起来
+            if (IsReloading) pos.y -= 0.18f * Mathf.Sin(Mathf.PI * ReloadProgress);
+            viewModel.localPosition = pos;
         }
 
         public void StartReload()
         {
-            if (IsReloading || MagAmmo >= magSize || reserveAmmo <= 0) return;
+            if (IsReloading || MagAmmo >= T.magSize || Reserve <= 0) return;
             IsReloading = true;
-            reloadEndTime = Time.time + reloadTime;
+            reloadEndTime = Time.time + T.reloadTime;
+            ReloadStarted?.Invoke();
         }
 
         void FinishReload()
         {
             IsReloading = false;
-            int need = magSize - MagAmmo;
-            int take = Mathf.Min(need, reserveAmmo);
+            int take = Mathf.Min(T.magSize - MagAmmo, Reserve);
             MagAmmo += take;
-            reserveAmmo -= take;
+            Reserve -= take;
+            ReloadFinished?.Invoke();
         }
 
-        public void AddReserveAmmo(int amount) => reserveAmmo += Mathf.Max(0, amount);
+        public void AddReserveAmmo(int amount) => Reserve += Mathf.Max(0, amount);
+
+        /// <summary>补给箱：弹匣和备弹都补满。返回补了多少发。</summary>
+        public int RefillAll()
+        {
+            int before = MagAmmo + Reserve;
+            IsReloading = false;
+            MagAmmo = T.magSize;
+            Reserve = Mathf.Max(Reserve, T.reserveAmmo);
+            return MagAmmo + Reserve - before;
+        }
 
         void TryFire()
         {
-            if (IsReloading) return;
-            if (MagAmmo <= 0) { StartReload(); return; }
+            if (IsReloading || Suppressed) return;
+            if (MagAmmo <= 0)
+            {
+                if (Reserve > 0) StartReload();
+                else if (!dryFireLatch) { dryFireLatch = true; DryFired?.Invoke(); }
+                return;
+            }
 
             Vector3 origin = cam != null ? cam.transform.position : transform.position;
             Vector3 dir = cam != null ? cam.transform.forward : transform.forward;
-            float spread = baseSpreadDeg * (IsAiming ? adsSpreadMultiplier : 1f);
-            Shoot(origin, Ballistics.Deviate(dir, spread));
+            Shoot(origin, Ballistics.Deviate(dir, CurrentSpreadDeg));
         }
 
-        /// <summary>bot / 测试用：直接朝一个点开一枪（无散布，同样触发全部事件）。</summary>
-        public void FireAt(Vector3 point)
+        /// <summary>bot / 测试用：直接朝一个点开一枪。不加散布（bot 自己模拟瞄准误差），其余和真实开火完全一样。</summary>
+        public bool FireAt(Vector3 point)
         {
-            if (Time.time < nextFireTime || MagAmmo <= 0 || IsReloading) return;
+            if (Time.time < nextFireTime || MagAmmo <= 0 || IsReloading || Suppressed) return false;
             Vector3 origin = cam != null ? cam.transform.position : transform.position;
             Shoot(origin, (point - origin).normalized);
+            return true;
         }
 
         void Shoot(Vector3 origin, Vector3 dir)
         {
-            nextFireTime = Time.time + 60f / roundsPerMinute;
+            nextFireTime = Time.time + 60f / T.roundsPerMinute;
             MagAmmo--;
+            ShotsFired++;
 
-            Vector3 end = origin + dir * range;
-            if (Physics.Raycast(origin, dir, out var hit, range, hitMask, QueryTriggerInteraction.Ignore))
+            Vector3 end = origin + dir * T.range;
+            if (Physics.Raycast(origin, dir, out var hit, T.range, hitMask, QueryTriggerInteraction.Ignore))
             {
                 end = hit.point;
                 var target = hit.collider.GetComponentInParent<IDamageable>();
                 if (target != null && !target.IsDead && !SquadRegistry.IsMember(target as Health)) // 子弹不伤小队成员
                 {
                     // 倍率要在结算前取：结算会改变目标状态（未察觉 → 死亡），之后再取就不对了
-                    float dealt = damage * MultiplierFor(hit.collider);
+                    float dealt = T.rifleDamage * MultiplierFor(hit.collider);
                     target.TakeDamage(dealt, hit.point, hit.normal, gameObject);
                     Hit?.Invoke(target, dealt);
                 }
                 Impact?.Invoke(hit.point, hit.normal, target != null);
             }
+
+            bloom = Mathf.Min(T.bloomMax, bloom + T.bloomPerShot);
+            float recoilScale = Mathf.Lerp(1f, T.adsRecoilMultiplier, AimBlend);
+            if (motor != null)
+                motor.AddRecoil(T.recoilPitch * recoilScale, Random.Range(-T.recoilYaw, T.recoilYaw) * recoilScale);
+            viewKick = Mathf.Min(0.07f, viewKick + 0.035f);
 
             Tracer?.Invoke(muzzle != null ? muzzle.position : origin, end);
             Fired?.Invoke();

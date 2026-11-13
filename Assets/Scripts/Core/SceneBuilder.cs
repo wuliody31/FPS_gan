@@ -1,8 +1,8 @@
 using System.Collections.Generic;
+using System.Linq;
 #if UNITY_EDITOR
 using Unity.AI.Navigation;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 #endif
 using UnityEngine;
 using FPSGan.Gameplay;
@@ -10,37 +10,36 @@ using FPSGan.Gameplay;
 namespace FPSGan.Core
 {
     /// <summary>
-    /// 读 LevelConfig，生成功能性场景基线（铁律 1：布局数据化）。
-    /// - 地面 + 边界墙
-    /// - 灯光（含 blackoutable 标记，运行时由 GameState.Blackout 控制）
-    /// - relay / 出生点 / 刷怪点 / 补给点 / 油桶点 / 防守入口 / 着陆台的占位标记
-    /// - NavMesh 烘焙（编辑器内）
+    /// 读 LevelConfig（布局）和 CombatConfig（数值），生成功能性场景（铁律 1：布局数据化）。
     ///
-    /// 美术构图由用户在编辑器里手摆，不归这里管。
-    /// 生成物统一挂在 "Generated" 根下，重建时先删整棵子树。
+    /// 生成顺序很重要：先造静态几何（地面、掩体、relay、补给箱）→ 烘焙 NavMesh → 再放会动的东西
+    /// （油桶、玩家、队友、狗）。这样 NavMesh 上不会留下角色形状的洞，角色也能直接落在烘好的 NavMesh 上。
+    ///
+    /// 美术构图由用户在编辑器里手摆，不归这里管。生成物统一挂在 "Generated" 根下，重建时先删整棵子树。
     /// </summary>
     [RequireComponent(typeof(GameState))]
     public class SceneBuilder : MonoBehaviour
     {
         [SerializeField] LevelConfig config;
+        [SerializeField] CombatConfig combat;
 
         const string RootName = "Generated";
 
         public LevelConfig Config => config;
+        public CombatConfig Combat => combat;
 
-        /// <summary>代码里注入配置（脚手架生成 / 运行时装载都用它，别反射改序列化字段）。</summary>
+        /// <summary>代码里注入配置（脚手架生成 / 重建时用，别反射改序列化字段）。</summary>
         public void SetConfig(LevelConfig value) => config = value;
+        public void SetCombatConfig(CombatConfig value) => combat = value;
 
 #if UNITY_EDITOR
         static readonly Color RelayColor = new Color(1f, 0.55f, 0.1f);
-        static readonly Color SpawnColor = new Color(0.9f, 0.2f, 0.2f);
-        static readonly Color SupplyColor = new Color(0.2f, 0.9f, 0.3f);
-        static readonly Color EntranceColor = new Color(0.3f, 0.6f, 1f);
+
+        Light moonlight;
 
         [ContextMenu("Rebuild Level")]
         public void RebuildLevel() => Build(createNavMesh: true);
 
-        /// <summary>生成全部功能性内容（编辑器或运行时均可，NavMesh 仅编辑器）。</summary>
         public void Build(bool createNavMesh)
         {
             if (config == null)
@@ -48,34 +47,47 @@ namespace FPSGan.Core
                 Debug.LogError("[SceneBuilder] 没有指定 LevelConfig。");
                 return;
             }
+            if (combat == null)
+                Debug.LogWarning("[SceneBuilder] 没有指定 CombatConfig，角色会用代码里的默认数值。");
 
             var old = transform.Find(RootName);
             if (old != null) DestroyImmediate(old.gameObject);
             var root = new GameObject(RootName).transform;
             root.SetParent(transform, false);
 
+            // 1. 静态几何
             BuildGround(root);
+            BuildObstacles(root);
+            BuildRelays(root);
+            BuildSupplyCrates(root);
             BuildMoonlight(root);
             BuildLights(root);
             BuildMarkers(root);
-            BuildRelays(root);
-            BuildBarrels(root);
-            BuildPlayer(root);
-            BuildTargets(root);
 
-            var state = GetComponent<GameState>();
-            if (state == null) state = gameObject.AddComponent<GameState>();
+            if (GetComponent<GameState>() == null) gameObject.AddComponent<GameState>();
 
+            // 2. NavMesh：只看物理碰撞体（占位标记没有碰撞体，不会在 NavMesh 上挖洞）
             if (createNavMesh)
             {
-                var surface = root.gameObject.GetComponent<NavMeshSurface>();
-                if (surface == null) surface = root.gameObject.AddComponent<NavMeshSurface>();
+                var surface = root.gameObject.AddComponent<NavMeshSurface>();
                 surface.collectObjects = CollectObjects.Children;
+                surface.useGeometry = UnityEngine.AI.NavMeshCollectGeometry.PhysicsColliders;
+                Physics.SyncTransforms();
                 surface.BuildNavMesh();
             }
 
-            Debug.Log($"[SceneBuilder] 生成完成：relay {config.relays.Length}，刷怪点 {config.enemySpawnPoints.Length}，灯 {config.lights.Length}。");
+            // 3. 会动的东西
+            BuildBarrels(root);
+            BuildPlayer(root);
+            BuildSquad(root);
+            BuildDogs(root);
+            BuildDirector(root);
+
+            Debug.Log($"[SceneBuilder] built: relays={config.relays.Length} obstacles={config.obstacles.Length} " +
+                      $"patrols={config.patrolRoutes.Length} spawnPoints={config.enemySpawnPoints.Length} lights={config.lights.Length}");
         }
+
+        // ---------- 静态几何 ----------
 
         void BuildGround(Transform root)
         {
@@ -84,51 +96,49 @@ namespace FPSGan.Core
             ground.transform.SetParent(root, false);
             ground.transform.localScale = new Vector3(config.groundSize.x / 10f, 1f, config.groundSize.y / 10f);
             ground.isStatic = true;
+            ground.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.2f, 0.21f, 0.23f), 0f, 0.1f);
 
-            var half = config.groundSize * 0.5f;
-            float[] xs = { -half.x, half.x };
-            float[] zs = { -half.y, half.y };
-            foreach (var x in xs)
-            foreach (var z in zs)
-                CreateMarker(root, $"Bounds_{x}_{z}", new Vector3(x, 0f, z), Color.gray, 1f);
+            // 边界墙：防止走出地面掉下去
+            Vector2 half = config.groundSize * 0.5f;
+            var bounds = new GameObject("Bounds").transform;
+            bounds.SetParent(root, false);
+            var wallColor = new Color(0.16f, 0.17f, 0.19f);
+            Box(bounds, "North", new Vector3(0f, 2f, half.y), new Vector3(config.groundSize.x, 4f, 1f), 0f, wallColor);
+            Box(bounds, "South", new Vector3(0f, 2f, -half.y), new Vector3(config.groundSize.x, 4f, 1f), 0f, wallColor);
+            Box(bounds, "East", new Vector3(half.x, 2f, 0f), new Vector3(1f, 4f, config.groundSize.y), 0f, wallColor);
+            Box(bounds, "West", new Vector3(-half.x, 2f, 0f), new Vector3(1f, 4f, config.groundSize.y), 0f, wallColor);
         }
 
-        void BuildLights(Transform root)
+        void BuildObstacles(Transform root)
         {
-            var lightsRoot = new GameObject("Lights").transform;
-            lightsRoot.SetParent(root, false);
+            var obstaclesRoot = new GameObject("Obstacles").transform;
+            obstaclesRoot.SetParent(root, false);
 
-            foreach (var def in config.lights)
+            Color[] containerColors =
             {
-                var go = new GameObject("Light_" + def.label);
-                go.transform.SetParent(lightsRoot, false);
-                go.transform.position = def.position + Vector3.up * 4f;
+                new Color(0.42f, 0.2f, 0.15f), new Color(0.18f, 0.28f, 0.38f), new Color(0.22f, 0.33f, 0.24f),
+            };
 
-                var light = go.AddComponent<Light>();
-                light.type = LightType.Point;
-                light.range = def.range;
-                light.intensity = def.intensity;
-                light.color = def.color;
-                light.shadows = LightShadows.None; // 核显：点光默认不投影
+            for (int i = 0; i < config.obstacles.Length; i++)
+            {
+                var o = config.obstacles[i];
+                Color c;
+                switch (o.kind)
+                {
+                    case LevelConfig.ObstacleKind.Container: c = containerColors[i % containerColors.Length]; break;
+                    case LevelConfig.ObstacleKind.Wall: c = new Color(0.36f, 0.36f, 0.38f); break;
+                    case LevelConfig.ObstacleKind.LowCover: c = new Color(0.5f, 0.5f, 0.47f); break;
+                    default: c = new Color(0.45f, 0.34f, 0.2f); break;
+                }
+
+                string label = string.IsNullOrEmpty(o.label) ? i.ToString() : o.label;
+                var go = Box(obstaclesRoot, $"{o.kind}_{label}", o.position + Vector3.up * (o.size.y * 0.5f), o.size, o.yaw, c);
+
+                // 整个盒子标成"不可行走"：否则集装箱顶上会烘出一块孤立的 NavMesh
+                var mod = go.AddComponent<NavMeshModifier>();
+                mod.overrideArea = true;
+                mod.area = 1;
             }
-        }
-
-        void BuildMarkers(Transform root)
-        {
-            CreateMarker(root, "PlayerSpawn", config.playerSpawn, SpawnColor, 1.5f);
-            CreateMarker(root, "ExfilBeacon", config.exfilBeacon, Color.white, 1f);
-            CreateMarker(root, "LandingPad", config.landingPad, Color.white, 1f);
-
-            foreach (var p in config.enemySpawnPoints)
-                CreateMarker(root, "EnemySpawn_" + p.label, p.position, SpawnColor, 0.5f);
-            foreach (var p in config.coverPoints)
-                CreateMarker(root, "Cover_" + p.label, p.position, Color.gray, 0.3f);
-            foreach (var p in config.supplyPoints)
-                CreateMarker(root, "Supply_" + p.label, p.position, SupplyColor, 0.5f);
-            foreach (var p in config.defenseEntrances)
-                CreateMarker(root, "Entrance_" + p.label, p.position, EntranceColor, 1f);
-            foreach (var w in config.airWaypoints)
-                CreateMarker(root, "AirWp", w, Color.cyan, 0.3f);
         }
 
         void BuildRelays(Transform root)
@@ -142,20 +152,20 @@ namespace FPSGan.Core
                 go.transform.SetParent(relaysRoot, false);
                 go.transform.position = r.position + Vector3.up * 0.5f;
 
-                // 视觉：底座 + 塔身 + 顶部灯
+                // 视觉：底座 + 塔身 + 顶部灯（灯的亮度和颜色由 RelayObjective 按状态驱动）
                 var baseCyl = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
                 baseCyl.name = "Base";
                 baseCyl.transform.SetParent(go.transform, false);
                 baseCyl.transform.localPosition = new Vector3(0f, -0.5f, 0f);
                 baseCyl.transform.localScale = new Vector3(1.2f, 0.25f, 1.2f);
-                baseCyl.GetComponent<MeshRenderer>().sharedMaterial = CreateLitMaterial(new Color(0.25f, 0.25f, 0.28f), 0f);
+                baseCyl.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.25f, 0.25f, 0.28f), 0f);
 
                 var tower = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 tower.name = "Tower";
                 tower.transform.SetParent(go.transform, false);
                 tower.transform.localPosition = new Vector3(0f, 1.2f, 0f);
                 tower.transform.localScale = new Vector3(0.55f, 2.2f, 0.55f);
-                tower.GetComponent<MeshRenderer>().sharedMaterial = CreateLitMaterial(new Color(0.45f, 0.45f, 0.5f), 0f);
+                tower.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.45f, 0.45f, 0.5f), 0f);
 
                 var lamp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 lamp.name = "Lamp";
@@ -163,20 +173,92 @@ namespace FPSGan.Core
                 lamp.transform.localPosition = new Vector3(0f, 2.45f, 0f);
                 lamp.transform.localScale = Vector3.one * 0.4f;
                 DestroyImmediate(lamp.GetComponent<Collider>());
-                lamp.GetComponent<MeshRenderer>().sharedMaterial = CreateLitMaterial(RelayColor, 1.2f);
-
-                var trigger = go.AddComponent<BoxCollider>();
-                trigger.isTrigger = true;
-                trigger.size = new Vector3(1.6f, 3f, 1.6f);
-                trigger.center = new Vector3(0f, 1f, 0f);
+                lamp.GetComponent<MeshRenderer>().sharedMaterial = Mat(RelayColor, 1.2f);
 
                 var relay = go.AddComponent<Objectives.RelayObjective>();
+                relay.config = combat;
                 relay.relayId = r.id;
                 relay.fixedFirst = r.fixedFirst;
             }
         }
 
-        /// <summary>爆炸油桶（SPEC §8）：圆柱占位 + Health + ExplosiveBarrel。挂 NavMeshObstacle，寻路会绕开，炸掉后自动让出。</summary>
+        /// <summary>补给箱（SPEC §5.6）：箱体 + 发绿光的盖子灯。</summary>
+        void BuildSupplyCrates(Transform root)
+        {
+            var cratesRoot = new GameObject("Supplies").transform;
+            cratesRoot.SetParent(root, false);
+
+            foreach (var p in config.supplyPoints)
+            {
+                var go = Box(cratesRoot, "Supply_" + p.label, p.position + Vector3.up * 0.35f,
+                    new Vector3(1.2f, 0.7f, 0.8f), 0f, new Color(0.16f, 0.3f, 0.18f));
+                go.isStatic = false;
+
+                var lid = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                lid.name = "Lid";
+                lid.transform.SetParent(go.transform, false);
+                lid.transform.localPosition = new Vector3(0f, 0.55f, 0f);
+                lid.transform.localScale = new Vector3(0.8f, 0.1f, 0.7f);
+                DestroyImmediate(lid.GetComponent<Collider>());
+                lid.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.3f, 1f, 0.4f), 0.8f);
+
+                go.AddComponent<SupplyCrate>();
+            }
+        }
+
+        /// <summary>代码基线：冷色月光方向光。最终光照由用户手调。</summary>
+        void BuildMoonlight(Transform root)
+        {
+            var sunGo = new GameObject("Moonlight_Baseline");
+            sunGo.transform.SetParent(root, false);
+            sunGo.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+            moonlight = sunGo.AddComponent<Light>();
+            moonlight.type = LightType.Directional;
+            moonlight.intensity = 0.6f;
+            moonlight.color = new Color(0.65f, 0.75f, 1f);
+            moonlight.shadows = LightShadows.None; // 核显基线：阴影留给 LOOKDEV 阶段
+        }
+
+        void BuildLights(Transform root)
+        {
+            var lightsRoot = new GameObject("Lights").transform;
+            lightsRoot.SetParent(root, false);
+            var powered = new List<Light>();
+
+            foreach (var def in config.lights)
+            {
+                var go = new GameObject("Light_" + def.label);
+                go.transform.SetParent(lightsRoot, false);
+                go.transform.position = def.position + Vector3.up * 4f;
+
+                var light = go.AddComponent<Light>();
+                light.type = LightType.Point;
+                light.range = def.range;
+                light.intensity = def.intensity;
+                light.color = def.color;
+                light.shadows = LightShadows.None; // 核显：点光默认不投影
+                if (def.blackoutable) powered.Add(light);
+            }
+
+            var blackout = lightsRoot.gameObject.AddComponent<BlackoutController>();
+            blackout.blackoutLights = powered.ToArray();
+            blackout.moonlight = moonlight;
+        }
+
+        /// <summary>还没有实装玩法的任务点先放占位方块；刷怪点、巡逻路线只画 Gizmo，不在游戏里显示。</summary>
+        void BuildMarkers(Transform root)
+        {
+            var markers = new GameObject("Markers").transform;
+            markers.SetParent(root, false);
+            Marker(markers, "ExfilBeacon", config.exfilBeacon, Color.white, 1f);
+            Marker(markers, "LandingPad", config.landingPad, Color.white, 1f);
+            foreach (var p in config.defenseEntrances)
+                Marker(markers, "Entrance_" + p.label, p.position, new Color(0.3f, 0.6f, 1f), 0.6f);
+        }
+
+        // ---------- 会动的东西 ----------
+
+        /// <summary>爆炸油桶（SPEC §8）。挂 NavMeshObstacle，寻路会绕开，炸掉后自动让出。</summary>
         void BuildBarrels(Transform root)
         {
             var barrelsRoot = new GameObject("Barrels").transform;
@@ -189,7 +271,7 @@ namespace FPSGan.Core
                 go.transform.SetParent(barrelsRoot, false);
                 go.transform.position = p.position + Vector3.up * 0.6f;
                 go.transform.localScale = new Vector3(0.7f, 0.6f, 0.7f); // 直径 0.7 m，高 1.2 m
-                go.GetComponent<MeshRenderer>().sharedMaterial = CreateLitMaterial(new Color(0.8f, 0.22f, 0.08f), 0.15f);
+                go.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.8f, 0.22f, 0.08f), 0.15f);
 
                 var hp = go.AddComponent<Health>();
                 hp.maxHP = 20f; // 步枪一发引爆
@@ -203,25 +285,12 @@ namespace FPSGan.Core
             }
         }
 
-        /// <summary>代码基线：冷色月光方向光。最终光照由用户手调。</summary>
-        void BuildMoonlight(Transform root)
-        {
-            var sunGo = new GameObject("Moonlight_Baseline");
-            sunGo.transform.SetParent(root, false);
-            sunGo.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
-            var sun = sunGo.AddComponent<Light>();
-            sun.type = LightType.Directional;
-            sun.intensity = 0.6f;
-            sun.color = new Color(0.65f, 0.75f, 1f);
-            sun.shadows = LightShadows.None; // 核显基线：阴影留给 LOOKDEV 阶段
-        }
-
-        /// <summary>第一人称玩家：胶囊体 + CharacterController + 相机 + 步枪 + 猛击。</summary>
+        /// <summary>第一人称玩家：CharacterController + 相机 + 枪模 + 步枪 / 猛击 / 治疗针。</summary>
         void BuildPlayer(Transform root)
         {
             var playerRoot = new GameObject("Player");
             playerRoot.transform.SetParent(root, false);
-            playerRoot.transform.position = config.playerSpawn + Vector3.up * 1f;
+            playerRoot.transform.position = config.playerSpawn + Vector3.up * 0.1f;
             playerRoot.tag = "Player";
 
             var cc = playerRoot.AddComponent<CharacterController>();
@@ -229,8 +298,7 @@ namespace FPSGan.Core
             cc.radius = 0.35f;
             cc.center = new Vector3(0f, 0.9f, 0f);
 
-            var health = playerRoot.AddComponent<Health>();
-            health.maxHP = 100f;
+            playerRoot.AddComponent<Health>();
 
             // 眼位（1.6 m）
             var eye = new GameObject("Eye").transform;
@@ -240,60 +308,63 @@ namespace FPSGan.Core
             var camGo = new GameObject("PlayerCamera");
             camGo.transform.SetParent(eye, false);
             camGo.tag = "MainCamera";
-            camGo.AddComponent<Camera>().nearClipPlane = 0.05f;
+            var cam = camGo.AddComponent<Camera>();
+            cam.nearClipPlane = 0.05f;
+            cam.fieldOfView = 60f;
             camGo.AddComponent<AudioListener>();
 
             var motor = playerRoot.AddComponent<PlayerMotor>();
+            motor.config = combat;
             motor.cameraPivot = eye;
 
-            var weapon = playerRoot.AddComponent<Weapon>();
-            weapon.cam = camGo.GetComponent<Camera>();
+            // 枪模占位：几个盒子。Weapon 在开镜 / 开火 / 换弹时移动它
+            var view = new GameObject("ViewModel").transform;
+            view.SetParent(camGo.transform, false);
+            view.localPosition = new Vector3(0.2f, -0.19f, 0.42f);
+            var gunMetal = Mat(new Color(0.12f, 0.12f, 0.13f), 0f, 0.45f);
+            ViewPart(view, "Body", new Vector3(0f, 0f, 0f), new Vector3(0.055f, 0.085f, 0.42f), gunMetal);
+            ViewPart(view, "Barrel", new Vector3(0f, 0.012f, 0.3f), new Vector3(0.028f, 0.028f, 0.22f), gunMetal);
+            ViewPart(view, "Sight", new Vector3(0f, 0.06f, 0.02f), new Vector3(0.022f, 0.035f, 0.07f), gunMetal);
+            ViewPart(view, "Magazine", new Vector3(0f, -0.085f, 0.05f), new Vector3(0.04f, 0.12f, 0.07f), gunMetal);
+            ViewPart(view, "Stock", new Vector3(0f, -0.02f, -0.28f), new Vector3(0.045f, 0.1f, 0.18f), gunMetal);
 
             var muzzle = new GameObject("Muzzle").transform;
-            muzzle.SetParent(camGo.transform, false);
-            muzzle.localPosition = new Vector3(0.25f, -0.2f, 0.5f);
+            muzzle.SetParent(view, false);
+            muzzle.localPosition = new Vector3(0f, 0.012f, 0.43f);
+
+            var weapon = playerRoot.AddComponent<Weapon>();
+            weapon.config = combat;
+            weapon.cam = cam;
+            weapon.viewModel = view;
             weapon.muzzle = muzzle;
 
-            playerRoot.AddComponent<MeleeSlam>();
+            playerRoot.AddComponent<MeleeSlam>().config = combat;
+            playerRoot.AddComponent<StimPack>().config = combat;
 
-            // 身体胶囊占位（侧面能看见自己，便于第三人称截图检查）
+            // 身体胶囊占位（从外面截图时能看见玩家在哪；自己的相机在胶囊里面，看不到它）
             var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             body.name = "BodyPlaceholder";
             body.transform.SetParent(playerRoot.transform, false);
             body.transform.localPosition = new Vector3(0f, 0.9f, 0f);
             body.transform.localScale = new Vector3(0.6f, 0.9f, 0.6f);
             DestroyImmediate(body.GetComponent<Collider>());
-            body.GetComponent<MeshRenderer>().sharedMaterial = CreateLitMaterial(new Color(0.25f, 0.45f, 0.85f), 0f);
+            body.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.25f, 0.45f, 0.85f), 0f);
         }
 
-        /// <summary>M1 占位靶：站着不动的机器狗占位（60 HP），用来验证 TTK 与命中。</summary>
-        void BuildTargets(Transform root)
+        static void ViewPart(Transform parent, string name, Vector3 localPos, Vector3 size, Material mat)
         {
-            var targetsRoot = new GameObject("Targets").transform;
-            targetsRoot.SetParent(root, false);
-
-            var spots = new[]
-            {
-                new Vector3(0f, 0f, -60f), new Vector3(-8f, 0f, -52f), new Vector3(8f, 0f, -52f),
-            };
-            foreach (var s in spots)
-            {
-                var t = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                t.name = "Target_Dog";
-                t.transform.SetParent(targetsRoot, false);
-                t.transform.position = s + Vector3.up * 0.4f;
-                t.transform.localScale = new Vector3(0.6f, 0.4f, 1f);
-                t.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
-                t.GetComponent<MeshRenderer>().sharedMaterial = CreateLitMaterial(new Color(0.85f, 0.2f, 0.25f), 0.1f);
-                var h = t.AddComponent<Health>();
-                h.maxHP = 60f;
-            }
-
-            BuildDogs(root);
-            BuildSquad(root);
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = size;
+            DestroyImmediate(go.GetComponent<Collider>());
+            var r = go.GetComponent<MeshRenderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
-        /// <summary>M1 队友：NavMeshAgent + 胶囊占位 + SquadMate（跟随 + 交战）。</summary>
+        /// <summary>队友「突击位」：NavMeshAgent + 胶囊占位 + SquadMate。</summary>
         void BuildSquad(Transform root)
         {
             var squadRoot = new GameObject("Squad").transform;
@@ -302,42 +373,33 @@ namespace FPSGan.Core
             var go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             go.name = "SquadMate_Assault";
             go.transform.SetParent(squadRoot, false);
-            Vector3 pos = config.playerSpawn + new Vector3(-2.5f, 0f, 3f);
-            if (UnityEngine.AI.NavMesh.SamplePosition(pos, out var navHit, 10f, UnityEngine.AI.NavMesh.AllAreas))
-                pos = navHit.position;
+            Vector3 pos = OnNavMesh(config.playerSpawn + new Vector3(-2.5f, 0f, 3f));
             go.transform.position = pos + Vector3.up * 0.9f; // 与 SquadMate 的 baseOffset 一致
             go.transform.localScale = new Vector3(0.65f, 0.9f, 0.65f);
-            go.GetComponent<MeshRenderer>().sharedMaterial = CreateLitMaterial(new Color(0.35f, 0.7f, 0.45f), 0.1f);
+            go.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.35f, 0.7f, 0.45f), 0.1f);
 
             go.AddComponent<UnityEngine.AI.NavMeshAgent>();
-            var h = go.AddComponent<Health>();
-            h.maxHP = 120f;
-            var mate = go.AddComponent<Squad.SquadMate>();
-            mate.maxHP = 120f;
+            go.AddComponent<Health>();
+            go.AddComponent<Squad.SquadMate>().config = combat;
         }
 
-        /// <summary>M1 活狗：NavMeshAgent + 胶囊占位 + DogAI。首批放在 A 区外围，用于验证巡逻/追击/扑咬。</summary>
+        /// <summary>巡逻狗：一条巡逻路线一只，出生在路线的第一个点、面朝第二个点。</summary>
         void BuildDogs(Transform root)
         {
             var dogsRoot = new GameObject("Dogs").transform;
             dogsRoot.SetParent(root, false);
 
-            // 一条巡逻路线一只狗，出生在路线的第一个点、面朝第二个点
             var routes = config.patrolRoutes;
             for (int i = 0; i < routes.Length; i++)
             {
                 var waypoints = routes[i].waypoints;
                 if (waypoints == null || waypoints.Length == 0) continue;
 
-                Vector3 spawn = waypoints[0];
-                var dog = CreateDog(dogsRoot, spawn, $"Dog_{i}");
+                var dog = CreateDog(dogsRoot, OnNavMesh(waypoints[0]), $"Dog_{i}");
                 var ai = dog.GetComponent<AI.DogAI>();
                 ai.groupSize = routes.Length;
                 ai.groupIndex = i;
                 ai.patrolWaypoints = waypoints;
-
-                if (UnityEngine.AI.NavMesh.SamplePosition(spawn, out var navHit, 10f, UnityEngine.AI.NavMesh.AllAreas))
-                    dog.transform.position = navHit.position + Vector3.up * 0.5f; // 与 DogAI 的 baseOffset 一致
 
                 if (waypoints.Length > 1)
                 {
@@ -348,68 +410,114 @@ namespace FPSGan.Core
             }
         }
 
-        GameObject CreateDog(Transform parent, Vector3 pos, string name)
+        /// <summary>警报波次的调度者，带一只未激活的狗模板（刷怪时克隆它）。</summary>
+        void BuildDirector(Transform root)
+        {
+            var go = new GameObject("Director");
+            go.transform.SetParent(root, false);
+            var alarm = go.AddComponent<Director.AlarmDirector>();
+            alarm.config = combat;
+            alarm.spawnPoints = config.enemySpawnPoints.Select(p => p.position).ToArray();
+
+            var template = CreateDog(go.transform, Vector3.zero, "DogTemplate");
+            template.SetActive(false);
+            alarm.dogTemplate = template;
+        }
+
+        GameObject CreateDog(Transform parent, Vector3 groundPos, string name)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             go.name = name;
             go.transform.SetParent(parent, false);
-            go.transform.position = pos + Vector3.up * 0.5f;
+            go.transform.position = groundPos + Vector3.up * 0.5f; // 与 DogAI 的 baseOffset 一致
             go.transform.localScale = new Vector3(0.6f, 0.5f, 1.1f);
-            go.GetComponent<MeshRenderer>().sharedMaterial = CreateLitMaterial(new Color(0.55f, 0.3f, 0.3f), 0.05f);
+            go.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.5f, 0.28f, 0.28f), 0.05f);
 
-            // 视觉头（朝向指示）
+            // 头：朝向指示 + 状态灯（亮度和颜色由 DogAI 按状态驱动）
             var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             head.name = "Head";
             head.transform.SetParent(go.transform, false);
             head.transform.localPosition = new Vector3(0f, 0.1f, 0.55f);
             head.transform.localScale = Vector3.one * 0.45f;
             DestroyImmediate(head.GetComponent<Collider>());
-            head.GetComponent<MeshRenderer>().sharedMaterial = CreateLitMaterial(new Color(0.9f, 0.25f, 0.2f), 0.4f);
+            head.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.9f, 0.25f, 0.2f), 0.4f);
 
             go.AddComponent<UnityEngine.AI.NavMeshAgent>();
-            var h = go.AddComponent<Health>();
-            h.maxHP = 60f;
-            var ai = go.AddComponent<AI.DogAI>();
-            ai.maxHP = 60f;
+            go.AddComponent<Health>();
+            go.AddComponent<AI.DogAI>().config = combat;
             return go;
         }
 
-        static void CreateMarker(Transform root, string name, Vector3 pos, Color color, float scale)
+        // ---------- 工具 ----------
+
+        static Vector3 OnNavMesh(Vector3 p)
+        {
+            return UnityEngine.AI.NavMesh.SamplePosition(p, out var hit, 10f, UnityEngine.AI.NavMesh.AllAreas) ? hit.position : p;
+        }
+
+        /// <summary>一个带碰撞的静态盒子。center 是盒子中心。</summary>
+        static GameObject Box(Transform parent, string name, Vector3 center, Vector3 size, float yaw, Color color)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.position = center;
+            go.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            go.transform.localScale = size;
+            go.isStatic = true;
+            go.GetComponent<MeshRenderer>().sharedMaterial = Mat(color, 0f);
+            return go;
+        }
+
+        static void Marker(Transform root, string name, Vector3 pos, Color color, float scale)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
             go.transform.SetParent(root, false);
             go.transform.position = pos + Vector3.up * (scale * 0.5f);
             go.transform.localScale = Vector3.one * scale;
-
-            var col = go.GetComponent<Collider>();
-            col.enabled = false; // 占位标记不参与物理与 NavMesh
-
-            var renderer = go.GetComponent<MeshRenderer>();
-            renderer.sharedMaterial = GetMarkerMaterial(color);
+            DestroyImmediate(go.GetComponent<Collider>()); // 占位标记不参与物理与 NavMesh
+            go.GetComponent<MeshRenderer>().sharedMaterial = Mat(color, 0.35f);
         }
 
-        static readonly Dictionary<Color, Material> MarkerMaterials = new Dictionary<Color, Material>();
+        static readonly Dictionary<string, Material> Materials = new Dictionary<string, Material>();
 
-        static Material GetMarkerMaterial(Color color)
+        /// <summary>
+        /// HDRP 材质，同参数的共用一份。颜色要写 _BaseColor / _EmissiveColor，
+        /// 直接 material.color 写不到（属性名不同）。
+        /// </summary>
+        static Material Mat(Color color, float emission, float smoothness = 0.2f)
         {
-            if (MarkerMaterials.TryGetValue(color, out var mat) && mat != null) return mat;
-            mat = CreateLitMaterial(color, emission: 0.35f);
-            MarkerMaterials[color] = mat;
-            return mat;
-        }
+            string key = $"{color}|{emission}|{smoothness}";
+            if (Materials.TryGetValue(key, out var mat) && mat != null) return mat;
 
-        /// <summary>HDRP 材质要设 _BaseColor / _EmissionColor，直接 material.color 写不到（属性名不同）。</summary>
-        static Material CreateLitMaterial(Color color, float emission)
-        {
-            var shader = Shader.Find("HDRP/Lit");
-            var mat = new Material(shader);
+            mat = new Material(Shader.Find("HDRP/Lit"));
             mat.SetColor("_BaseColor", color);
-            if (mat.HasProperty("_EmissiveColor"))
-                mat.SetColor("_EmissiveColor", color * emission * 10f);
-            if (mat.HasProperty("_Smoothness"))
-                mat.SetFloat("_Smoothness", 0.2f);
+            if (mat.HasProperty("_EmissiveColor")) mat.SetColor("_EmissiveColor", color * emission * 10f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+            Materials[key] = mat;
             return mat;
+        }
+
+        void OnDrawGizmos()
+        {
+            if (config == null) return;
+            Gizmos.color = new Color(1f, 0.2f, 0.2f, 0.8f);
+            foreach (var p in config.enemySpawnPoints)
+                Gizmos.DrawWireSphere(p.position + Vector3.up * 0.5f, 0.8f);
+
+            Gizmos.color = new Color(1f, 0.85f, 0.2f, 0.8f);
+            foreach (var route in config.patrolRoutes)
+            {
+                if (route.waypoints == null) continue;
+                for (int i = 0; i < route.waypoints.Length; i++)
+                {
+                    Vector3 a = route.waypoints[i] + Vector3.up * 0.3f;
+                    Vector3 b = route.waypoints[(i + 1) % route.waypoints.Length] + Vector3.up * 0.3f;
+                    Gizmos.DrawSphere(a, 0.3f);
+                    Gizmos.DrawLine(a, b);
+                }
+            }
         }
 #endif
     }

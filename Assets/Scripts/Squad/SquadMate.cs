@@ -1,52 +1,56 @@
 using UnityEngine;
 using UnityEngine.AI;
+using FPSGan.AI;
+using FPSGan.Core;
 using FPSGan.Gameplay;
 
 namespace FPSGan.Squad
 {
     /// <summary>
-    /// 队友「突击位」（SPEC §5.2）：HP 120，步枪 16 伤害 / 500 RPM / 瞄准误差 3.5°。
-    /// M1 只做两个状态：跟随（保持距玩家 4–8 m 的编队点）+ 交战（射程内找最近敌人射击）。
-    /// 后续状态（掩护 / 扶人 / 撤退重整 / 倒地）在 M2b 接入。
+    /// 队友「突击位」（SPEC §5.2）。数值来自 CombatConfig.mate。
+    /// 目前两个状态：跟随（离队长超过 followMax 就跟上）+ 交战（射程内打最近的已察觉敌人）。
+    /// 掩护 / 扶人 / 撤退重整 / 倒地在 M2b 接入。
     ///
-    /// 队友输出刻意低于玩家：名义 DPS 约 63%，再叠加瞄准误差与 0.3–0.6 s 反应延迟。
+    /// 队友输出刻意低于玩家：名义 DPS 约 63%，再叠加瞄准误差与反应延迟；它的子弹也打不出硬直。
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent), typeof(Health))]
     public class SquadMate : MonoBehaviour
     {
         public enum MateState { Follow, Combat }
 
-        [Header("数值（SPEC §5.2）")]
-        public float maxHP = 120f;
-        public float damage = 16f;
-        public float roundsPerMinute = 500f;
-        public float aimErrorDeg = 3.5f;
-        public float reactionDelay = 0.35f;
-        public float engageRange = 25f;
-        public float followMin = 4f;
-        public float followMax = 8f;
-        public float moveSpeed = 5.5f;
+        [Tooltip("数值来源，由 SceneBuilder 赋值；为空时用代码默认值")]
+        public CombatConfig config;
+
+        public static event System.Action<SquadMate> Fired;
 
         public MateState State { get; private set; } = MateState.Follow;
-        public Transform Target { get; private set; }
+        public DogAI Target { get; private set; }
         public Transform Leader { get; private set; }
 
-        /// <summary>诊断用：开火次数与最后一次射线命中物。</summary>
+        /// <summary>诊断用：开火次数、命中敌人次数、最后一次射线打到了什么。</summary>
         public int ShotsFired { get; private set; }
+        public int ShotsHit { get; private set; }
         public string LastHitName { get; private set; } = "-";
+
+        MateTuning T => config != null ? config.mate : MateTuning.Default;
 
         NavMeshAgent agent;
         Health health;
         float nextShotTime;
         float acquiredAt;
         float scanTimer;
+        float sidestepUntil;
+        float sidestepSign = 1f;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Fired = null;
 
         void Awake()
         {
             agent = GetComponent<NavMeshAgent>();
             health = GetComponent<Health>();
-            health.maxHP = maxHP;
-            health.currentHP = maxHP;
+            health.maxHP = T.maxHP;
+            health.currentHP = T.maxHP;
             health.Died += Die;
             agent.baseOffset = 0.9f; // 胶囊占位高 1.8 m，中心抬到 0.9 m
         }
@@ -58,53 +62,53 @@ namespace FPSGan.Squad
         {
             var p = GameObject.FindGameObjectWithTag("Player");
             if (p != null) Leader = p.transform;
-            agent.speed = moveSpeed;
+            agent.speed = T.moveSpeed;
             agent.stoppingDistance = 0.3f;
         }
 
+        bool OnMesh => agent.enabled && agent.isOnNavMesh;
+
         void Update()
         {
-            if (health.IsDead || Leader == null) return;
+            if (health.IsDead || Leader == null || !OnMesh) return;
 
             scanTimer -= Time.deltaTime;
-            if (scanTimer <= 0f)
+            if (scanTimer <= 0f || (Target != null && Target.State == DogAI.DogState.Dead))
             {
-                scanTimer = 0.5f;
-                Target = FindNearestEnemy();
+                scanTimer = 0.3f;
+                var next = FindNearestEnemy();
+                if (next != Target) acquiredAt = Time.time; // 换目标要重新反应
+                Target = next;
             }
 
-            float dist = Leader != null ? Vector3.Distance(transform.position, Leader.position) : 0f;
+            float leaderDist = Vector3.Distance(transform.position, Leader.position);
 
-            if (Target != null && Vector3.Distance(transform.position, Target.position) <= engageRange)
+            if (Target != null)
             {
-                if (State != MateState.Combat)
-                {
-                    State = MateState.Combat;
-                    acquiredAt = Time.time;
-                }
-                TickCombat(Leader != null && dist > followMax + 6f);
+                State = MateState.Combat;
+                TickCombat(leaderDist > T.followMax + 6f);
             }
             else
             {
                 State = MateState.Follow;
-                TickFollow(Leader.position, dist);
+                TickFollow(leaderDist);
             }
         }
 
-        void TickFollow(Vector3 leaderPos, float dist)
+        void TickFollow(float leaderDist)
         {
-            if (dist <= followMax)
+            if (leaderDist <= T.followMax)
             {
                 agent.isStopped = true;
                 return;
             }
             agent.isStopped = false;
-            agent.SetDestination(leaderPos);
+            agent.SetDestination(Leader.position);
         }
 
         void TickCombat(bool tooFarFromLeader)
         {
-            // 站位：靠近目标但保持中距离；离队长太远就先回到队形
+            // 离队长太远就先回到队形
             if (tooFarFromLeader)
             {
                 agent.isStopped = false;
@@ -112,54 +116,72 @@ namespace FPSGan.Squad
                 return;
             }
 
-            Vector3 toTarget = Target.position - transform.position;
+            Vector3 toTarget = Target.transform.position - transform.position;
             float dist = toTarget.magnitude;
-            if (dist > engageRange * 0.7f)
+            FaceTarget(toTarget);
+
+            if (Time.time < sidestepUntil)
+            {
+                // 射界被队友挡住：横向挪两步再打
+                agent.isStopped = false;
+            }
+            else if (dist > T.engageRange * 0.7f)
             {
                 agent.isStopped = false;
-                agent.SetDestination(Target.position);
+                agent.SetDestination(Target.transform.position);
             }
-            else
-            {
-                agent.isStopped = true;
-                FaceTarget(toTarget);
-            }
+            else agent.isStopped = true;
 
-            if (Time.time < acquiredAt + reactionDelay) return;
+            if (Time.time < acquiredAt + T.reactionDelay) return;
             if (Time.time < nextShotTime) return;
-            if (dist > engageRange) return;
+            if (dist > T.engageRange) return;
 
             // 瞄准点取目标碰撞体中心：瞄脚下会先打中地面
             var col = Target.GetComponent<Collider>();
-            Shoot(col != null ? col.bounds.center : Target.position);
+            Shoot(col != null ? col.bounds.center : Target.transform.position);
         }
 
         void Shoot(Vector3 aimPoint)
         {
-            nextShotTime = Time.time + 60f / roundsPerMinute;
-            ShotsFired++;
+            nextShotTime = Time.time + 60f / T.roundsPerMinute;
 
             // 枪口在胸口高度、右侧偏 0.5 m（transform 在胶囊中心 0.9 m 处，再抬 0.5 m）
             Vector3 origin = transform.position + Vector3.up * 0.5f + transform.right * 0.5f;
-            Vector3 dir = aimPoint - origin;
+            Vector3 dir = Ballistics.Deviate(aimPoint - origin, T.aimErrorDeg);
 
-            // 瞄准误差：在射击瞬间随机偏转，最大 aimErrorDeg
-            dir = Ballistics.Deviate(dir, aimErrorDeg);
-
-            SquadNoise.ReportLoud(transform.position);
-
-            if (Physics.Raycast(origin, dir.normalized, out var hit, engageRange + 5f, ~0, QueryTriggerInteraction.Ignore))
+            if (!Physics.Raycast(origin, dir, out var hit, T.engageRange + 5f, ~0, QueryTriggerInteraction.Ignore))
             {
-                LastHitName = hit.collider.name;
-                var dmg = hit.collider.GetComponentInParent<IDamageable>();
-                if (SquadRegistry.IsMember(dmg as Health)) return; // 小队成员挡线：不打，避免友伤
-                if (dmg != null && !dmg.IsDead)
-                {
-                    float mult = hit.collider.GetComponentInParent<IDamageModifier>()?.DamageMultiplierFrom(gameObject) ?? 1f;
-                    dmg.TakeDamage(damage * mult, hit.point, hit.normal, gameObject);
-                }
+                Fire();
+                LastHitName = "MISS";
+                return;
             }
-            else LastHitName = "MISS";
+
+            LastHitName = hit.collider.name;
+            var victim = hit.collider.GetComponentInParent<Health>();
+            if (SquadRegistry.IsMember(victim))
+            {
+                // 小队成员挡在射线上：这一枪不开，朝侧面挪开让出射界
+                sidestepSign = -sidestepSign;
+                sidestepUntil = Time.time + 0.6f;
+                agent.isStopped = false;
+                agent.SetDestination(transform.position + transform.right * (2.5f * sidestepSign));
+                return;
+            }
+
+            Fire();
+            if (victim != null && !victim.IsDead)
+            {
+                float mult = hit.collider.GetComponentInParent<IDamageModifier>()?.DamageMultiplierFrom(gameObject) ?? 1f;
+                victim.TakeDamage(T.damage * mult, hit.point, hit.normal, gameObject);
+                if (victim.GetComponent<DogAI>() != null) ShotsHit++;
+            }
+        }
+
+        void Fire()
+        {
+            ShotsFired++;
+            SquadNoise.ReportLoud(transform.position);
+            Fired?.Invoke(this);
         }
 
         void FaceTarget(Vector3 toTarget)
@@ -170,18 +192,17 @@ namespace FPSGan.Squad
                 Quaternion.LookRotation(toTarget), 8f * Time.deltaTime);
         }
 
-        Transform FindNearestEnemy()
+        DogAI FindNearestEnemy()
         {
-            Transform best = null;
-            float bestDist = engageRange;
-            foreach (var dog in FindObjectsByType<FPSGan.AI.DogAI>(FindObjectsSortMode.None))
+            DogAI best = null;
+            float bestDist = T.engageRange;
+            foreach (var dog in DogAI.All)
             {
-                var oh = dog.GetComponent<Health>();
-                if (oh == null || oh.IsDead) continue;
+                if (dog == null || dog.State == DogAI.DogState.Dead) continue;
                 // 不打还没发现小队的敌人：潜行时由队长决定什么时候开第一枪
                 if (dog.IsUnaware) continue;
                 float d = Vector3.Distance(transform.position, dog.transform.position);
-                if (d < bestDist) { bestDist = d; best = dog.transform; }
+                if (d < bestDist) { bestDist = d; best = dog; }
             }
             return best;
         }
@@ -189,7 +210,7 @@ namespace FPSGan.Squad
         /// <summary>测试用：把队友瞬移到指定位置。</summary>
         public void DebugPlace(Vector3 position)
         {
-            if (agent.enabled && agent.isOnNavMesh)
+            if (OnMesh)
             {
                 agent.Warp(position);
                 agent.ResetPath();
@@ -199,10 +220,11 @@ namespace FPSGan.Squad
 
         void Die()
         {
-            agent.isStopped = true;
+            if (OnMesh) agent.isStopped = true;
             agent.enabled = false;
             enabled = false;
-            Debug.Log("[SQUAD] 突击位阵亡（M2b 才会接入倒地 / 重新部署）");
+            transform.rotation *= Quaternion.Euler(90f, 0f, 0f); // 占位：倒下
+            Debug.Log("[SQUAD] 突击位阵亡（倒地 / 扶起 / 重新部署在 M2b 接入）");
         }
     }
 }

@@ -20,6 +20,9 @@ namespace FPSGan.Gameplay
         public float Normalized => maxHP > 0f ? Mathf.Clamp01(currentHP / maxHP) : 0f;
 
         public System.Action<float, float> Damaged;  // (damage, remaining)
+        /// <summary>(伤害, 攻击来源的位置)。HUD 的受伤方向提示用。</summary>
+        public System.Action<float, Vector3> DamagedFrom;
+        public System.Action<float> Healed;
         public System.Action Died;
 
         void Awake() => currentHP = maxHP;
@@ -29,6 +32,7 @@ namespace FPSGan.Gameplay
             if (IsDead) return;
             currentHP -= amount;
             Damaged?.Invoke(amount, currentHP);
+            DamagedFrom?.Invoke(amount, source != null ? source.transform.position : hitPoint);
             if (currentHP <= 0f)
             {
                 currentHP = 0f;
@@ -37,6 +41,14 @@ namespace FPSGan.Gameplay
         }
 
         public void ResetHP() => currentHP = maxHP;
+
+        public void Heal(float amount)
+        {
+            if (IsDead || amount <= 0f) return;
+            float before = currentHP;
+            currentHP = Mathf.Min(maxHP, currentHP + amount);
+            if (currentHP > before) Healed?.Invoke(currentHP - before);
+        }
     }
 
     /// <summary>

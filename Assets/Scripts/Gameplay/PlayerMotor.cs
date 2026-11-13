@@ -5,35 +5,42 @@ using FPSGan.Core;
 namespace FPSGan.Gameplay
 {
     /// <summary>
-    /// 第一人称移动 + 视角。数值见 SPEC §5.1：移动 5 m/s，冲刺 7 m/s，蹲行 2.5 m/s。
+    /// 第一人称移动 + 视角（SPEC §5.1）。数值来自 CombatConfig.player。
     /// 直接读 Keyboard / Mouse（工程只启用新 Input System，禁用 legacy Input）。
-    /// 视角旋转：身体转 yaw，相机挂点转 pitch。
+    /// 身体转 yaw，相机挂点转 pitch；后坐力是叠加在相机挂点上的一个会自己回正的偏移。
     /// 姿态（走 / 蹲 / 跑）写进 SquadNoise，敌人的脚步声侦测读它。
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public class PlayerMotor : MonoBehaviour
     {
-        [Header("移动（SPEC §5.1）")]
-        public float walkSpeed = 5f;
-        public float sprintSpeed = 7f;
-        public float crouchSpeed = 2.5f;
+        [Tooltip("数值来源，由 SceneBuilder 赋值；为空时用代码默认值")]
+        public CombatConfig config;
         public float gravity = -20f;
 
         [Header("视角")]
-        public float mouseSensitivity = 0.12f;
         public float pitchLimit = 85f;
         public Transform cameraPivot; // 相机挂点（eye）
         public float crouchEyeHeight = 1.0f;
 
+        PlayerTuning T => config != null ? config.player : PlayerTuning.Default;
+
         CharacterController cc;
+        Health health;
         float pitch;
         float verticalVelocity;
         float standEyeHeight;
         bool cursorLocked;
         bool automated;
+        Vector2 recoil;        // 当前镜头偏移（x = yaw，y = pitch，度）
+        Vector2 recoilTarget;  // 后坐力的目标偏移，持续向 0 回落
 
         public bool IsSprinting { get; private set; }
         public bool IsCrouching { get; private set; }
+        public bool IsMoving { get; private set; }
+        public bool IsDead { get; private set; }
+        public float WalkSpeed => T.walkSpeed;
+        /// <summary>举枪到位程度 0–1，由 Weapon 每帧写入。举枪时走得慢、不能冲刺、鼠标灵敏度按视野缩小。</summary>
+        public float AimBlend { get; set; }
 
         /// <summary>bot / 测试用：外部移动输入，世界空间方向，长度 0–1。</summary>
         public Vector3 ExternalMove { get; set; }
@@ -45,6 +52,13 @@ namespace FPSGan.Gameplay
         void Awake()
         {
             cc = GetComponent<CharacterController>();
+            health = GetComponent<Health>();
+            if (health != null)
+            {
+                health.maxHP = T.maxHP;
+                health.currentHP = T.maxHP;
+                health.Died += OnDied;
+            }
             if (cameraPivot == null && Camera.main != null)
                 cameraPivot = Camera.main.transform;
             if (cameraPivot != null) standEyeHeight = cameraPivot.localPosition.y;
@@ -58,6 +72,24 @@ namespace FPSGan.Gameplay
 
         void Update()
         {
+            float dt = Time.deltaTime;
+
+            if (IsDead)
+            {
+                // 倒地：镜头落到地面高度并侧倾
+                if (cameraPivot != null)
+                {
+                    var eye = cameraPivot.localPosition;
+                    eye.y = Mathf.MoveTowards(eye.y, 0.35f, 2.5f * dt);
+                    cameraPivot.localPosition = eye;
+                    cameraPivot.localRotation = Quaternion.Slerp(cameraPivot.localRotation,
+                        Quaternion.Euler(-10f, 0f, 55f), 3f * dt);
+                }
+                verticalVelocity += gravity * dt;
+                cc.Move(Vector3.up * verticalVelocity * dt);
+                return;
+            }
+
             var kb = Keyboard.current;
             var mouse = Mouse.current;
 
@@ -70,18 +102,25 @@ namespace FPSGan.Gameplay
 
                 if (cursorLocked && mouse != null)
                 {
-                    Vector2 delta = mouse.delta.ReadValue() * mouseSensitivity;
+                    // 开镜时视野变窄，灵敏度按比例降低，手感才一致
+                    float fovScale = Mathf.Lerp(1f, T.adsFov / 60f, AimBlend);
+                    Vector2 delta = mouse.delta.ReadValue() * (T.mouseSensitivity * fovScale);
                     transform.Rotate(0f, delta.x, 0f, Space.Self);
                     pitch = Mathf.Clamp(pitch - delta.y, -pitchLimit, pitchLimit);
-                    if (cameraPivot != null)
-                        cameraPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
                 }
             }
 
+            // 后坐力：快速顶到目标偏移，目标再慢慢回到 0
+            recoilTarget = Vector2.Lerp(recoilTarget, Vector2.zero, T.recoilReturn * dt);
+            recoil = Vector2.Lerp(recoil, recoilTarget, 30f * dt);
+            if (cameraPivot != null)
+                cameraPivot.localRotation = Quaternion.Euler(pitch - recoil.y, recoil.x, 0f);
+
             if (automated) kb = null; // 自检 / bot 在跑时不读真实键盘
 
+            bool aiming = AimBlend > 0.01f;
             IsCrouching = ExternalCrouch || (kb != null && kb.leftCtrlKey.isPressed);
-            IsSprinting = !IsCrouching && (ExternalSprint || (kb != null && kb.leftShiftKey.isPressed));
+            IsSprinting = !IsCrouching && !aiming && (ExternalSprint || (kb != null && kb.leftShiftKey.isPressed));
 
             Vector3 move;
             if (UseExternalMove)
@@ -102,25 +141,44 @@ namespace FPSGan.Gameplay
                 move = transform.right * input.x + transform.forward * input.y;
             }
             if (move.sqrMagnitude > 1f) move.Normalize();
-            bool moving = move.sqrMagnitude > 0.01f;
+            IsMoving = move.sqrMagnitude > 0.01f;
 
             SquadNoise.CurrentStance = IsCrouching ? SquadNoise.Stance.Crouch
-                : IsSprinting && moving ? SquadNoise.Stance.Sprint
+                : IsSprinting && IsMoving ? SquadNoise.Stance.Sprint
                 : SquadNoise.Stance.Walk;
 
             if (cameraPivot != null)
             {
                 var eye = cameraPivot.localPosition;
-                eye.y = Mathf.MoveTowards(eye.y, IsCrouching ? crouchEyeHeight : standEyeHeight, 4f * Time.deltaTime);
+                eye.y = Mathf.MoveTowards(eye.y, IsCrouching ? crouchEyeHeight : standEyeHeight, 4f * dt);
                 cameraPivot.localPosition = eye;
             }
 
-            float speed = IsCrouching ? crouchSpeed : IsSprinting ? sprintSpeed : walkSpeed;
+            float speed = IsCrouching ? T.crouchSpeed : IsSprinting ? T.sprintSpeed : T.walkSpeed;
+            if (!IsCrouching) speed = Mathf.Lerp(speed, T.aimMoveSpeed, AimBlend);
 
             if (cc.isGrounded && verticalVelocity < 0f) verticalVelocity = -2f;
-            verticalVelocity += gravity * Time.deltaTime;
+            verticalVelocity += gravity * dt;
 
-            cc.Move((move * speed + Vector3.up * verticalVelocity) * Time.deltaTime);
+            cc.Move((move * speed + Vector3.up * verticalVelocity) * dt);
+        }
+
+        /// <summary>开火时由 Weapon 调用：镜头上跳 pitchDeg、左右偏 yawDeg（度）。</summary>
+        public void AddRecoil(float pitchDeg, float yawDeg)
+        {
+            recoilTarget.y = Mathf.Min(recoilTarget.y + pitchDeg, 8f);
+            recoilTarget.x = Mathf.Clamp(recoilTarget.x + yawDeg, -3f, 3f);
+        }
+
+        void OnDied()
+        {
+            IsDead = true;
+            UseExternalMove = false;
+            var weapon = GetComponent<Weapon>();
+            if (weapon != null) weapon.Suppressed = true;
+            foreach (var b in GetComponents<Behaviour>())
+                if (b is MeleeSlam || b is StimPack) b.enabled = false;
+            GameState.Instance?.Lose("玩家阵亡");
         }
 
         void LockCursor(bool locked)
