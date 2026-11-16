@@ -31,6 +31,21 @@ namespace FPSGan.Core
         /// <summary>有自动化在驱动游戏：不锁鼠标、不读鼠标视角，免得抢走正在用电脑的人的光标。</summary>
         public static bool Automated => AutoPlay || SelfTest;
 
+        public const string BotOrderKey = "FPSGan.AutoPlayBot.Order";
+
+        /// <summary>bot 切 B、C 的顺序："BC" / "CB"；留空 = 哪个近先切哪个。验收要两种顺序都跑通（SPEC §13）。</summary>
+        public static string BotOrder
+        {
+            get
+            {
+#if UNITY_EDITOR
+                return UnityEditor.EditorPrefs.GetString(BotOrderKey, "");
+#else
+                return "";
+#endif
+            }
+        }
+
         static bool Get(string key)
         {
 #if UNITY_EDITOR

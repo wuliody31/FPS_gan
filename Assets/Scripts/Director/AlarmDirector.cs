@@ -32,6 +32,8 @@ namespace FPSGan.Director
         public GameObject dogTemplate;
         [Tooltip("未激活的无人机模板")]
         public GameObject droneTemplate;
+        [Tooltip("未激活的精英模板。警报波次不刷精英（它是岗位上的脚本事件）；模板放在这里和另外两个一起管，自检从这里克隆")]
+        public GameObject eliteTemplate;
 
         public static AlarmDirector Instance { get; private set; }
         /// <summary>(relay, 预兆秒数)</summary>
@@ -47,8 +49,8 @@ namespace FPSGan.Director
         /// <summary>预兆还剩多少秒；不在预兆中为 0。</summary>
         public float TellRemaining => Mathf.Max(0f, tellEndTime - Time.time);
         public RelayObjective ActiveRelay { get; private set; }
-        /// <summary>威胁点上限的临时倍率（精英在场时 ×0.3，SPEC §6.2）。</summary>
-        public float CapMultiplier { get; set; } = 1f;
+        /// <summary>威胁点上限的倍率：精英在场（已启动、还没退场）时是 eliteCapMultiplier（SPEC §6.2），否则 1。</summary>
+        public float CapMultiplier => EliteAI.Engaged != null ? T.eliteCapMultiplier : 1f;
         /// <summary>当前生效的已察觉威胁点上限。</summary>
         public int ThreatCap => Mathf.Max(0, Mathf.RoundToInt(T.maxAwareThreat * CapMultiplier));
 

@@ -54,6 +54,7 @@ namespace FPSGan.Dev
         SquadMate mate;
         readonly List<DogAI> sceneDogs = new List<DogAI>();
         readonly List<DroneAI> sceneDrones = new List<DroneAI>();
+        readonly List<EliteAI> sceneElites = new List<EliteAI>();
         int spawnCount;
 
         static void Log(string msg) => Debug.Log("[SELFTEST] " + msg);
@@ -62,6 +63,7 @@ namespace FPSGan.Dev
         PlayerTuning P => weapon.config != null ? weapon.config.player : PlayerTuning.Default;
         DogTuning D => weapon.config != null ? weapon.config.dog : DogTuning.Default;
         DroneTuning DR => weapon.config != null ? weapon.config.drone : DroneTuning.Default;
+        EliteTuning E => weapon.config != null ? weapon.config.elite : EliteTuning.Default;
 
         IEnumerator Start()
         {
@@ -72,9 +74,10 @@ namespace FPSGan.Dev
             mate = FindFirstObjectByType<SquadMate>(FindObjectsInactive.Include);
             sceneDogs.AddRange(DogAI.All);
             sceneDrones.AddRange(DroneAI.All);
+            sceneElites.AddRange(EliteAI.All);
 
             Log($"setup: hp={playerHP.currentHP}/{playerHP.maxHP} mag={weapon.MagAmmo} reserve={weapon.Reserve} stims={stim.Count} " +
-                $"sceneDogs={sceneDogs.Count} sceneDrones={sceneDrones.Count} mate={(mate != null)} relays={RelayObjective.All.Count} crates={SupplyCrate.All.Count} " +
+                $"sceneDogs={sceneDogs.Count} sceneDrones={sceneDrones.Count} sceneElites={sceneElites.Count} mate={(mate != null)} relays={RelayObjective.All.Count} crates={SupplyCrate.All.Count} " +
                 $"phase={GameState.Instance.CurrentPhase} hud={(FindFirstObjectByType<UI.GameHud>() != null)} " +
                 $"audio={(FindFirstObjectByType<Audio.GameAudio>() != null)} director={(AlarmDirector.Instance != null)} " +
                 $"combatConfig={(weapon.config != null)}");
@@ -82,6 +85,7 @@ namespace FPSGan.Dev
             yield return SpawnQuietProbe();
             foreach (var d in sceneDogs) if (d != null) d.gameObject.SetActive(false);
             foreach (var d in sceneDrones) if (d != null) d.gameObject.SetActive(false);
+            foreach (var d in sceneElites) if (d != null) d.gameObject.SetActive(false);
 
             yield return StealthProbe();
             yield return SenseProbe();
@@ -95,6 +99,7 @@ namespace FPSGan.Dev
             yield return BarrelProbe();
             yield return EmpProbe();
             yield return DroneProbe();
+            yield return EliteProbe();
             yield return SurvivalProbe();
             yield return DeathAndRestartProbe();
 
@@ -175,7 +180,20 @@ namespace FPSGan.Dev
             return drone;
         }
 
-        /// <summary>清掉场上所有活着的狗和无人机（场景里的巡逻单位已被整体禁用，不在名单里）。</summary>
+        /// <summary>造一只全新的、休眠的精英：岗位在 groundPos，守卫点在 guard（小队走进它周围就启动）。</summary>
+        EliteAI SpawnElite(Vector3 groundPos, Vector3 forward, Vector3 guard)
+        {
+            var template = AlarmDirector.Instance != null ? AlarmDirector.Instance.eliteTemplate : null;
+            if (template == null) return null;
+            var go = Instantiate(template, groundPos, Quaternion.identity);
+            go.name = "Elite_test" + spawnCount++;
+            go.SetActive(true);
+            var elite = go.GetComponent<EliteAI>();
+            elite.DebugPlace(groundPos, forward, guard);
+            return elite;
+        }
+
+        /// <summary>清掉场上所有活着的狗、无人机、精英，以及还没落地的炮弹（场景里的巡逻单位已被整体禁用，不在名单里）。</summary>
         void ClearEnemies()
         {
             foreach (var d in DogAI.All.ToArray())
@@ -190,6 +208,14 @@ namespace FPSGan.Dev
                 d.gameObject.SetActive(false);
                 Destroy(d.gameObject);
             }
+            foreach (var d in EliteAI.All.ToArray())
+            {
+                if (d == null) continue;
+                d.gameObject.SetActive(false);
+                Destroy(d.gameObject);
+            }
+            foreach (var s in MortarShell.Active.ToArray())
+                if (s != null) Destroy(s.gameObject);
         }
 
         static bool Dead(Health h) => h == null || h.IsDead;
@@ -204,7 +230,8 @@ namespace FPSGan.Dev
             int unawareDrones = sceneDrones.Count(d => d != null && d.IsUnaware);
             float maxSuspicion = sceneDogs.Where(d => d != null).Select(d => d.Suspicion)
                 .Concat(sceneDrones.Where(d => d != null).Select(d => d.Suspicion)).DefaultIfEmpty(0f).Max();
-            Log($"spawn: unawareDogs={unaware}/{sceneDogs.Count} unawareDrones={unawareDrones}/{sceneDrones.Count} maxSuspicion={maxSuspicion:F2} phase={GameState.Instance.CurrentPhase} " +
+            Log($"spawn: unawareDogs={unaware}/{sceneDogs.Count} unawareDrones={unawareDrones}/{sceneDrones.Count} " +
+                $"dormantElites={sceneElites.Count(e => e != null && e.State == EliteAI.EliteState.Dormant)}/{sceneElites.Count} maxSuspicion={maxSuspicion:F2} phase={GameState.Instance.CurrentPhase} " +
                 $"mateShots={(mate != null ? mate.ShotsFired : -1)} (expect all unaware, suspicion 0, Infiltration, 0 shots)");
         }
 
@@ -1043,6 +1070,205 @@ namespace FPSGan.Dev
             return mate != null && d.Target == mate.GetComponent<Health>() ? "mate" : d.Target.name;
         }
 
+        // ---------- 精英 ----------
+
+        IEnumerator EliteProbe()
+        {
+            var director = AlarmDirector.Instance;
+            var gs = GameState.Instance;
+            var grenades = player.GetComponent<GrenadeThrower>();
+            if (director == null || director.eliteTemplate == null) { Log("elite: no elite template"); yield break; }
+            var alarmT = director.config != null ? director.config.alarm : AlarmTuning.Default;
+
+            ClearEnemies();
+            MateActive(false);
+            playerHP.ResetHP();
+            motor.ExternalCrouch = false;
+            weapon.RefillAll();
+            yield return new WaitForSeconds(1.6f); // 等上一个探针的连射扩散恢复
+
+            float launchT = -1f, boomT = -1f;
+            int victims = -1, eliteKills = 0;
+            System.Action<Vector3> onLaunch = c => launchT = Time.time;
+            System.Action<Vector3, int> onBoom = (c, n) => { boomT = Time.time; victims = n; };
+            System.Action<IEnemy> onKill = e => { if (e.Kind == "elite") eliteKills++; };
+            MortarShell.Launched += onLaunch;
+            MortarShell.Exploded += onBoom;
+            EnemyRegistry.Killed += onKill;
+
+            // A：休眠在岗位上；小队走进守卫点 wakeRadius 内才启动。启动后警报的威胁点上限打三折
+            Vector3 ep = Ground(100f, -70f);
+            PlacePlayer(Ground(100f, -106f), ep);                 // 36 m：圈外
+            var elite = SpawnElite(ep, Vector3.back, ep);
+            var eliteHP = elite.Health;
+            yield return new WaitForSeconds(0.5f);
+            bool dormant = elite.State == EliteAI.EliteState.Dormant && elite.IsUnaware;
+            int cap0 = director.ThreatCap;
+            PlacePlayer(Ground(100f, -92f), ep);                  // 22 m：圈内
+            yield return new WaitForSeconds(0.3f);
+            elite.DebugDelaySummon(999f); // 启动 8 s 后的那次召唤会落在后面的探针里：推迟掉，E 里再手动触发
+            Log($"elite A: dormantAt36m={dormant} at 22 m state={elite.State} ({elite.WakeReason}) engaged={(EliteAI.Engaged == elite)} " +
+                $"threatCap {cap0}->{director.ThreatCap} (expect True, Active proximity, True, {alarmT.maxAwareThreat}->" +
+                $"{Mathf.RoundToInt(alarmT.maxAwareThreat * alarmT.eliteCapMultiplier)})");
+
+            // B：护甲与散热口。正面 ×0.5；散热口没暴露时也是 ×0.5；EMP 之后散热口 ×2，但打在别处仍然 ×0.5
+            float hp = eliteHP.currentHP;
+            weapon.FireAt(elite.AimPoint);
+            yield return new WaitForSeconds(0.15f);
+            float front = hp - eliteHP.currentHP;
+
+            var ventT = elite.transform.Find("Vent");
+            PlacePlayer(Ground(100f, -60f), ep);                  // 绕到背后 10 m
+            yield return new WaitForSeconds(0.15f);
+            hp = eliteHP.currentHP;
+            weapon.FireAt(ventT.position);
+            yield return new WaitForSeconds(0.15f);
+            float ventClosed = hp - eliteHP.currentHP;
+
+            int affected = EmpGrenade.Pulse(elite.transform.position, P.empRadius, P.empHeight);
+            yield return null;
+            var stunState = elite.State;
+            bool exposed = elite.VentExposed;
+            hp = eliteHP.currentHP;
+            weapon.FireAt(ventT.position);
+            yield return new WaitForSeconds(0.15f);
+            float ventOpen = hp - eliteHP.currentHP;
+            hp = eliteHP.currentHP;
+            weapon.FireAt(elite.transform.position + Vector3.up * 2.4f); // 背面、散热口上方：打在机身上
+            yield return new WaitForSeconds(0.15f);
+            float bodyWhileOpen = hp - eliteHP.currentHP;
+            yield return new WaitForSeconds(E.empVentTime);
+            Log($"elite B: rifle {P.rifleDamage} -> front {front}, vent closed {ventClosed}; EMP affected={affected} state={stunState} ventExposed={exposed} " +
+                $"-> vent {ventOpen}, body {bodyWhileOpen}; {E.empVentTime + 0.3f:F1} s later state={elite.State} ventExposed={elite.VentExposed} " +
+                $"(expect {P.rifleDamage * E.armorMultiplier}, {P.rifleDamage * E.armorMultiplier}; 1 Stunned True -> " +
+                $"{P.rifleDamage * E.ventMultiplier}, {P.rifleDamage * E.armorMultiplier}; Active False)");
+
+            // C：迫击炮。站住、散热口打开 → ventLead 秒后出膛（预警圈出现）→ mortarWarning 秒后落地。站着不动的人挨一发
+            playerHP.ResetHP();
+            launchT = boomT = -1f;
+            elite.DebugMortarNow();
+            float braceT = -1f, ventOffT = -1f;
+            bool ventWhileBracing = false;
+            float deadline = Time.time + 6f;
+            while (Time.time < deadline)
+            {
+                if (braceT < 0f && elite.IsBracing) { braceT = Time.time; ventWhileBracing = elite.VentExposed; }
+                if (braceT > 0f && ventOffT < 0f && !elite.VentExposed) ventOffT = Time.time;
+                if (boomT > 0f && ventOffT > 0f) break;
+                yield return null;
+            }
+            Log($"elite C: braced={(braceT > 0f)} ventOpenWhileBracing={ventWhileBracing} launch after {launchT - braceT:F2} s, impact after {boomT - launchT:F2} s, " +
+                $"vent open for {ventOffT - braceT:F2} s; standing player hit={victims} hp 100->{playerHP.currentHP} " +
+                $"(expect True, True, ~{E.ventLead:F2}, ~{E.mortarWarning:F2}, ~{E.ventWindow:F2}; 1, 100->{100f - E.mortarDamage})");
+
+            // D：下一发自己来（间隔 mortarInterval）。这次预警圈一出现就走开，不挨炸
+            playerHP.ResetHP();
+            launchT = boomT = -1f;
+            victims = -1;
+            float brace2 = -1f;
+            bool walking = false;
+            deadline = Time.time + E.mortarInterval + 4f;
+            while (Time.time < deadline)
+            {
+                if (brace2 < 0f && elite.IsBracing) brace2 = Time.time;
+                if (launchT > 0f && !walking)
+                {
+                    walking = true;
+                    motor.UseExternalMove = true;
+                    motor.ExternalMove = Vector3.right;
+                }
+                if (boomT > 0f) break;
+                yield return null;
+            }
+            motor.ExternalMove = Vector3.zero;
+            motor.UseExternalMove = false;
+            Log($"elite D: next mortar {brace2 - braceT:F1} s after the first; walked out of the ring: hit={victims} hp {playerHP.currentHP} " +
+                $"(expect ~{E.mortarInterval:F1}; 0, 100)");
+
+            // E：召唤。F：血量过半狂暴，散热口窗口变长
+            int dogsBefore = DogAI.All.Count;
+            int summons0 = elite.Summons;
+            elite.DebugSummonNow();
+            yield return new WaitForSeconds(0.3f);
+            int summoned = DogAI.All.Count(d => d != null && d.name.StartsWith("Dog_elite"));
+            int summonedAware = DogAI.All.Count(d => d != null && d.name.StartsWith("Dog_elite") && !d.IsUnaware);
+            int summonEvents = elite.Summons - summons0;
+            foreach (var d in DogAI.All.ToArray())
+            {
+                d.gameObject.SetActive(false); // 别让它们在后面的步骤里咬人
+                Destroy(d.gameObject);
+            }
+
+            bool enragedBefore = elite.IsEnraged;
+            eliteHP.TakeDamage(eliteHP.currentHP - E.maxHP * (E.enrageBelow - 0.05f), elite.AimPoint, Vector3.up, gameObject);
+            yield return null;
+            bool enraged = elite.IsEnraged;
+            elite.DebugMortarNow();
+            float brace3 = -1f, ventOff3 = -1f;
+            deadline = Time.time + 5f;
+            while (Time.time < deadline)
+            {
+                if (brace3 < 0f && elite.IsBracing) brace3 = Time.time;
+                if (brace3 > 0f && !elite.VentExposed) { ventOff3 = Time.time; break; }
+                yield return null;
+            }
+            Log($"elite E: dogsBefore={dogsBefore} summonEvents={summonEvents} summoned={summoned} aware={summonedAware}; hp={eliteHP.currentHP:F0}/{E.maxHP:F0} enraged {enragedBefore}->{enraged} " +
+                $"vent open for {ventOff3 - brace3:F2} s (expect 0, 1, {E.summonCount}, {E.summonCount}; False->True, ~{E.ventWindowEnraged:F2})");
+
+            // F：断电后感知距离缩短；一开枪又恢复
+            var relayB = RelayObjective.All.FirstOrDefault(r => r.relayId == "B");
+            if (relayB != null && !relayB.IsCut) relayB.DebugHold(relayB.Duration);
+            PlacePlayer(Ground(100f, -48f), ep);                  // 22 m：断电时在感知距离之外
+            playerHP.ResetHP();
+            yield return new WaitForSeconds(Mathf.Max(0f, E.loudMemory - (Time.time - SquadNoise.LastLoudTime)) + 0.8f);
+            bool quiet = elite.HasTarget;
+            weapon.FireAt(player.transform.position + Vector3.up * 30f);
+            yield return new WaitForSeconds(0.7f);
+            bool afterShot = elite.HasTarget;
+            Log($"elite F: blackout={gs.Blackout} player silent at 22 m -> hasTarget={quiet}; after a gunshot -> hasTarget={afterShot} " +
+                $"(expect True, False = beyond {E.blackoutPerceiveRadius} m in the dark; True)");
+
+            // G：relay C 切断 → 停炮，retreatDelay 秒后退场；不算击杀，没有战利品，威胁点上限恢复。
+            // 走真实的"relay 切断"事件（C 在前面的探针里已经切过，这里再发一次），不直接调 Retreat()：
+            // bot 见红圈必躲、读不完 C，这条线只有这里覆盖得到
+            int registry0 = EnemyRegistry.All.Count;
+            int mortars0 = MortarShell.FiredCount;
+            gs.CutRelay("C");
+            yield return new WaitForSeconds(0.2f);
+            var leavingState = elite.State;
+            int capLeaving = director.ThreatCap;
+            yield return new WaitForSeconds(E.retreatDelay + 0.3f);
+            Log($"elite G: relay C cut event -> state={leavingState} threatCap={capLeaving}; {E.retreatDelay + 0.5f:F1} s later gone={(elite == null)} " +
+                $"mortarsWhileLeaving={MortarShell.FiredCount - mortars0} registry {registry0}->{EnemyRegistry.All.Count} eliteKills={eliteKills} lootCrates={LootCrate.All.Count} " +
+                $"(expect Leaving {alarmT.maxAwareThreat}; True, 0, {registry0}->{registry0 - 1}, 0, 0)");
+            ClearEnemies();
+            playerHP.ResetHP();
+
+            // H：守卫点很远、所以靠近叫不醒的一只：打它一下就启动；击杀掉战利品箱，走过去拿
+            var e2 = SpawnElite(ep, Vector3.back, Ground(-110f, 110f));
+            yield return new WaitForSeconds(0.3f);
+            var stateNear = e2.State;
+            e2.Health.TakeDamage(10f, e2.AimPoint, Vector3.up, gameObject);
+            yield return null;
+            string woke = $"{e2.State} ({e2.WakeReason})";
+            e2.Health.TakeDamage(99999f, e2.AimPoint, Vector3.up, gameObject);
+            yield return null;
+            var crate = LootCrate.All.FirstOrDefault();
+            bool dropped = crate != null; // 现在就记下来：箱子被拿走后会自毁
+            int emp0 = grenades != null ? grenades.Count : -1;
+            if (crate != null) PlacePlayer(Ground(crate.transform.position.x, crate.transform.position.z), ep);
+            yield return new WaitForSeconds(0.3f);
+            Log($"elite H: far from its guard point state={stateNear}; hit -> {woke}; killed: eliteKills={eliteKills} lootDropped={dropped} " +
+                $"taken={(dropped && crate == null)} EMP {emp0}->{(grenades != null ? grenades.Count : -1)} mag={weapon.MagAmmo} reserve={weapon.Reserve} " +
+                $"(expect Dormant; Active (hit); 1, True, True, ->{P.empMax}, mag {weapon.MagSize} and reserve >= {weapon.ReserveMax})");
+
+            MortarShell.Launched -= onLaunch;
+            MortarShell.Exploded -= onBoom;
+            EnemyRegistry.Killed -= onKill;
+            ClearEnemies();
+            playerHP.ResetHP();
+        }
+
         // ---------- 10. 治疗针与补给箱 ----------
 
         IEnumerator SurvivalProbe()
@@ -1094,7 +1320,7 @@ namespace FPSGan.Dev
             gs = GameState.Instance;
             bool rebound = BindPlayer();
             Log($"restart: gameState={(gs != null)} phase={(gs != null ? gs.CurrentPhase.ToString() : "?")} playerRebound={rebound} " +
-                $"hp={(rebound ? playerHP.currentHP : -1f)} mag={(rebound ? weapon.MagAmmo : -1)} dogs={DogAI.All.Count} drones={DroneAI.All.Count} " +
+                $"hp={(rebound ? playerHP.currentHP : -1f)} mag={(rebound ? weapon.MagAmmo : -1)} dogs={DogAI.All.Count} drones={DroneAI.All.Count} elites={EliteAI.All.Count} " +
                 $"relays={RelayObjective.All.Count} crates={SupplyCrate.All.Count} squadMembers={SquadRegistry.Members.Count} " +
                 $"hud={(FindFirstObjectByType<UI.GameHud>() != null)} director={(AlarmDirector.Instance != null)} " +
                 $"(expect True, Infiltration, True, full hp and mag, same counts as setup, 2 members, True, True)");

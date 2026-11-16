@@ -14,6 +14,7 @@ namespace FPSGan.Core
         public PlayerTuning player = new PlayerTuning();
         public DogTuning dog = new DogTuning();
         public DroneTuning drone = new DroneTuning();
+        public EliteTuning elite = new EliteTuning();
         public MateTuning mate = new MateTuning();
         public RelayTuning relay = new RelayTuning();
         public AlarmTuning alarm = new AlarmTuning();
@@ -256,7 +257,7 @@ namespace FPSGan.Core
         public float bulletDamage = 8f;
         [Tooltip("弹道可见、可躲")]
         public float bulletSpeed = 60f;
-        [Tooltip("对移动目标的预判程度。0.3 时：横着走（5 m/s）的人子弹落在身后约 0.7 m，大多打不中；开镜慢走（3 m/s）一半会中；站着读条的人躲不掉。0.5 时走路只差 0.5 m，和命中半径一样大，躲不躲得掉全看运气")]
+        [Tooltip("对移动目标的预判程度。0.3 时自检实测：站着不动 3 发全中，从预警起横着走（5 m/s）3 发全空（按弹道算落在身后约 0.6 m，命中半径约 0.45 m）。0.5 时走路只差 0.45 m，正好等于命中半径，躲不躲得掉全看运气")]
         [Range(0f, 1f)] public float bulletLead = 0.3f;
         public float aimErrorDeg = 0.8f;
         public float diveSpeed = 14f;
@@ -292,6 +293,74 @@ namespace FPSGan.Core
         [Tooltip("坠落砸伤落点附近的敌人（SPEC §7.6）")]
         public float crashDamage = 20f;
         public float crashRadius = 3f;
+    }
+
+    /// <summary>精英「破城者」（SPEC §7.3、§4.1）。</summary>
+    [Serializable]
+    public class EliteTuning
+    {
+        public static readonly EliteTuning Default = new EliteTuning();
+
+        [Header("基础")]
+        [Tooltip("步枪打护甲要 120 发（正好是全部弹药），打散热口只要 30 发：硬耗耗不死，得打散热口")]
+        public float maxHP = 1200f;
+        public float moveSpeed = 3f;
+        [Tooltip("转身速度（度 / 秒）。很慢：贴到 5 m 内绕着跑就能绕到背后")]
+        public float turnRate = 40f;
+        [Tooltip("小队任何人进入守卫点（relay C）这个距离内，它就启动")]
+        public float wakeRadius = 30f;
+        [Tooltip("目标在这个距离以内就站住不追")]
+        public float holdDistance = 18f;
+        [Tooltip("最多离岗位这么远：它守的是 C 区，不会一路追出去")]
+        public float leashRadius = 35f;
+
+        [Header("护甲与散热口")]
+        [Tooltip("散热口以外的部位（以及没暴露时的散热口）受到的伤害倍率")]
+        public float armorMultiplier = 0.5f;
+        [Tooltip("暴露的散热口受到的伤害倍率")]
+        public float ventMultiplier = 2f;
+        [Tooltip("开炮时散热口暴露多久（从发射前 ventLead 秒算起）。这段时间它站住不动、不转身")]
+        public float ventWindow = 1.5f;
+        public float ventWindowEnraged = 2f;
+        [Tooltip("散热口比炮弹出膛早打开这么久")]
+        public float ventLead = 0.5f;
+        [Tooltip("被 EMP 命中后瘫痪并暴露散热口多久（SPEC §7.6）")]
+        public float empVentTime = 2.5f;
+
+        [Header("迫击炮")]
+        public float mortarDamage = 40f;
+        public float mortarRadius = 4f;
+        [Tooltip("预警圈出现到落地的秒数。走着的人 1.5 s 能走出 7.5 m，所以只有站着不动（读条）的人会挨炸")]
+        public float mortarWarning = 1.5f;
+        public float mortarInterval = 6f;
+        public float mortarIntervalEnraged = 4f;
+        [Tooltip("启动后多久打第一炮")]
+        public float mortarFirstDelay = 2.5f;
+
+        [Header("召唤")]
+        public int summonCount = 2;
+        public float summonCooldown = 20f;
+        public float summonCooldownEnraged = 12f;
+        [Tooltip("启动后多久第一次召唤")]
+        public float summonFirstDelay = 8f;
+
+        [Header("狂暴与退场")]
+        [Tooltip("血量低于这个比例进入狂暴：开炮和召唤更频繁，散热口暴露更久")]
+        [Range(0f, 1f)] public float enrageBelow = 0.5f;
+        [Tooltip("relay C 切断后多久退场（SPEC §4.1）")]
+        public float retreatDelay = 5f;
+
+        [Header("感知（SPEC §4.1：黑暗里可以摸到背后）")]
+        [Tooltip("灯亮时的感知距离，不看朝向。感知不到任何人就不开炮、不转身")]
+        public float perceiveRadius = 45f;
+        [Tooltip("断电时的感知距离")]
+        public float blackoutPerceiveRadius = 14f;
+        [Tooltip("断电时，这么多秒内听到过枪声 / 爆炸，感知距离恢复成灯亮的数值")]
+        public float loudMemory = 3f;
+
+        [Header("战利品（击杀才有；三选一留到 M2b）")]
+        public int lootEmp = 2;
+        public int lootStims = 1;
     }
 
     /// <summary>队友「突击位」（SPEC §5.2）。</summary>
@@ -352,6 +421,8 @@ namespace FPSGan.Core
         public int droneThreat = 3;
         [Tooltip("已察觉的敌人合计威胁点的硬上限（SPEC §6.3）；超出的增援排队")]
         public int maxAwareThreat = 14;
+        [Tooltip("精英在场（已启动、还没退场）时，上限乘以这个倍率（SPEC §6.2）：14 × 0.3 ≈ 4 点，同时最多两只狗或一架无人机")]
+        [Range(0f, 1f)] public float eliteCapMultiplier = 0.3f;
         [Tooltip("安全阀（SPEC §6.3：小队太狼狈时暂停刷怪）：玩家血量低于这个比例、或有队友倒下时，排队的增援先不刷")]
         [Range(0f, 1f)] public float holdReinforcementsBelowHP = 0.4f;
         [Tooltip("不在任何小队成员这个距离内刷怪（SPEC §6.4）")]

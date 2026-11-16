@@ -111,6 +111,11 @@ namespace FPSGan
         float burstPauseUntil;
         Vector3 dodge;
         float dodgeSign = 1f;
+        bool escaping;
+        Vector3 escapeDir;
+        int mortarsDodged;
+        float dodgeCountedUntil;
+        string eliteOutcome = "not met";
         int shotsHit;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -189,6 +194,9 @@ namespace FPSGan
                 else if (e.Kind == "drone") dronesKilled++;
             };
             DogAI.ParryWindowOpened += OnParryWindow;
+            EliteAI.Woke += e => eliteOutcome = "fighting";
+            EliteAI.Died += e => eliteOutcome = "killed";
+            EliteAI.Left += e => eliteOutcome = "retreated";
             SupplyCrate.Opened += c => cratesOpened++;
             gs.PhaseChanged += phase => Log(phase == GameState.Phase.Relay && gs.StealthBrokenTime >= 0f
                 ? $"[PHASE] {phase} (stealth broken by {gs.StealthBrokenBy})"
@@ -202,7 +210,8 @@ namespace FPSGan
 
             motor.UseExternalMove = true;
             bound = true;
-            Log($"[BOT] driving: relays={RelayObjective.All.Count} dogs={dogsSeen} crates={SupplyCrate.All.Count} phase={gs.CurrentPhase}");
+            Log($"[BOT] driving: relays={RelayObjective.All.Count} dogs={dogsSeen} crates={SupplyCrate.All.Count} phase={gs.CurrentPhase} " +
+                $"order={(string.IsNullOrEmpty(DevFlags.BotOrder) ? "nearest" : DevFlags.BotOrder)}");
             return true;
         }
 
@@ -230,6 +239,7 @@ namespace FPSGan
             if (Time.time - startTime > timeoutSeconds) { Finish("TIMEOUT", $"{timeoutSeconds:F0} s"); return; }
 
             TickParry();
+            if (EscapeMortar()) return;
 
             scanTimer -= Time.deltaTime;
             if (scanTimer <= 0f || Gone(threat))
@@ -279,11 +289,55 @@ namespace FPSGan
         /// <summary>目标没了：被销毁（接口引用不会自动变 null）或者已经死了。</summary>
         static bool Gone(IEnemy e) => e == null || (e as Object) == null || !e.IsAlive;
 
-        /// <summary>被 3 只以上已察觉的狗围到 9 m 内时，往它们中间扔一个 EMP。</summary>
+        /// <summary>
+        /// 站在迫击炮预警圈里：放下手里的事，冲刺跑出去。返回 true 表示这一帧在躲炮。
+        /// 圈是照着自己脚下打的，所以"背离圆心"的方向往往不存在——那就背离正在读的 relay（那边是空地，relay 的塔身不会挡路）。
+        /// </summary>
+        bool EscapeMortar()
+        {
+            if (!MortarShell.Threatens(player.transform.position, 1f, out var center, out _))
+            {
+                if (escaping) { escaping = false; motor.ExternalSprint = false; }
+                return false;
+            }
+
+            if (!escaping)
+            {
+                escaping = true;
+                // 圈边上会进进出出好几次（出了圈想回去读条，又被赶出来）：同一发炮只记一次
+                if (Time.time > dodgeCountedUntil) mortarsDodged++;
+                dodgeCountedUntil = Time.time + 3f;
+                Vector3 away = player.transform.position - center;
+                away.y = 0f;
+                if (away.magnitude < 0.5f && current != null) away = player.transform.position - current.transform.position;
+                away.y = 0f;
+                escapeDir = away.sqrMagnitude > 0.01f ? away.normalized : -player.transform.forward;
+            }
+            if (current != null) current.ExternalHold = false;
+            weapon.ExternalAim = false;
+            motor.ExternalSprint = true;
+            motor.ExternalMove = escapeDir;
+            lastProgressTime = Time.time; // 躲炮不算卡死
+            return true;
+        }
+
+        /// <summary>
+        /// EMP 的两种用法：被 3 只以上已察觉的狗围到 9 m 内，往它们中间扔；
+        /// 或者到了 relay 跟前准备读条、精英就在 15 m 内——瘫痪它几秒，换一段不挨炮的读条时间。
+        /// </summary>
         void TryEmp()
         {
             if (grenades == null || grenades.Count <= 0 || grenades.IsRaising || Time.time < nextEmpCheck) return;
             nextEmpCheck = Time.time + 0.5f;
+
+            var elite = EliteAI.Engaged;
+            if (elite != null && elite.State == EliteAI.EliteState.Active && current != null &&
+                FlatDistance(player.transform.position, current.transform.position) <= current.InteractRadius + 0.5f &&
+                FlatDistance(player.transform.position, elite.transform.position) <= 15f)
+            {
+                if (grenades.TryThrowAt(elite.transform.position + Vector3.up * 0.3f)) Log($"[BOT] EMP at the elite (left {grenades.Count})");
+                return;
+            }
 
             Vector3 sum = Vector3.zero;
             int n = 0;
@@ -438,12 +492,22 @@ namespace FPSGan
         {
             RelayObjective best = null;
             float bestD = float.MaxValue;
-            foreach (var r in RelayObjective.All)
+
+            // 指定了顺序（DevFlags.BotOrder = "BC" / "CB"）就按顺序找第一个能切的；A 没切时 B、C 都锁着，自然落到下面的"最近"
+            foreach (char id in DevFlags.BotOrder ?? "")
             {
-                if (r == null || r.IsCut || r.IsLocked) continue;
-                float d = FlatDistance(player.transform.position, r.transform.position);
-                if (d < bestD) { bestD = d; best = r; }
+                foreach (var r in RelayObjective.All)
+                    if (r != null && !r.IsCut && !r.IsLocked && r.relayId == id.ToString()) best = r;
+                if (best != null) break;
             }
+            if (best != null) bestD = FlatDistance(player.transform.position, best.transform.position);
+            else
+                foreach (var r in RelayObjective.All)
+                {
+                    if (r == null || r.IsCut || r.IsLocked) continue;
+                    float d = FlatDistance(player.transform.position, r.transform.position);
+                    if (d < bestD) { bestD = d; best = r; }
+                }
             current = best;
             bestDist = float.MaxValue;
             lastProgressTime = Time.time;
@@ -507,6 +571,8 @@ namespace FPSGan
             foreach (var dog in EnemyRegistry.All)
             {
                 if (Gone(dog) || dog.IsUnaware) continue;
+                // 精英不当成"先打掉再读条"的目标：正面全是护甲，120 发打光也打不死。bot 走的是"抢着切"这条路（SPEC §4.1）
+                if (dog.Kind == "elite") continue;
                 float d = FlatDistance(player.transform.position, dog.transform.position);
                 if (d < nearestAny) nearestAny = d;
                 if (d >= bestD) continue;
@@ -555,7 +621,7 @@ namespace FPSGan
         void Finish(string result, string detail)
         {
             finished = true;
-            if (motor != null) motor.ExternalMove = Vector3.zero;
+            if (motor != null) { motor.ExternalMove = Vector3.zero; motor.ExternalSprint = false; }
             if (current != null) current.ExternalHold = false;
 
             if (player != null)
@@ -569,6 +635,7 @@ namespace FPSGan
                     $"empThrown={(grenades != null ? grenades.Thrown : 0)} droneBullets={EnemyBullet.HitCount}/{EnemyBullet.FiredCount} hit " +
                     $"waves={(director != null ? director.WaveCount : 0)} waveDogs={(director != null ? director.DogsSpawned : 0)} " +
                     $"waveDrones={(director != null ? director.DronesSpawned : 0)} " +
+                    $"elite={eliteOutcome} mortars={MortarShell.HitCount} hit / {MortarShell.FiredCount} fired, dodged {mortarsDodged} " +
                     $"elapsed={Time.time - startTime:F0} s");
             }
             Log($"[RESULT] {result} {detail}".TrimEnd());

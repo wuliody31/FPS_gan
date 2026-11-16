@@ -17,6 +17,17 @@ public static class DevSwitch
         return Get();
     }
 
-    public static string Get() =>
-        $"selfTest={EditorPrefs.GetBool("FPSGan.DevSelfTest", false)} autoPlay={EditorPrefs.GetBool("FPSGan.AutoPlayBot.Enabled", false)} mute={EditorPrefs.GetBool("FPSGan.MuteAudio", false)} playing={EditorApplication.isPlaying}";
+    /// <summary>bot 切 B、C 的顺序："BC" / "CB"；"" = 哪个近先切哪个。</summary>
+    public static string Order(string order)
+    {
+        EditorPrefs.SetString("FPSGan.AutoPlayBot.Order", order ?? "");
+        return Get();
+    }
+
+    public static string Get()
+    {
+        string order = EditorPrefs.GetString("FPSGan.AutoPlayBot.Order", "");
+        return $"selfTest={EditorPrefs.GetBool("FPSGan.DevSelfTest", false)} autoPlay={EditorPrefs.GetBool("FPSGan.AutoPlayBot.Enabled", false)} " +
+               $"mute={EditorPrefs.GetBool("FPSGan.MuteAudio", false)} order={(order == "" ? "nearest" : order)} playing={EditorApplication.isPlaying}";
+    }
 }

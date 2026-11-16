@@ -102,6 +102,9 @@ MonoBehaviour:
     waypoints:
     - {x: -14, y: 0, z: 56}
     - {x: 14, y: 0, z: 56}
+  elitePosts:
+  - label: C
+    position: {x: 0, y: 0, z: 72}
   airWaypoints:
   - {x: 0, y: 8, z: -60}
   - {x: -20, y: 8, z: -20}

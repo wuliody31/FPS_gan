@@ -157,6 +157,36 @@ MonoBehaviour:
     callRadius: 25
     crashDamage: 20
     crashRadius: 3
+  elite:
+    maxHP: 1200
+    moveSpeed: 3
+    turnRate: 40
+    wakeRadius: 30
+    holdDistance: 18
+    leashRadius: 35
+    armorMultiplier: 0.5
+    ventMultiplier: 2
+    ventWindow: 1.5
+    ventWindowEnraged: 2
+    ventLead: 0.5
+    empVentTime: 2.5
+    mortarDamage: 40
+    mortarRadius: 4
+    mortarWarning: 1.5
+    mortarInterval: 6
+    mortarIntervalEnraged: 4
+    mortarFirstDelay: 2.5
+    summonCount: 2
+    summonCooldown: 20
+    summonCooldownEnraged: 12
+    summonFirstDelay: 8
+    enrageBelow: 0.5
+    retreatDelay: 5
+    perceiveRadius: 45
+    blackoutPerceiveRadius: 14
+    loudMemory: 3
+    lootEmp: 2
+    lootStims: 1
   mate:
     maxHP: 120
     damage: 16
@@ -184,6 +214,7 @@ MonoBehaviour:
     dogThreat: 2
     droneThreat: 3
     maxAwareThreat: 14
+    eliteCapMultiplier: 0.3
     holdReinforcementsBelowHP: 0.4
     spawnMinDistance: 15
     spawnMaxDistanceFromRelay: 60

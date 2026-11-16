@@ -155,6 +155,7 @@ namespace FPSGan.UI
                 DrawPrompts(gs);
                 DrawAlarm();
                 DrawDroneWarning();
+                DrawElite();
             }
             DrawObjective(gs);
             DrawEndScreens(gs);
@@ -438,6 +439,41 @@ namespace FPSGan.UI
                 Label(new Rect(0f, VH * 0.3f, vw, 34f), "无人机俯冲 — 横向移动！", 26, col, TextAnchor.UpperCenter);
                 return;
             }
+        }
+
+        /// <summary>
+        /// 精英在场时：顶部 Boss 血条（狂暴线在一半处）；散热口暴露时提示打背后；自己站在迫击炮预警圈里时提示跑出去。
+        /// </summary>
+        void DrawElite()
+        {
+            if (MortarShell.Threatens(player.transform.position, 0f, out _, out _))
+            {
+                var col = new Color(1f, 0.25f, 0.1f, 0.65f + 0.35f * Mathf.Sin(Time.time * 30f));
+                Label(new Rect(0f, VH * 0.36f, vw, 44f), "迫击炮 — 离开红圈！", 34, col, TextAnchor.UpperCenter);
+            }
+
+            var elite = EliteAI.Engaged;
+            if (elite == null) return;
+
+            const float w = 620f, h = 16f;
+            float x = (vw - w) * 0.5f, y = 96f;
+            float t = elite.Health.Normalized;
+            var bar = elite.IsEnraged ? new Color(1f, 0.25f, 0.1f) : new Color(0.95f, 0.6f, 0.15f);
+            Box(new Rect(x - 3f, y - 3f, w + 6f, h + 6f), new Color(0f, 0f, 0f, 0.6f));
+            Box(new Rect(x, y, w * t, h), bar);
+            Box(new Rect(x + w * 0.5f - 1f, y - 4f, 2f, h + 8f), new Color(1f, 1f, 1f, 0.6f)); // 狂暴线
+            string title = elite.IsEnraged ? "破城者 — 狂暴" : "破城者";
+            Label(new Rect(x, y - 30f, w, 26f), title, 20, elite.IsEnraged ? new Color(1f, 0.4f, 0.3f) : Color.white, TextAnchor.LowerLeft);
+            Label(new Rect(x, y - 30f, w, 26f), $"{Mathf.CeilToInt(elite.Health.currentHP)}", 18, new Color(1f, 1f, 1f, 0.8f), TextAnchor.LowerRight);
+
+            if (elite.VentExposed)
+            {
+                bool stunned = elite.State == EliteAI.EliteState.Stunned;
+                var col = new Color(1f, 0.7f, 0.15f, 0.7f + 0.3f * Mathf.Sin(Time.time * 22f));
+                Label(new Rect(0f, y + 22f, vw, 26f), stunned ? "已瘫痪 — 散热口暴露，打背后！" : "正在开炮 — 散热口暴露，打背后！", 20, col, TextAnchor.UpperCenter);
+            }
+            else
+                Label(new Rect(0f, y + 22f, vw, 26f), "护甲：伤害减半。等它开炮，或者用 EMP [G] 打开散热口", 18, new Color(1f, 1f, 1f, 0.6f), TextAnchor.UpperCenter);
         }
 
         void DrawPrompts(GameState gs)

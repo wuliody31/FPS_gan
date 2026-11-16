@@ -133,6 +133,17 @@ namespace FPSGan.Squad
 
             float leaderDist = Vector3.Distance(transform.position, Leader.position);
 
+            // 站在迫击炮预警圈里：别的都先放下，走出去
+            if (MortarShell.Threatens(transform.position, 1f, out var shellCenter, out float shellRadius))
+            {
+                Vector3 away = transform.position - shellCenter;
+                away.y = 0f;
+                if (away.sqrMagnitude < 0.01f) away = -transform.forward;
+                agent.isStopped = false;
+                agent.SetDestination(shellCenter + away.normalized * (shellRadius + 2.5f));
+                return;
+            }
+
             if (!Gone(Target))
             {
                 State = MateState.Combat;
@@ -253,17 +264,22 @@ namespace FPSGan.Squad
 
         IEnemy FindNearestEnemy()
         {
-            IEnemy best = null;
-            float bestDist = T.engageRange;
+            IEnemy best = null, elite = null;
+            float bestDist = T.engageRange, eliteDist = T.engageRange;
             foreach (var e in EnemyRegistry.All)
             {
                 if (Gone(e)) continue;
                 // 不打还没发现小队的敌人：潜行时由队长决定什么时候开第一枪
                 if (e.IsUnaware) continue;
                 float d = Vector3.Distance(transform.position, e.AimPoint);
-                if (d < bestDist) { bestDist = d; best = e; }
+                // 精英排在最后：有狗、有无人机就先打它们，护甲上磨血的事留到没别的可打的时候
+                if (e.Kind == "elite")
+                {
+                    if (d < eliteDist) { eliteDist = d; elite = e; }
+                }
+                else if (d < bestDist) { bestDist = d; best = e; }
             }
-            return best;
+            return best ?? elite;
         }
 
         /// <summary>测试用：把队友瞬移到指定位置。</summary>

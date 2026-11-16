@@ -39,7 +39,7 @@ namespace FPSGan.Audio
         AudioSource ambience, hum, heartbeat, tension, droneHum;
 
         AudioClip shot, mateShot, dryClick, reloadOut, reloadIn, growl, howl, hurt, explosion, alarm, waveArrive,
-            parry, parryCue, emp, droneWarn, droneShot, execute, relayDone, interrupted, sting, stimHiss, supply, slam, hitTick, killThock, lose;
+            parry, parryCue, emp, droneWarn, droneShot, eliteHorn, mortarThump, mortarWhistle, execute, relayDone, interrupted, sting, stimHiss, supply, slam, hitTick, killThock, lose;
 
         GameObject player;
         Weapon weapon;
@@ -82,6 +82,11 @@ namespace FPSGan.Audio
             DroneAI.StateChanged += OnDroneState;
             DroneAI.Fired += OnDroneFired;
             DroneAI.Crashed += OnDroneCrash;
+            EliteAI.Woke += OnEliteWoke;
+            EliteAI.Enraged += OnEliteWoke;
+            EliteAI.MortarFired += OnMortarFired;
+            MortarShell.Exploded += OnMortarExploded;
+            LootCrate.Taken += OnLoot;
             SquadMate.Fired += OnMateFired;
             ExplosiveBarrel.Detonated += OnExplosion;
             AlarmDirector.TellStarted += OnTell;
@@ -101,6 +106,11 @@ namespace FPSGan.Audio
             DroneAI.StateChanged -= OnDroneState;
             DroneAI.Fired -= OnDroneFired;
             DroneAI.Crashed -= OnDroneCrash;
+            EliteAI.Woke -= OnEliteWoke;
+            EliteAI.Enraged -= OnEliteWoke;
+            EliteAI.MortarFired -= OnMortarFired;
+            MortarShell.Exploded -= OnMortarExploded;
+            LootCrate.Taken -= OnLoot;
             SquadMate.Fired -= OnMateFired;
             ExplosiveBarrel.Detonated -= OnExplosion;
             AlarmDirector.TellStarted -= OnTell;
@@ -246,6 +256,16 @@ namespace FPSGan.Audio
 
         void OnDroneFired(DroneAI d) => PlayAt(droneShot, d.transform.position, 0.6f, Random.Range(0.95f, 1.05f), 8f, 70f);
         void OnDroneCrash(Vector3 at) => PlayAt(explosion, at, 0.6f, 1.5f, 8f, 80f);
+
+        // 精英：启动 / 狂暴时一声低沉的号角；开炮是一声闷响 + 下落的哨音（盖住 1.5 s 的预警），落地是爆炸
+        void OnEliteWoke(EliteAI e) => Play(eliteHorn, 0.8f, e.IsEnraged ? 1.25f : 1f);
+        void OnMortarFired(EliteAI e)
+        {
+            PlayAt(mortarThump, e.transform.position, 1f, 1f, 15f, 120f);
+            Play(mortarWhistle, 0.45f);
+        }
+        void OnMortarExploded(Vector3 at, int victims) => PlayAt(explosion, at, 1f, 0.8f, 10f, 120f);
+        void OnLoot(LootCrate c) => Play(supply, 0.7f, 0.8f);
 
         /// <summary>弹反窗口打开：一声短促的高音。只在这只狗是冲着玩家来的时候响，免得误导。</summary>
         void OnParryWindow(DogAI dog)
@@ -433,6 +453,15 @@ namespace FPSGan.Audio
             var nD = new Noise(22);
             droneShot = Make("droneShot", 0.1f, (t, u) =>
                 Saw(900f * Mathf.Exp(-t * 20f) + 220f, t) * Mathf.Exp(-t * 35f) + 0.4f * nD.White() * Mathf.Exp(-t * 70f));
+
+            eliteHorn = Make("eliteHorn", 1.2f, (t, u) =>
+                (Saw(55f, t) * 0.6f + Saw(82.5f, t) * 0.3f + Sin(110f, t) * 0.3f) * Mathf.Sin(Mathf.PI * u) * (0.8f + 0.2f * Sin(6f, t)));
+            var nM = new Noise(23);
+            mortarThump = Make("mortarThump", 0.5f, (t, u) =>
+                Sin(70f * Mathf.Exp(-t * 6f) + 30f, t) * Mathf.Exp(-t * 7f) + 0.5f * nM.Low(0.2f) * Mathf.Exp(-t * 18f));
+            // 哨音从高往低滑 1.5 s：听着音调就知道还有多久落地
+            mortarWhistle = Make("mortarWhistle", 1.5f, (t, u) =>
+                Sin(Mathf.Lerp(2100f, 700f, u * u), t) * (0.2f + 0.8f * u) * (0.85f + 0.15f * Sin(18f, t)));
 
             parryCue = Make("parryCue", 0.09f, (t, u) => (Sin(1760f, t) + 0.5f * Sin(2640f, t)) * Mathf.Exp(-t * 30f));
 

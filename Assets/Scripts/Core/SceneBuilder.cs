@@ -86,7 +86,7 @@ namespace FPSGan.Core
             BuildDirector(root);
 
             Debug.Log($"[SceneBuilder] built: relays={config.relays.Length} obstacles={config.obstacles.Length} " +
-                      $"patrols={config.patrolRoutes.Length} dronePatrols={config.dronePatrols.Length} spawnPoints={config.enemySpawnPoints.Length} lights={config.lights.Length}");
+                      $"patrols={config.patrolRoutes.Length} dronePatrols={config.dronePatrols.Length} elites={config.elitePosts.Length} spawnPoints={config.enemySpawnPoints.Length} lights={config.lights.Length}");
         }
 
         // ---------- 静态几何 ----------
@@ -507,6 +507,78 @@ namespace FPSGan.Core
             var droneTemplate = CreateDrone(go.transform, Vector3.up * 8f, "DroneTemplate");
             droneTemplate.SetActive(false);
             alarm.droneTemplate = droneTemplate;
+
+            var eliteTemplate = CreateElite(go.transform, Vector3.zero, "EliteTemplate", template);
+            eliteTemplate.SetActive(false);
+            alarm.eliteTemplate = eliteTemplate;
+
+            BuildElites(root, template);
+        }
+
+        /// <summary>精英：一个岗位一只，休眠在岗位上，面朝它守卫的 relay（离岗位最近的那个）。</summary>
+        void BuildElites(Transform root, GameObject dogTemplate)
+        {
+            var elitesRoot = new GameObject("Elites").transform;
+            elitesRoot.SetParent(root, false);
+
+            for (int i = 0; i < config.elitePosts.Length; i++)
+            {
+                Vector3 pos = OnNavMesh(config.elitePosts[i].position);
+                Vector3 guard = pos;
+                float best = float.MaxValue;
+                foreach (var r in config.relays)
+                {
+                    float d = Vector3.Distance(r.position, pos);
+                    if (d < best) { best = d; guard = r.position; }
+                }
+
+                var elite = CreateElite(elitesRoot, pos, $"Elite_{i}", dogTemplate);
+                elite.GetComponent<AI.EliteAI>().guardPoint = guard;
+                Vector3 facing = guard - pos;
+                facing.y = 0f;
+                if (facing.sqrMagnitude > 0.001f) elite.transform.rotation = Quaternion.LookRotation(facing);
+            }
+        }
+
+        /// <summary>
+        /// 精英占位：空的根物体（NavMeshAgent / Health / EliteAI）+ 机身方块（带碰撞）+ 背上的散热口（单独的碰撞体，挂 EliteVent）
+        /// + 头灯 + 肩上的炮管。散热口从背面凸出来一截：从背后朝它的中心开枪，先打到的是散热口。
+        /// </summary>
+        GameObject CreateElite(Transform parent, Vector3 groundPos, string name, GameObject dogTemplate)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = groundPos;
+
+            var armor = Mat(new Color(0.2f, 0.21f, 0.25f), 0f, 0.55f);
+            ElitePart(go.transform, PrimitiveType.Cube, "Body", new Vector3(0f, 1.3f, 0f), new Vector3(1.8f, 2.6f, 1.4f), armor, true);
+            ElitePart(go.transform, PrimitiveType.Cube, "Cannon", new Vector3(0.55f, 2.85f, 0.3f), new Vector3(0.45f, 0.45f, 1.7f),
+                Mat(new Color(0.12f, 0.12f, 0.14f), 0f, 0.4f), false);
+            ElitePart(go.transform, PrimitiveType.Sphere, "Eye", new Vector3(0f, 2.1f, 0.7f), Vector3.one * 0.45f,
+                Mat(new Color(0.9f, 0.3f, 0.1f), 0.3f), false);
+            var vent = ElitePart(go.transform, PrimitiveType.Cube, "Vent", new Vector3(0f, 1.5f, -0.8f), new Vector3(1.1f, 1f, 0.3f),
+                Mat(new Color(0.35f, 0.2f, 0.08f), 0f, 0.3f), true);
+            vent.AddComponent<AI.EliteVent>();
+
+            go.AddComponent<UnityEngine.AI.NavMeshAgent>();
+            go.AddComponent<Health>();
+            var ai = go.AddComponent<AI.EliteAI>();
+            ai.config = combat;
+            ai.guardPoint = groundPos;
+            ai.dogTemplate = dogTemplate;
+            return go;
+        }
+
+        static GameObject ElitePart(Transform parent, PrimitiveType type, string name, Vector3 localPos, Vector3 size, Material mat, bool keepCollider)
+        {
+            var part = GameObject.CreatePrimitive(type);
+            part.name = name;
+            part.transform.SetParent(parent, false);
+            part.transform.localPosition = localPos;
+            part.transform.localScale = size;
+            if (!keepCollider) DestroyImmediate(part.GetComponent<Collider>());
+            part.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            return part;
         }
 
         /// <summary>无人机占位：压扁的球（机身，带碰撞）+ 十字机臂 + 机腹的眼灯（亮度和颜色由 DroneAI 按状态驱动）。</summary>

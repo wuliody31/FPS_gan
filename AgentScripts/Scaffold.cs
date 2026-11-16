@@ -30,7 +30,7 @@ public static class LevelData
         Apply(cfg);
         EditorUtility.SetDirty(cfg);
         AssetDatabase.SaveAssets();
-        return $"OK relays={cfg.relays.Length} obstacles={cfg.obstacles.Length} patrols={cfg.patrolRoutes.Length} dronePatrols={cfg.dronePatrols.Length} " +
+        return $"OK relays={cfg.relays.Length} obstacles={cfg.obstacles.Length} patrols={cfg.patrolRoutes.Length} dronePatrols={cfg.dronePatrols.Length} elites={cfg.elitePosts.Length} " +
                $"spawnPoints={cfg.enemySpawnPoints.Length} supplies={cfg.supplyPoints.Length} barrels={cfg.barrelPoints.Length} lights={cfg.lights.Length}";
     }
 
@@ -106,6 +106,10 @@ public static class LevelData
             Route("YardEastAir", V(24, -48), V(24, -8)),
             Route("CAir", V(-14, 56), V(14, 56)),           // C 区上空，横着扫过 relay C
         };
+
+        // 精英的岗位（SPEC §4.1）：relay C 北侧 12 m，面朝 relay。小队进入 relay C 30 m 内它就启动，
+        // 之后 relay C 一直在它的迫击炮射程里；它站在去撤离点的路上
+        cfg.elitePosts = new[] { P("C", 0, 72) };
 
         cfg.airWaypoints = new[] { new Vector3(0, 8, -60), new Vector3(-20, 8, -20), new Vector3(20, 8, 20), new Vector3(0, 8, 60) };
 
