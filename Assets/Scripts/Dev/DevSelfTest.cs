@@ -89,6 +89,7 @@ namespace FPSGan.Dev
             yield return SquadProbe();
             yield return RedeployProbe();
             yield return BarrelProbe();
+            yield return EmpProbe();
             yield return SurvivalProbe();
             yield return DeathAndRestartProbe();
 
@@ -763,6 +764,79 @@ namespace FPSGan.Dev
             yield return new WaitForSeconds(0.6f);
             Log($"barrel B: shots={mag1 - weapon.MagAmmo} explosions +{ExplosiveBarrel.ExplosionCount - count1} " +
                 $"b3Gone={(b3 == null)} playerHP {hp1}->{playerHP.currentHP} (expect 1, +1, True, unchanged)");
+        }
+
+        // ---------- EMP 手雷 ----------
+
+        IEnumerator EmpProbe()
+        {
+            var grenades = player.GetComponent<GrenadeThrower>();
+            if (grenades == null) { Log("emp: no GrenadeThrower on player"); yield break; }
+
+            ClearDogs();
+            MateActive(false);
+            playerHP.ResetHP();
+            motor.ExternalCrouch = true;   // 蹲着：12 m 外背对的狗不会提前察觉
+            yield return null;
+            yield return null;
+
+            // 两只狗在落点 2 m 内（应瘫痪），第三只离落点 12 m（不受影响，但会被爆炸声惊动）
+            Vector3 pp = Ground(100f, -100f);
+            Vector3 blast = Ground(100.5f, -87.5f) + Vector3.up * 0.3f;
+            var near1 = Spawn(Ground(99f, -88f), Vector3.forward);
+            var near2 = Spawn(Ground(102f, -87f), Vector3.forward);
+            var far = Spawn(Ground(100f, -75.5f), Vector3.forward);
+            PlacePlayer(pp, blast);
+            yield return new WaitForSeconds(0.4f);
+
+            int affected = -1;
+            System.Action<Vector3, float, int> onDet = (c, r, n) => affected = n;
+            GrenadeThrower.Detonated += onDet;
+
+            bool unawareBefore = near1.IsUnaware && near2.IsUnaware && far.IsUnaware;
+            int count0 = grenades.Count;
+            bool thrown = grenades.TryThrowAt(blast);
+            yield return null;
+            bool canFireWhileRaising = weapon.FireAt(blast + Vector3.up * 30f);
+            bool secondThrowRefused = !grenades.TryThrowAt(blast);
+
+            float deadline = Time.time + 4f;
+            while (affected < 0 && Time.time < deadline) yield return null;
+            GrenadeThrower.Detonated -= onDet;
+            yield return null;
+
+            bool p1 = near1.IsParalyzed, p2 = near2.IsParalyzed, pFar = far.IsParalyzed;
+            bool executable = near1.CanBeExecuted;
+            Log($"emp A: dogsUnawareBefore={unawareBefore} thrown={thrown} count {count0}->{grenades.Count} canFireWhileRaising={canFireWhileRaising} " +
+                $"secondThrowRefused={secondThrowRefused} affected={affected} paralyzed near={p1},{p2} far={pFar} farAware={!far.IsUnaware} ({far.DetectReason}) " +
+                $"executable={executable} (expect True, True, -1, False, True, 2, True,True, False, True loud, True)");
+
+            // 处决瘫痪的狗；另一只 3 s 后恢复并且已经知道小队在哪
+            far.gameObject.SetActive(false);
+            Destroy(far.gameObject);
+            var h1 = near1.GetComponent<Health>();
+            Vector3 to = (near1.transform.position - pp).normalized;
+            Vector3 close = near1.transform.position - to * 1.2f;
+            PlacePlayer(Ground(close.x, close.z), near1.transform.position);
+            int reserve0 = weapon.Reserve;
+            bool executed = melee.DebugExecuteNow();
+            yield return new WaitForSeconds(D.empParalysis * 0.5f);
+            bool stillParalyzed = near2 != null && near2.IsParalyzed;
+            yield return new WaitForSeconds(D.empParalysis * 0.5f + 0.4f);
+            Log($"emp B: executedParalyzedDog={executed} dead={Dead(h1)} reserve {reserve0}->{weapon.Reserve}; other dog paralyzed at {D.empParalysis * 0.5f:F1} s={stillParalyzed}, " +
+                $"after {D.empParalysis + 0.4f:F1} s paralyzed={(near2 != null && near2.IsParalyzed)} aware={(near2 != null && !near2.IsUnaware)} " +
+                $"(expect True, True, +{melee.ExecuteAmmoRefund}; True; False, True)");
+            ClearDogs();
+            motor.ExternalCrouch = false;
+            playerHP.ResetHP();
+
+            // 拾取点：走过去自动补满
+            var pickup = EmpPickup.All.FirstOrDefault(p => p != null && !p.Used);
+            if (pickup == null) { Log("emp C: no EmpPickup in scene"); yield break; }
+            int c0 = grenades.Count;
+            PlacePlayer(Ground(pickup.transform.position.x, pickup.transform.position.z - 1f), pickup.transform.position);
+            yield return new WaitForSeconds(0.3f);
+            Log($"emp C: pickup count {c0}->{grenades.Count} used={pickup.Used} (expect ->{grenades.Max}, True)");
         }
 
         // ---------- 10. 治疗针与补给箱 ----------

@@ -26,7 +26,7 @@ namespace FPSGan.Squad
         public static event System.Action<SquadMate> Redeployed;
 
         public MateState State { get; private set; } = MateState.Follow;
-        public DogAI Target { get; private set; }
+        public IEnemy Target { get; private set; }
         public Transform Leader { get; private set; }
 
         /// <summary>诊断用：开火次数、命中敌人次数、最后一次射线打到了什么。</summary>
@@ -123,7 +123,7 @@ namespace FPSGan.Squad
             if (health.IsDead || Leader == null || !OnMesh) return;
 
             scanTimer -= Time.deltaTime;
-            if (scanTimer <= 0f || (Target != null && Target.State == DogAI.DogState.Dead))
+            if (scanTimer <= 0f || Gone(Target))
             {
                 scanTimer = 0.3f;
                 var next = FindNearestEnemy();
@@ -133,7 +133,7 @@ namespace FPSGan.Squad
 
             float leaderDist = Vector3.Distance(transform.position, Leader.position);
 
-            if (Target != null)
+            if (!Gone(Target))
             {
                 State = MateState.Combat;
                 TickCombat(leaderDist > T.followMax + 6f);
@@ -166,7 +166,7 @@ namespace FPSGan.Squad
                 return;
             }
 
-            Vector3 toTarget = Target.transform.position - transform.position;
+            Vector3 toTarget = Target.AimPoint - transform.position;
             float dist = toTarget.magnitude;
             FaceTarget(toTarget);
 
@@ -186,9 +186,7 @@ namespace FPSGan.Squad
             if (Time.time < nextShotTime) return;
             if (dist > T.engageRange) return;
 
-            // 瞄准点取目标碰撞体中心：瞄脚下会先打中地面
-            var col = Target.GetComponent<Collider>();
-            Shoot(col != null ? col.bounds.center : Target.transform.position);
+            Shoot(Target.AimPoint);
         }
 
         void Shoot(Vector3 aimPoint)
@@ -223,7 +221,7 @@ namespace FPSGan.Squad
             {
                 float mult = hit.collider.GetComponentInParent<IDamageModifier>()?.DamageMultiplierFrom(gameObject) ?? 1f;
                 victim.TakeDamage(T.damage * mult, hit.point, hit.normal, gameObject);
-                if (victim.GetComponent<DogAI>() != null) ShotsHit++;
+                if (victim.GetComponent<IEnemy>() != null) ShotsHit++;
             }
         }
 
@@ -247,17 +245,20 @@ namespace FPSGan.Squad
                 Quaternion.LookRotation(toTarget), 8f * Time.deltaTime);
         }
 
-        DogAI FindNearestEnemy()
+        /// <summary>目标没了：被销毁（接口引用不会自动变 null，要按 Unity 对象来判）或者已经死了。</summary>
+        static bool Gone(IEnemy e) => e == null || (e as Object) == null || !e.IsAlive;
+
+        IEnemy FindNearestEnemy()
         {
-            DogAI best = null;
+            IEnemy best = null;
             float bestDist = T.engageRange;
-            foreach (var dog in DogAI.All)
+            foreach (var e in EnemyRegistry.All)
             {
-                if (dog == null || dog.State == DogAI.DogState.Dead) continue;
+                if (Gone(e)) continue;
                 // 不打还没发现小队的敌人：潜行时由队长决定什么时候开第一枪
-                if (dog.IsUnaware) continue;
-                float d = Vector3.Distance(transform.position, dog.transform.position);
-                if (d < bestDist) { bestDist = d; best = dog; }
+                if (e.IsUnaware) continue;
+                float d = Vector3.Distance(transform.position, e.AimPoint);
+                if (d < bestDist) { bestDist = d; best = e; }
             }
             return best;
         }

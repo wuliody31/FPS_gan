@@ -91,6 +91,17 @@ namespace FPSGan.Core
         [Tooltip("一局里处决最多返还多少发")]
         public int executeAmmoCap = 60;
 
+        [Header("EMP 手雷（SPEC §7.6）")]
+        [Tooltip("开局带几个。SPEC 没规定，先定 1 个：让玩家早点认识这个工具")]
+        public int empStart = 1;
+        public int empMax = 2;
+        [Tooltip("抬手时间，期间不能开火")]
+        public float empRaiseTime = 0.5f;
+        public float empFuse = 1.2f;
+        public float empRadius = 6f;
+        [Tooltip("出手速度（m/s）；另有一点向上的初速")]
+        public float empThrowSpeed = 15f;
+
         [Header("治疗针（SPEC §5.1）")]
         public int stimStart = 2;
         public int stimMax = 2;
@@ -149,6 +160,8 @@ namespace FPSGan.Core
         [Tooltip("一次硬直结束后，这段时间内不会再被打出硬直。太短的话连射能把狗定在原地，一只都跑不到跟前")]
         public float staggerImmunity = 2.5f;
         public float knockdownTime = 1.5f;
+        [Tooltip("被 EMP 命中后瘫痪多久（SPEC §7.6）")]
+        public float empParalysis = 3f;
         public float assassinMultiplier = 3f;
         public float knockdownMultiplier = 1.5f;
 

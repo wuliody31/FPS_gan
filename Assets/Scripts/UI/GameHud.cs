@@ -24,6 +24,7 @@ namespace FPSGan.UI
         Weapon weapon;
         Health hp;
         StimPack stim;
+        GrenadeThrower grenades;
         MeleeSlam melee;
         PlayerMotor motor;
         Camera cam;
@@ -100,6 +101,7 @@ namespace FPSGan.UI
             weapon = player.GetComponent<Weapon>();
             hp = player.GetComponent<Health>();
             stim = player.GetComponent<StimPack>();
+            grenades = player.GetComponent<GrenadeThrower>();
             melee = player.GetComponent<MeleeSlam>();
             motor = player.GetComponent<PlayerMotor>();
             cam = weapon != null ? weapon.cam : Camera.main;
@@ -227,6 +229,12 @@ namespace FPSGan.UI
             {
                 var sc = stim.Count > 0 ? Color.white : new Color(1f, 1f, 1f, 0.4f);
                 Label(new Rect(x + 120f, y - 34f, 300f, 28f), $"治疗针 ×{stim.Count}   [H]", 20, sc, TextAnchor.LowerLeft);
+                if (grenades != null)
+                {
+                    var gc = grenades.Count > 0 ? new Color(0.55f, 0.85f, 1f) : new Color(1f, 1f, 1f, 0.4f);
+                    string raising = grenades.IsRaising ? "  投掷中…" : "";
+                    Label(new Rect(x + 330f, y - 34f, 300f, 28f), $"EMP ×{grenades.Count}   [G]{raising}", 20, gc, TextAnchor.LowerLeft);
+                }
                 if (stim.IsUsing)
                 {
                     Box(new Rect(x - 3f, y - 66f, w + 6f, 14f), new Color(0f, 0f, 0f, 0.55f));
@@ -351,10 +359,10 @@ namespace FPSGan.UI
             Vector3 fwd = cam.transform.forward;
             fwd.y = 0f;
 
-            foreach (var dog in DogAI.All)
+            foreach (var dog in EnemyRegistry.All)
             {
-                if (dog == null) continue;
-                Vector3 to = dog.transform.position - player.transform.position;
+                if (dog == null || (dog as Object) == null || !dog.IsAlive) continue;
+                Vector3 to = dog.AimPoint - player.transform.position;
                 float dist = to.magnitude;
                 to.y = 0f;
                 float angle = Vector3.SignedAngle(fwd, to, Vector3.up);

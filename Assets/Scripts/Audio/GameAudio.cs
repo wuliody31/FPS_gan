@@ -39,7 +39,7 @@ namespace FPSGan.Audio
         AudioSource ambience, hum, heartbeat, tension;
 
         AudioClip shot, mateShot, dryClick, reloadOut, reloadIn, growl, howl, hurt, explosion, alarm, waveArrive,
-            parry, parryCue, execute, relayDone, interrupted, sting, stimHiss, supply, slam, hitTick, killThock, lose;
+            parry, parryCue, emp, execute, relayDone, interrupted, sting, stimHiss, supply, slam, hitTick, killThock, lose;
 
         GameObject player;
         Weapon weapon;
@@ -84,6 +84,8 @@ namespace FPSGan.Audio
             RelayObjective.Completed += OnRelayDone;
             RelayObjective.Interrupted += OnInterrupted;
             SupplyCrate.Opened += OnSupply;
+            GrenadeThrower.Detonated += OnEmp;
+            EmpPickup.Taken += OnEmpPickup;
         }
 
         void OnDisable()
@@ -98,6 +100,8 @@ namespace FPSGan.Audio
             RelayObjective.Completed -= OnRelayDone;
             RelayObjective.Interrupted -= OnInterrupted;
             SupplyCrate.Opened -= OnSupply;
+            GrenadeThrower.Detonated -= OnEmp;
+            EmpPickup.Taken -= OnEmpPickup;
             if (GameState.Instance != null) GameState.Instance.PhaseChanged -= OnPhase;
             UnbindPlayer();
         }
@@ -129,9 +133,7 @@ namespace FPSGan.Audio
             hum.pitch = humPitch;
 
             // 紧张脉冲：有几只狗在追你
-            int hunting = 0;
-            foreach (var d in DogAI.All)
-                if (d != null && !d.IsUnaware) hunting++;
+            int hunting = EnemyRegistry.AwareCount();
             bool over = GameState.Instance != null && GameState.Instance.IsOver;
             tension.volume = Mathf.MoveTowards(tension.volume, over ? 0f : Mathf.Min(0.55f, hunting * 0.14f), dt * 0.8f);
             tension.pitch = 1f + Mathf.Min(0.25f, hunting * 0.04f);
@@ -212,6 +214,8 @@ namespace FPSGan.Audio
         void OnRelayDone(RelayObjective r) => Play(relayDone, 0.7f);
         void OnInterrupted(RelayObjective r) => Play(interrupted, 0.6f);
         void OnSupply(SupplyCrate c) => Play(supply, 0.6f);
+        void OnEmpPickup(EmpPickup p) => Play(supply, 0.6f, 1.3f);
+        void OnEmp(Vector3 at, float radius, int affected) => PlayAt(emp, at, 1f, 1f, 10f, 90f);
 
         /// <summary>弹反窗口打开：一声短促的高音。只在这只狗是冲着玩家来的时候响，免得误导。</summary>
         void OnParryWindow(DogAI dog)
@@ -388,6 +392,11 @@ namespace FPSGan.Audio
 
             parry = Make("parry", 0.4f, (t, u) =>
                 (Sin(1320f, t) + 0.7f * Sin(1987f, t) + 0.5f * Sin(2640f, t) + 0.3f * Sin(3310f, t)) * Mathf.Exp(-t * 13f));
+
+            // EMP：一声下滑的电弧 + 噼啪
+            var nE = new Noise(21);
+            emp = Make("emp", 0.7f, (t, u) =>
+                Saw(1400f * Mathf.Exp(-t * 5f) + 90f, t) * Mathf.Exp(-t * 4f) * 0.7f + nE.White() * Mathf.Exp(-t * 9f) * 0.5f);
 
             parryCue = Make("parryCue", 0.09f, (t, u) => (Sin(1760f, t) + 0.5f * Sin(2640f, t)) * Mathf.Exp(-t * 30f));
 

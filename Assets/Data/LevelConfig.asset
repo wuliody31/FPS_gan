@@ -112,6 +112,9 @@ MonoBehaviour:
     position: {x: -10, y: 0, z: 68}
   - label: Yard
     position: {x: 16, y: 0, z: -47}
+  empPickups:
+  - label: CEntrance
+    position: {x: 4, y: 0, z: 44}
   obstacles:
   - label: YardStub
     kind: 0

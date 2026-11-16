@@ -75,16 +75,18 @@ namespace FPSGan.Gameplay
         }
     }
 
-    /// <summary>爆炸的占位视觉：一个迅速膨胀后消失的发光球。正式特效留到 M3。</summary>
+    /// <summary>爆炸 / 脉冲的占位视觉：一个迅速膨胀后消失的发光球。正式特效留到 M3。</summary>
     public class ExplosionFlash : MonoBehaviour
     {
-        const float Life = 0.3f;
-
+        static readonly Color Fire = new Color(8f, 3.2f, 0.6f);
+        static readonly int UnlitColorId = Shader.PropertyToID("_UnlitColor");
         static Material mat;
-        float age;
-        float maxScale;
 
-        public static void Spawn(Vector3 center, float radius)
+        float age, life, maxScale;
+
+        public static void Spawn(Vector3 center, float radius) => Spawn(center, radius, Fire, 0.3f);
+
+        public static void Spawn(Vector3 center, float radius, Color color, float life)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             go.name = "ExplosionFlash";
@@ -94,24 +96,25 @@ namespace FPSGan.Gameplay
             go.transform.position = center;
             go.transform.localScale = Vector3.one * 0.5f;
 
-            if (mat == null)
-            {
-                mat = new Material(Shader.Find("HDRP/Unlit")) { hideFlags = HideFlags.DontSave };
-                if (mat.HasProperty("_UnlitColor")) mat.SetColor("_UnlitColor", new Color(8f, 3.2f, 0.6f));
-            }
+            if (mat == null) mat = new Material(Shader.Find("HDRP/Unlit")) { hideFlags = HideFlags.DontSave };
             var renderer = go.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = mat;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var mpb = new MaterialPropertyBlock();
+            mpb.SetColor(UnlitColorId, color);
+            renderer.SetPropertyBlock(mpb);
 
-            go.AddComponent<ExplosionFlash>().maxScale = radius * 1.2f;
+            var flash = go.AddComponent<ExplosionFlash>();
+            flash.maxScale = radius * 1.2f;
+            flash.life = Mathf.Max(0.05f, life);
         }
 
         void Update()
         {
             age += Time.deltaTime;
-            float k = Mathf.Clamp01(age / Life);
+            float k = Mathf.Clamp01(age / life);
             transform.localScale = Vector3.one * Mathf.Lerp(0.5f, maxScale, Mathf.Sqrt(k));
-            if (age >= Life) Destroy(gameObject);
+            if (age >= life) Destroy(gameObject);
         }
     }
 }

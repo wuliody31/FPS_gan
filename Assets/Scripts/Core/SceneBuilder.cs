@@ -60,6 +60,7 @@ namespace FPSGan.Core
             BuildObstacles(root);
             BuildRelays(root);
             BuildSupplyCrates(root);
+            BuildPickups(root);
             BuildMoonlight(root);
             BuildLights(root);
             BuildMarkers(root);
@@ -203,6 +204,38 @@ namespace FPSGan.Core
                 lid.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.3f, 1f, 0.4f), 0.8f);
 
                 go.AddComponent<SupplyCrate>();
+            }
+        }
+
+        /// <summary>EMP 拾取点：一个发蓝光的小台子，走过去自动拾取。没有碰撞体，不挡路。</summary>
+        void BuildPickups(Transform root)
+        {
+            var pickupsRoot = new GameObject("Pickups").transform;
+            pickupsRoot.SetParent(root, false);
+
+            foreach (var p in config.empPickups)
+            {
+                var go = new GameObject("EmpPickup_" + p.label);
+                go.transform.SetParent(pickupsRoot, false);
+                go.transform.position = p.position;
+
+                var stand = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                stand.name = "Stand";
+                stand.transform.SetParent(go.transform, false);
+                stand.transform.localPosition = new Vector3(0f, 0.4f, 0f);
+                stand.transform.localScale = new Vector3(0.5f, 0.4f, 0.5f);
+                DestroyImmediate(stand.GetComponent<Collider>());
+                stand.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.2f, 0.22f, 0.26f), 0f);
+
+                var orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                orb.name = "Orb";
+                orb.transform.SetParent(go.transform, false);
+                orb.transform.localPosition = new Vector3(0f, 1.05f, 0f);
+                orb.transform.localScale = Vector3.one * 0.35f;
+                DestroyImmediate(orb.GetComponent<Collider>());
+                orb.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.2f, 0.7f, 1f), 1.5f);
+
+                go.AddComponent<EmpPickup>();
             }
         }
 
@@ -360,6 +393,7 @@ namespace FPSGan.Core
 
             playerRoot.AddComponent<MeleeSlam>().config = combat;
             playerRoot.AddComponent<StimPack>().config = combat;
+            playerRoot.AddComponent<GrenadeThrower>().config = combat;
 
             // 身体胶囊占位（从外面截图时能看见玩家在哪；自己的相机在胶囊里面，看不到它）
             var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);

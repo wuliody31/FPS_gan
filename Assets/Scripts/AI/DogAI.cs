@@ -22,7 +22,7 @@ namespace FPSGan.AI
     /// 所以一直朝一个方向跑躲不掉，要在头部闪白之后变向、急停，或者用猛击弹反。
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent), typeof(Health))]
-    public class DogAI : MonoBehaviour, IDamageModifier, IParryTarget, IExecutable
+    public class DogAI : MonoBehaviour, IEnemy, IEmpTarget, IDamageModifier, IParryTarget, IExecutable
     {
         public enum DogState { Patrol, Investigate, Alert, Chase, Flank, Windup, Pounce, Recover, Stunned, Dead }
 
@@ -44,8 +44,18 @@ namespace FPSGan.AI
         public bool IsParryWindow { get; private set; }
         public bool IsUnaware => State == DogState.Patrol || State == DogState.Investigate;
         public bool IsKnockedDown => State == DogState.Stunned && knockedDown;
-        /// <summary>只有"打翻"和"未察觉"可处决；普通受击硬直不算。</summary>
-        public bool CanBeExecuted => IsKnockedDown || IsUnaware;
+        /// <summary>被 EMP 瘫痪中（SPEC §7.6）：动不了、可处决，但没有伤害加成。</summary>
+        public bool IsParalyzed => State == DogState.Stunned && paralyzed;
+        /// <summary>"打翻"、"瘫痪"、"未察觉"可处决；普通受击硬直不算。</summary>
+        public bool CanBeExecuted => IsKnockedDown || IsParalyzed || IsUnaware;
+
+        // ---- IEnemy ----
+        public Health Health => health;
+        public string Kind => "dog";
+        public bool IsAlive => State != DogState.Dead;
+        public int ThreatPoints => 2;
+        public Vector3 AimPoint => transform.position;
+        public void Alert(Health who, string reason) => BecomeAware(who, reason);
         /// <summary>视觉警觉度 0–1，涨满即确认目标。</summary>
         public float Suspicion { get; private set; }
         public Health Target => target;
@@ -77,6 +87,8 @@ namespace FPSGan.AI
         float flankSign;
         float weavePhase;
         bool knockedDown;
+        bool paralyzed;
+        GameState subscribedTo;
 
         int patrolIndex;
         float patrolWait;
@@ -127,13 +139,34 @@ namespace FPSGan.AI
 
         void OnEnable()
         {
-            if (!All.Contains(this) && State != DogState.Dead) All.Add(this);
+            if (State == DogState.Dead) return;
+            if (!All.Contains(this)) All.Add(this);
+            EnemyRegistry.Register(this);
         }
 
-        void OnDisable() => All.Remove(this);
+        void OnDisable()
+        {
+            All.Remove(this);
+            EnemyRegistry.Unregister(this);
+        }
+
+        void OnDestroy()
+        {
+            if (subscribedTo != null) subscribedTo.RelayCut -= OnRelayCut;
+        }
+
+        /// <summary>alert（切断 A）：巡逻变搜索——还没察觉的狗离开固定路线，在自己那一片游荡。</summary>
+        void OnRelayCut(string relayId)
+        {
+            if (relayId == "A" && isActiveAndEnabled && State == DogState.Patrol) Investigate(transform.position);
+        }
 
         void Start()
         {
+            // 在 Start 里订阅：Awake / OnEnable 时 GameState 可能还没初始化
+            subscribedTo = GameState.Instance;
+            if (subscribedTo != null) subscribedTo.RelayCut += OnRelayCut;
+
             flankSign = groupIndex % 4 == 1 ? 1f : -1f;
             if (State == DogState.Patrol && patrolWaypoints.Length > 0 && OnMesh)
                 agent.SetDestination(patrolWaypoints[0]);
@@ -212,6 +245,7 @@ namespace FPSGan.AI
                     if (stateTimer >= stunDuration)
                     {
                         knockedDown = false;
+                        paralyzed = false;
                         staggerImmunity = T.staggerImmunity;
                         EnterChase();
                     }
@@ -387,13 +421,7 @@ namespace FPSGan.AI
         {
             if (State == DogState.Dead) return;
             Howled?.Invoke(this);
-            for (int i = All.Count - 1; i >= 0; i--)
-            {
-                var other = All[i];
-                if (other == null || other == this || !other.IsUnaware) continue;
-                if (FlatDistance(transform.position, other.transform.position) > T.packCallRadius) continue;
-                other.BecomeAware(target, "pack");
-            }
+            EnemyRegistry.AlertNearby(transform.position, T.packCallRadius, target, "pack", this);
         }
 
         /// <summary>外部触发：让一只未察觉的狗立刻进入战斗（警报波次刷出来的狗、测试）。</summary>
@@ -663,6 +691,7 @@ namespace FPSGan.AI
             if (dmg >= T.staggerDamage && State != DogState.Stunned && staggerImmunity <= 0f)
             {
                 knockedDown = false;
+                paralyzed = false;
                 stunDuration = T.staggerTime;
                 SetState(DogState.Stunned);
             }
@@ -676,10 +705,28 @@ namespace FPSGan.AI
             SetState(DogState.Stunned);
         }
 
+        /// <summary>EMP：瘫痪 empParalysis 秒。之前没察觉的，醒来时已经知道小队在哪。</summary>
+        public void OnEmp(Vector3 center)
+        {
+            if (State == DogState.Dead) return;
+            if (IsUnaware)
+            {
+                target = NearestMember();
+                detectReason = "emp";
+                Suspicion = 1f;
+            }
+            pendingHowl = false;
+            knockedDown = false;
+            paralyzed = true;
+            stunDuration = T.empParalysis;
+            SetState(DogState.Stunned);
+        }
+
         void OnDied()
         {
             All.Remove(this);
             SetState(DogState.Dead);
+            EnemyRegistry.NotifyKilled(this);
             foreach (var col in GetComponentsInChildren<Collider>()) col.enabled = false;
 
             // 占位的死亡表现：侧翻、头灯熄灭，过一会儿消失
@@ -717,7 +764,7 @@ namespace FPSGan.AI
                     c = HuntGlow * 3f;
                     break;
                 case DogState.Stunned:
-                    c = knockedDown ? DownGlow * (8f + 5f * Mathf.Sin(Time.time * 18f)) : HuntGlow * 0.5f;
+                    c = knockedDown || paralyzed ? DownGlow * (8f + 5f * Mathf.Sin(Time.time * 18f)) : HuntGlow * 0.5f;
                     break;
                 default:
                     c = HuntGlow;

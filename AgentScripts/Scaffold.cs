@@ -69,6 +69,9 @@ public static class LevelData
             P("B1", 55, -15), P("C1", -10, 68), P("Yard", 16, -47),
         };
 
+        // EMP 固定拾取点（SPEC §7.6）：从 A 往 C 走的路上，进 C 区之前
+        cfg.empPickups = new[] { P("CEntrance", 4, 44) };
+
         cfg.lights = new[]
         {
             Light("SpawnWarm", 0, -80, true, 18, 400, new Color(1f, 0.75f, 0.5f)),

@@ -89,8 +89,11 @@ namespace FPSGan
         int dogsSeen;
         int dogsKilled;
         float scanTimer;
-        DogAI threat;
-        DogAI lastThreat;
+        IEnemy threat;
+        IEnemy lastThreat;
+        GrenadeThrower grenades;
+        int enemiesKilled;
+        float nextEmpCheck;
         float threatSince;
         Vector3 threatLastPos;
         Vector3 threatVelocity;
@@ -142,7 +145,7 @@ namespace FPSGan
             fpsTimer += Time.unscaledDeltaTime;
             if (fpsTimer >= fpsLogInterval)
             {
-                Log($"[FPS] {fpsFrames / fpsAccum:F1} @ {Time.time:F0}s  dogs={DogAI.All.Count}");
+                Log($"[FPS] {fpsFrames / fpsAccum:F1} @ {Time.time:F0}s  enemies={EnemyRegistry.All.Count} aware={EnemyRegistry.AwareCount()}");
                 fpsTimer = 0; fpsAccum = 0; fpsFrames = 0;
                 Save(); // 边跑边落盘，Play 途中也能读
             }
@@ -166,16 +169,17 @@ namespace FPSGan
             playerHP = player.GetComponent<Health>();
             melee = player.GetComponent<MeleeSlam>();
             stim = player.GetComponent<StimPack>();
+            grenades = player.GetComponent<GrenadeThrower>();
             if (motor == null || weapon == null || playerHP == null) return false;
 
             path = new NavMeshPath();
             startTime = Time.time;
             lastProgressTime = Time.time;
-            dogsSeen = DogAI.All.Count;
+            dogsSeen = EnemyRegistry.All.Count;
 
             playerHP.Damaged += (dmg, remaining) => { damageTaken += dmg; hitsTaken++; };
             weapon.Hit += (target, dealt) => shotsHit++;
-            DogAI.StateChanged += OnDogState;
+            EnemyRegistry.Killed += e => { enemiesKilled++; if (e.Kind == "dog") dogsKilled++; };
             DogAI.ParryWindowOpened += OnParryWindow;
             SupplyCrate.Opened += c => cratesOpened++;
             gs.PhaseChanged += phase => Log(phase == GameState.Phase.Relay && gs.StealthBrokenTime >= 0f
@@ -192,11 +196,6 @@ namespace FPSGan
             bound = true;
             Log($"[BOT] driving: relays={RelayObjective.All.Count} dogs={dogsSeen} crates={SupplyCrate.All.Count} phase={gs.CurrentPhase}");
             return true;
-        }
-
-        void OnDogState(DogAI dog, DogAI.DogState state)
-        {
-            if (state == DogAI.DogState.Dead) dogsKilled++;
         }
 
         /// <summary>看到冲着自己来的狗头部闪白：按概率决定要不要弹反，过一个反应时间再按 V。</summary>
@@ -225,12 +224,13 @@ namespace FPSGan
             TickParry();
 
             scanTimer -= Time.deltaTime;
-            if (scanTimer <= 0f || threat == null || threat.State == DogAI.DogState.Dead)
+            if (scanTimer <= 0f || Gone(threat))
             {
                 scanTimer = 0.2f;
                 threat = NearestVisibleThreat(out float nearestAny);
                 TryStim(nearestAny);
             }
+            TryEmp();
 
             bool canShoot = (weapon.MagAmmo > 0 || weapon.Reserve > 0) && !weapon.Suppressed;
             if (threat != null && weapon.MagAmmo <= 0 && weapon.Reserve <= 0 && !outOfAmmoLogged)
@@ -267,7 +267,30 @@ namespace FPSGan
             }
         }
 
-        void Fight(DogAI dog)
+        /// <summary>目标没了：被销毁（接口引用不会自动变 null）或者已经死了。</summary>
+        static bool Gone(IEnemy e) => e == null || (e as Object) == null || !e.IsAlive;
+
+        /// <summary>被 3 只以上已察觉的狗围到 9 m 内时，往它们中间扔一个 EMP。</summary>
+        void TryEmp()
+        {
+            if (grenades == null || grenades.Count <= 0 || grenades.IsRaising || Time.time < nextEmpCheck) return;
+            nextEmpCheck = Time.time + 0.5f;
+
+            Vector3 sum = Vector3.zero;
+            int n = 0;
+            foreach (var e in EnemyRegistry.All)
+            {
+                if (Gone(e) || e.IsUnaware || e.Kind != "dog") continue;
+                if (FlatDistance(player.transform.position, e.transform.position) > 9f) continue;
+                sum += e.transform.position;
+                n++;
+            }
+            if (n < 3) return;
+            Vector3 at = sum / n;
+            if (grenades.TryThrowAt(at)) Log($"[BOT] EMP at {n} dogs (left {grenades.Count})");
+        }
+
+        void Fight(IEnemy dog)
         {
             if (current != null) current.ExternalHold = false; // 先撤下来打，进度会按规则衰减
             lastProgressTime = Time.time;
@@ -286,7 +309,7 @@ namespace FPSGan
                 threatLastPos = pos;
             }
 
-            Vector3 center = Center(dog);
+            Vector3 center = dog.AimPoint;
             Face(center);
 
             // 贴近了就边打边退（腰射）；远处站住开镜打
@@ -444,20 +467,20 @@ namespace FPSGan
             }
         }
 
-        /// <summary>最近的、已察觉的、在交战距离内、而且看得见的狗。nearestAny 是不管看不看得见的最近已察觉的狗的距离。</summary>
-        DogAI NearestVisibleThreat(out float nearestAny)
+        /// <summary>最近的、已察觉的、在交战距离内、而且看得见的敌人。nearestAny 是不管看不看得见的最近已察觉敌人的距离。</summary>
+        IEnemy NearestVisibleThreat(out float nearestAny)
         {
             nearestAny = float.MaxValue;
-            DogAI best = null;
+            IEnemy best = null;
             float bestD = engageRange;
             Vector3 eye = weapon.cam != null ? weapon.cam.transform.position : player.transform.position + Vector3.up * 1.6f;
-            foreach (var dog in DogAI.All)
+            foreach (var dog in EnemyRegistry.All)
             {
-                if (dog == null || dog.IsUnaware || dog.State == DogAI.DogState.Dead) continue;
+                if (Gone(dog) || dog.IsUnaware) continue;
                 float d = FlatDistance(player.transform.position, dog.transform.position);
                 if (d < nearestAny) nearestAny = d;
                 if (d >= bestD) continue;
-                if (Physics.Linecast(eye, Center(dog), out var hit, ~0, QueryTriggerInteraction.Ignore) &&
+                if (Physics.Linecast(eye, dog.AimPoint, out var hit, ~0, QueryTriggerInteraction.Ignore) &&
                     hit.collider.GetComponentInParent<Health>() == null) continue; // 被场景挡住了
                 bestD = d;
                 best = dog;
@@ -512,7 +535,7 @@ namespace FPSGan
                 Log($"[BOT] hp={playerHP.currentHP:F0} damageTaken={damageTaken:F0} hitsTaken={hitsTaken} " +
                     $"stimsUsed={(stim != null ? stim.Used : 0)} cratesOpened={cratesOpened} " +
                     $"parryAttempts={parryAttempts} perfectSlams={(melee != null ? melee.PerfectSlams : 0)}");
-                Log($"[BOT] dogsKilled={dogsKilled} dogsAlive={DogAI.All.Count} " +
+                Log($"[BOT] kills={enemiesKilled} (dogs {dogsKilled}) enemiesAlive={EnemyRegistry.All.Count} empThrown={(grenades != null ? grenades.Thrown : 0)} " +
                     $"waves={(director != null ? director.WaveCount : 0)} waveDogs={(director != null ? director.DogsSpawned : 0)} " +
                     $"elapsed={Time.time - startTime:F0} s");
             }

@@ -83,6 +83,8 @@ namespace FPSGan.Core
         [Header("物资与场景")]
         public PointDef[] supplyPoints = Array.Empty<PointDef>();
         public PointDef[] barrelPoints = Array.Empty<PointDef>();
+        [Tooltip("EMP 手雷的固定拾取点（SPEC §7.6：C 区入口 1 个）")]
+        public PointDef[] empPickups = Array.Empty<PointDef>();
         [Tooltip("灰盒掩体与墙。功能性布局（哪里有掩体、哪里是通道）归这里；美术构图由用户在编辑器里手摆")]
         public ObstacleDef[] obstacles = Array.Empty<ObstacleDef>();
         public LightDef[] lights = Array.Empty<LightDef>();
