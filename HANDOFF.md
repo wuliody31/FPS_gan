@@ -4,16 +4,16 @@
 > 每到一个检查点（编译通过 / 场景重建 / 自检全绿 / bot 跑完 / 提交）就更新 §0 和 §3 并提交。
 > 配套文件：`CLAUDE.md`（铁律、场景生成流程、反馈闭环、工具链用法）、`SPEC.md`（设计，当前 v0.5.1）、`立项卡.md`。
 
-## 0. 现状（最后更新：2026-11-16 14:30，第 5 次存档＝M2a-1 验收补完）
+## 0. 现状（最后更新：2026-11-16 15:25，第 6 次存档＝M2a-2 完成）
 
 | 项 | 值 |
 |---|---|
 | 当前分支 | `m2a`（从 `main` 的 `3520e46` 切出） |
-| HEAD | 本次提交：M2a-1 验收补完（代码在 `1fd6ede`） |
+| HEAD | 本次提交：M2a-2 的 HANDOFF（代码在 `ebd4098`） |
 | 工作区 | 干净 |
 | 稳定版本 | `main`，标签 `m1.5-accepted`：M1 + 紧张感 / 难度一轮 + 试玩反馈调整，用户已确认 |
-| 正在做 | **M2a**：M2a-1 已验收（编译 0 error、自检 33 行全绿、bot 1 局 113 s 无伤通关）。下一条是 §3 第 2 条 M2a-2 |
-| Unity 编辑器 | 开着；`selfTest=False autoPlay=False mute=False playing=False` |
+| 正在做 | **M2a**：M2a-1（EMP）、M2a-2（无人机 + 混编波次）已完成并验收。下一条是 §3 第 3 条 M2a-3（精英） |
+| Unity 编辑器 | 开着；`selfTest=False autoPlay=False mute=False` |
 | 画质档 | Performant |
 
 用户 2026-11-16 的两条指示：① 试玩反馈（狗伤害偏高、开镜和后坐力不明显、弹反来不及）→ 已改，用户答复"可以接受，保留改动"；② "继续做下一步" → 即 M2a，范围按 SPEC §13，没有另外约定。
@@ -68,7 +68,9 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
 
 - [x] 1. **M2a-1 代码落地**（已提交 `1fd6ede`）：新建 `EnemyRegistry` / `EmpGrenade`，`DogAI` / `SquadMate` / `AutoPlayBot` / `GameHud` / `GameAudio` / `ExplosiveBarrel` / `SceneBuilder` / `CombatConfig` / `LevelConfig` / `DevSelfTest` / `Scaffold` 接入；`Bootstrap.unity` 与 `LevelConfig.asset` 已重建。**不要重做本条。**
 - [x] 1b. **M2a-1 验收补完**（2026-11-16 14:25 完成：自检 33 行全绿含 emp A / B / C；bot `run_20261116_142310.log` 113 s `ALL_RELAYS_CUT` hp=100）：① `script recompile` + `console status` 确认 0 error；② 自检跑一次，搜 `[SELFTEST] DONE`，确认新增 EMP / 登记表探针全绿；③ bot 跑 1 局，只回传 `botsum.sh` 摘要；④ `DevSwitch.Set '[false, false]'` 复位 bot / 自检，`Mute '[false]'`；⑤ 更新 §0 / §3 并提交。
-- [ ] 2. **M2a-2**：无人机 + 子弹 + 警报波次按威胁点混编 + 队友 / bot 打无人机 + 巡逻变搜索 + 新的巡逻数据。自检、bot 3 局、提交。
+- [x] 2. **M2a-2**（已提交 `ebd4098`）：`DroneAI` / `EnemyBullet`；`AlarmDirector` 按威胁点混编（6 / 5+2 / 7+2，已察觉 ≤ 14 点）；alert 巡逻变搜索；B、C 区 3 条新巡逻狗路线 + 2 条无人机路线（`LevelConfig.dronePatrols`）；EMP 脉冲改竖直圆柱（`player.empHeight`）；`GrenadeThrower` / `EmpPickup` 拆成独立文件。自检 39 行全绿；bot 3 局全部通关（掉血 16 / 16 / 24，119–130 s，每局击落 6 架，帧率中位数 117–121）。**不要重做本条。**
+  - 实现时定的细节（要写进 SPEC v0.6）：子弹预判只有 30%（`drone.bulletLead`；§1 原写 50%，那样走路只差 0.5 m，等于命中半径，躲不躲得掉全看运气）；预警的 0.6 s 里无人机悬停不动；发现目标 / 刷出来后至少盘旋 1.5 s 才第一次俯冲；最低飞行高度 4 m。
+  - bot 对无人机：看到红灯就横着走、不开镜。子弹命中率 3 局分别 2/30、11/21（多数打在队友身上）、3/22。难度仍偏松，按 §2 等精英做完再整体看。
 - [ ] 3. **M2a-3**：精英 + 迫击炮 + 散热口 + 召唤 + 狂暴 + 退场 + 战利品 + Boss 血条 + 队友 / bot 躲炮 + bot 顺序开关。自检；bot 的 BC、CB 两种顺序各跑到通关；提交。
 - [ ] 4. SPEC 升 v0.6（把 §1 里我自己定的细节写进去并标"待确认"）、更新 CLAUDE.md / 本文件 / 记忆；自检和 bot 开关都关掉；向用户报告并请他试玩。**不要自行合并进 `main`。**
 
@@ -90,7 +92,13 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
 - 调数值：`... --file AgentScripts/Tune.cs --entry Tune.Set --args '["dog.chaseSpeed", 9.5]'`，改完同步 `CombatConfig.cs` 里的初始值。
 - 自检约 2 分钟，Console 搜 `[SELFTEST]`，另存几张带 HUD 的截图到 `Screenshots/selftest_*.png`；bot 一局约 2 分钟，日志在 `Autoplay/run_*.log`。
 - **Play Mode 运行期间不要改 `Assets/` 下的文件**（会触发重编译，把 Play Mode 踢掉）；文档和 `AgentScripts/` 可以改。
-- `/tmp` 下的辅助脚本（会丢，丢了重写）：`readlog.py`、`rstatus.py`、`botrun.sh`（全量日志，**别直接输出**）、`botline.sh`（摘要）、`botsum.sh`（最省，优先用）。
+- `/tmp` 下的辅助脚本（会丢，丢了重写）：`readlog.py`、`rstatus.py`、`selftest.sh <秒> <grep>`（自检现在约 2.5 分钟，等 150 s）、`botrun.sh`（全量日志，**别直接输出**）、`botline.sh`（摘要）、`botsum.sh`（最省，优先用）。
+- **bot / 自检开关用完立刻关，不要留到"收工前"**：2026-11-16 15:17 bot 跑完后开关还开着，用户手动进 Play Mode 时是 bot 在开车、键鼠没反应。每跑完一组就 `DevSwitch.Set '[false, false]'`，单独一条命令，不要和别的步骤串在一起（串在一起的那条被拒绝，开关就没关成）。
+- **进 Play Mode / 停 Play Mode 之前先 `DevSwitch.Get` 看 `playing`**：为 True 而且不是自己刚启动的，说明用户在编辑器里（可能暂停着在看东西）。先做不碰编辑器的活（文档、提交）；改 `Assets/` 下的文件也会触发重编译把它踢掉，所以同样要等。回头再看一次：它已经退出就照常继续；还在而用户已经明确说了继续，才停掉它，并在报告里写明"停掉了一次不是我启动的 Play Mode"。`botrun.sh` / `selftest.sh` 开头有同样的检查，发现已在 Play Mode 会拒绝执行。
+- 命令拆小：一条 Bash 只做一件事；改文档用 Edit 工具，不要用 python heredoc 一次改多处再顺手提交。
+- 重建场景后跑 `... --file AgentScripts/VerifyScene.cs --entry VerifyScene.Run`：列出脚本丢失的组件和各玩法组件的数量。
+- **存进场景的 MonoBehaviour 必须一个类一个文件、类名和文件名相同**。同一个文件里的第二个 MonoBehaviour 没有自己的脚本资产，场景里对它的引用只按类名临时对上，改动文件后重建场景就会变成"脚本丢失"（M2a-2 时 `EmpPickup` 就这样丢过，自检报 `no EmpPickup in scene`）。只在运行时 `AddComponent` 的类（`ExplosionFlash`、`EmpGrenade`）不受影响。
+- `console status` 里偶尔有 2 条 `Failed to handle /api/exec` / `Pipeline: unhandled error`：是域重载时 pipeline 的连接被掐断，不是编译错误，`console clear` 后再看。
 - 编辑器不在了：`unity open "C:/Users/Lenovo/FPS_gan"`，就绪后 `unity command "editor set_auto_tick" --enabled true`。
 - 一条 Bash 命令别太长（多个大 heredoc 会被截断、整条失败）；C# 文件用 Write / Edit 工具写。
 - auto 模式的安全判定服务偶尔不可用（Bash / Edit / Write 全被拦，只有读操作能用）。遇到时不要空转，告诉用户并等恢复。
