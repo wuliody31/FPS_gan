@@ -435,7 +435,8 @@ namespace FPSGan.UI
             {
                 if (d == null || d.Target != hp) continue;
                 if (d.State != DroneAI.DroneState.Warn && d.State != DroneAI.DroneState.Strafe) continue;
-                var col = new Color(1f, 0.2f, 0.15f, 0.6f + 0.4f * Mathf.Sin(Time.time * 30f));
+                // 闪烁的低谷也要读得清：预警只有 0.6 s，透明度掉到 20% 的话暗色天空上根本看不见
+                var col = new Color(1f, 0.38f, 0.25f, 0.85f + 0.15f * Mathf.Sin(Time.time * 30f));
                 Label(new Rect(0f, VH * 0.3f, vw, 34f), "无人机俯冲 — 横向移动！", 26, col, TextAnchor.UpperCenter);
                 return;
             }
@@ -448,7 +449,7 @@ namespace FPSGan.UI
         {
             if (MortarShell.Threatens(player.transform.position, 0f, out _, out _))
             {
-                var col = new Color(1f, 0.25f, 0.1f, 0.65f + 0.35f * Mathf.Sin(Time.time * 30f));
+                var col = new Color(1f, 0.4f, 0.2f, 0.85f + 0.15f * Mathf.Sin(Time.time * 30f));
                 Label(new Rect(0f, VH * 0.36f, vw, 44f), "迫击炮 — 离开红圈！", 34, col, TextAnchor.UpperCenter);
             }
 

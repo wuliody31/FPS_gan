@@ -335,7 +335,11 @@ namespace FPSGan
                 FlatDistance(player.transform.position, current.transform.position) <= current.InteractRadius + 0.5f &&
                 FlatDistance(player.transform.position, elite.transform.position) <= 15f)
             {
-                if (grenades.TryThrowAt(elite.transform.position + Vector3.up * 0.3f)) Log($"[BOT] EMP at the elite (left {grenades.Count})");
+                if (grenades.TryThrowAt(elite.transform.position + Vector3.up * 0.3f))
+                {
+                    nextEmpCheck = Time.time + EmpRethrowDelay;
+                    Log($"[BOT] EMP at the elite (left {grenades.Count})");
+                }
                 return;
             }
 
@@ -350,8 +354,15 @@ namespace FPSGan
             }
             if (n < 3) return;
             Vector3 at = sum / n;
-            if (grenades.TryThrowAt(at)) Log($"[BOT] EMP at {n} dogs (left {grenades.Count})");
+            if (grenades.TryThrowAt(at))
+            {
+                nextEmpCheck = Time.time + EmpRethrowDelay;
+                Log($"[BOT] EMP at {n} dogs (left {grenades.Count})");
+            }
         }
+
+        /// <summary>扔出一个之后这么久才考虑扔下一个：抬手 0.5 s + 引信 1.2 s + 看清楚炸到了什么。不然第一个还没炸，第二个就跟着出手了。</summary>
+        const float EmpRethrowDelay = 3f;
 
         void Fight(IEnemy dog)
         {

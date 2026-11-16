@@ -955,6 +955,7 @@ namespace FPSGan.Dev
             // B：被惊动的那架完成一轮"盘旋 → 预警 → 俯冲点射 → 拉升"。玩家站着不动，子弹躲不掉
             var seen = new List<DroneAI.DroneState>();
             float warnAt = -1f, strafeAt = -1f, minAlt = float.MaxValue;
+            bool warnShot = false;
             float hp0 = playerHP.currentHP;
             int fired0 = EnemyBullet.FiredCount, hit0 = EnemyBullet.HitCount;
             float deadline = Time.time + 12f;
@@ -962,7 +963,19 @@ namespace FPSGan.Dev
             {
                 var st = d2.State;
                 if (seen.Count == 0 || seen[seen.Count - 1] != st) seen.Add(st);
-                if (st == DroneAI.DroneState.Warn && warnAt < 0f) warnAt = Time.time;
+                if (st == DroneAI.DroneState.Warn && warnAt < 0f)
+                {
+                    warnAt = Time.time;
+                    // 转过去正对着它，等镜头稳住再截（同一帧截的话整张图都是运动模糊）。玩家站着不动，转头不影响后面的结果
+                    Vector3 toDrone = d2.transform.position - player.transform.position;
+                    toDrone.y = 0f;
+                    if (toDrone.sqrMagnitude > 0.01f) player.transform.rotation = Quaternion.LookRotation(toDrone);
+                }
+                if (!warnShot && warnAt > 0f && st == DroneAI.DroneState.Warn && Time.time >= warnAt + 0.3f)
+                {
+                    warnShot = true;
+                    Shot("selftest_drone_warn.png"); // 预警中段：机腹红灯 + HUD 提示
+                }
                 if (st == DroneAI.DroneState.Strafe && strafeAt < 0f) strafeAt = Time.time;
                 minAlt = Mathf.Min(minAlt, d2.transform.position.y);
                 if (st == DroneAI.DroneState.Orbit && strafeAt > 0f) break; // 打完一轮回到盘旋
@@ -1148,12 +1161,16 @@ namespace FPSGan.Dev
             launchT = boomT = -1f;
             elite.DebugMortarNow();
             float braceT = -1f, ventOffT = -1f;
-            bool ventWhileBracing = false;
+            bool ventWhileBracing = false, mortarShot = false, mortarShotLate = false;
             float deadline = Time.time + 6f;
             while (Time.time < deadline)
             {
                 if (braceT < 0f && elite.IsBracing) { braceT = Time.time; ventWhileBracing = elite.VentExposed; }
                 if (braceT > 0f && ventOffT < 0f && !elite.VentExposed) ventOffT = Time.time;
+                // 出膛后 0.8 s 截一张：玩家在它背后 10 m，散热口亮着、脚下是预警圈、顶上是 Boss 血条
+                if (!mortarShot && launchT > 0f && Time.time >= launchT + 0.8f) { mortarShot = true; Shot("selftest_elite_mortar.png"); }
+                // 落地前 0.2 s 再截一张：圈心的亮斑快长到圈边了
+                if (!mortarShotLate && launchT > 0f && Time.time >= launchT + E.mortarWarning - 0.2f) { mortarShotLate = true; Shot("selftest_elite_mortar_late.png"); }
                 if (boomT > 0f && ventOffT > 0f) break;
                 yield return null;
             }

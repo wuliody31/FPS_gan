@@ -24,6 +24,10 @@ namespace FPSGan.Gameplay
         public float Remaining => Mathf.Max(0f, fuse - age);
 
         static readonly int UnlitColorId = Shader.PropertyToID("_UnlitColor");
+        static readonly Color RingColor = new Color(0.9f, 0.08f, 0.04f);
+        // _UnlitColor 不是 HDR 属性，写进去的值按伽马解释（亮度约为它的 2.2 次方）：
+        // 0.3 时圈面近乎黑红，2 以上整片过曝成亮橙色并盖住 HUD。这两个值之间是"看得出是红色"的范围
+        const float RingDim = 0.75f, RingBright = 1.1f;
         static Material mat;
 
         float damage, fuse, age;
@@ -60,11 +64,12 @@ namespace FPSGan.Gameplay
             shell.mpb = new MaterialPropertyBlock();
 
             if (mat == null) mat = new Material(Shader.Find("HDRP/Unlit")) { hideFlags = HideFlags.DontSave };
-            shell.ringRenderer = Disc(go.transform, "Ring", radius, 0.03f, new Color(0.9f, 0.08f, 0.04f) * 2f).GetComponent<Renderer>();
-            shell.core = Disc(go.transform, "Core", radius, 0.05f, new Color(1f, 0.45f, 0.1f) * 8f);
+            // 圈面是一整片 4 m 的盘，站在圈里的人下半个屏幕都是它：亮度要压在"看得出是红色"的范围里（截图 selftest_elite_mortar.png）
+            shell.ringRenderer = Disc(go.transform, "Ring", radius, 0.03f, RingColor * RingDim).GetComponent<Renderer>();
+            shell.core = Disc(go.transform, "Core", radius, 0.05f, new Color(1.1f, 0.62f, 0.2f));
             shell.core.localScale = new Vector3(0.01f, 0.02f, 0.01f);
-            // 一根细光柱：隔着掩体、从远处也看得到落点在哪
-            var beam = Disc(go.transform, "Beam", 0.08f, 0f, new Color(1f, 0.15f, 0.05f) * 6f);
+            // 一根细光柱：隔着掩体、从远处也看得到落点在哪。它很细，亮一点没关系
+            var beam = Disc(go.transform, "Beam", 0.08f, 0f, new Color(1f, 0.15f, 0.05f) * 3f);
             beam.localPosition = Vector3.up * 6f;
             beam.localScale = new Vector3(0.16f, 6f, 0.16f);
 
@@ -103,8 +108,8 @@ namespace FPSGan.Gameplay
             core.localScale = new Vector3(d, 0.02f, d);
 
             // 越接近落地闪得越快
-            float pulse = 1.2f + Mathf.Sin(age * Mathf.Lerp(10f, 40f, k)) * 0.8f;
-            mpb.SetColor(UnlitColorId, new Color(0.9f, 0.08f, 0.04f) * (1.5f + pulse));
+            float pulse = 0.5f + 0.5f * Mathf.Sin(age * Mathf.Lerp(10f, 40f, k));
+            mpb.SetColor(UnlitColorId, RingColor * Mathf.Lerp(RingDim, RingBright, pulse));
             ringRenderer.SetPropertyBlock(mpb);
 
             if (age >= fuse) Explode();

@@ -2,18 +2,18 @@
 
 > **用户输入"继续"时：先读完本文件，然后从 §3"下一步"里第一条没打勾的做起，不要重新讨论已定的设计，不要向用户复述本文件。**
 > 每到一个检查点（编译通过 / 场景重建 / 自检全绿 / bot 跑完 / 提交）就更新 §0 和 §3 并提交。
-> 配套文件：`CLAUDE.md`（铁律、场景生成流程、反馈闭环、工具链用法）、`SPEC.md`（设计，当前 v0.5.1）、`立项卡.md`。
+> 配套文件：`CLAUDE.md`（铁律、场景生成流程、反馈闭环、工具链用法）、`SPEC.md`（设计，当前 v0.6 待确认）、`立项卡.md`。
 
-## 0. 现状（最后更新：2026-11-16 15:25，第 6 次存档＝M2a-2 完成）
+## 0. 现状（最后更新：2026-11-16 18:20，第 7 次存档＝M2a 全部做完，等用户试玩）
 
 | 项 | 值 |
 |---|---|
-| 当前分支 | `m2a`（从 `main` 的 `3520e46` 切出） |
-| HEAD | 本次提交：M2a-2 的 HANDOFF（代码在 `ebd4098`） |
+| 当前分支 | `m2a`（从 `main` 的 `3520e46` 切出）。**没有合并进 `main`，等用户试玩确认** |
+| HEAD | 本次提交：M2a 收尾（精英代码在 `39ec7f6`，无人机在 `ebd4098`，EMP 在 `1fd6ede`） |
 | 工作区 | 干净 |
 | 稳定版本 | `main`，标签 `m1.5-accepted`：M1 + 紧张感 / 难度一轮 + 试玩反馈调整，用户已确认 |
-| 正在做 | **M2a**：M2a-1（EMP）、M2a-2（无人机 + 混编波次）已完成并验收。下一条是 §3 第 3 条 M2a-3（精英） |
-| Unity 编辑器 | 开着；`selfTest=False autoPlay=False mute=False` |
+| 正在做 | **M2a 的四条待办全部完成**，退出标准（bot 两种顺序都通关）已达到。下一步是 §3 第 5 条：等用户试玩和对 §3 里列的几件事拍板 |
+| Unity 编辑器 | 开着（17:30 被用户正常关闭过一次，17:45 我按 §5 重开的）；`selfTest=False autoPlay=False mute=False order=nearest` |
 | 画质档 | Performant |
 
 用户 2026-11-16 的两条指示：① 试玩反馈（狗伤害偏高、开镜和后坐力不明显、弹反来不及）→ 已改，用户答复"可以接受，保留改动"；② "继续做下一步" → 即 M2a，范围按 SPEC §13，没有另外约定。
@@ -35,7 +35,7 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
 - 40 HP、威胁点 3。悬停巡逻 → 索敌 → 盘旋（半径 12–18 m、高 6–9 m）→ 预警 0.6 s（红光 + 提示音）→ 俯冲点射（8 × 3 发，间隔 0.15 s，弹道可见 60 m/s）→ 拉升，冷却 3 s。
 - 不走 NavMesh，纯运动学飞行，高度始终高于掩体。目标：正在读 relay 的人优先，其次最近的小队成员。
 - 侦测：视觉 35 m / 断电 15 m（带警觉度），枪声爆炸 35 m。未察觉时受伤 ×3（一枪一架）。发现目标后会叫醒 25 m 内的狗；狗的嚎叫也会叫醒它。
-- 子弹对移动目标只做 50% 预判：走着的人大多躲得掉，站着读条的人躲不掉。
+- 子弹对移动目标只做一部分预判：走着的人大多躲得掉，站着读条的人躲不掉。（原定 50%，实装时改成 30%，原因见 §3 第 2 条。）
 
 **警报波次改为按威胁点混编**
 - 狗 2 点、无人机 3 点；已察觉的敌人合计 ≤ 14 点（原来是"狗 ≤ 7 只"）。
@@ -71,8 +71,16 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
 - [x] 2. **M2a-2**（已提交 `ebd4098`）：`DroneAI` / `EnemyBullet`；`AlarmDirector` 按威胁点混编（6 / 5+2 / 7+2，已察觉 ≤ 14 点）；alert 巡逻变搜索；B、C 区 3 条新巡逻狗路线 + 2 条无人机路线（`LevelConfig.dronePatrols`）；EMP 脉冲改竖直圆柱（`player.empHeight`）；`GrenadeThrower` / `EmpPickup` 拆成独立文件。自检 39 行全绿；bot 3 局全部通关（掉血 16 / 16 / 24，119–130 s，每局击落 6 架，帧率中位数 117–121）。**不要重做本条。**
   - 实现时定的细节（要写进 SPEC v0.6）：子弹预判只有 30%（`drone.bulletLead`；§1 原写 50%，那样走路只差 0.5 m，等于命中半径，躲不躲得掉全看运气）；预警的 0.6 s 里无人机悬停不动；发现目标 / 刷出来后至少盘旋 1.5 s 才第一次俯冲；最低飞行高度 4 m。
   - bot 对无人机：看到红灯就横着走、不开镜。子弹命中率 3 局分别 2/30、11/21（多数打在队友身上）、3/22。难度仍偏松，按 §2 等精英做完再整体看。
-- [ ] 3. **M2a-3**：精英 + 迫击炮 + 散热口 + 召唤 + 狂暴 + 退场 + 战利品 + Boss 血条 + 队友 / bot 躲炮 + bot 顺序开关。自检；bot 的 BC、CB 两种顺序各跑到通关；提交。
-- [ ] 4. SPEC 升 v0.6（把 §1 里我自己定的细节写进去并标"待确认"）、更新 CLAUDE.md / 本文件 / 记忆；自检和 bot 开关都关掉；向用户报告并请他试玩。**不要自行合并进 `main`。**
+- [x] 3. **M2a-3**（已提交 `39ec7f6`，收尾的小改在本次提交）：`EliteAI` / `EliteVent` / `MortarShell` / `LootCrate`；`CombatConfig.elite`、`alarm.eliteCapMultiplier`；`LevelConfig.elitePosts`；HUD 的 Boss 血条 / 散热口提示 / 红圈警告；音效；队友和 bot 躲红圈；`DevFlags.BotOrder` + `DevSwitch.Order`。自检 47 行全部符合期望（新增 elite A–H）；bot B→C 2 局（173 / 177 s）、C→B 3 局（212 / 221 / 197 s）全部通关，掉血 0–71，帧率中位数 105–110。**不要重做本条。**
+  - **bot 没有走通的两条线**：5 局里精英都是被队友隔着护甲磨死的（70–116 s），bot 从没在精英活着时读完 C。"抢着切 → 精英退场"只有自检 elite G 覆盖（走真实的 relay 切断事件）；"绕背打散热口"只有 elite B 覆盖（直接把玩家放到背后）。
+  - 实现时定的细节都写进了 SPEC §7.3 并标"待确认"。
+  - 截图 `Screenshots/selftest_elite_mortar.png`（开炮中：红圈、散热口、Boss 血条）、`selftest_elite_mortar_late.png`（落地前 0.2 s）、`selftest_drone_warn.png`（无人机预警）。红圈亮度调过三轮：`_UnlitColor` 不是 HDR 属性，写进去的值按伽马解释，0.3 近乎黑、2 以上整片过曝。
+- [x] 4. SPEC 升 v0.6（§4.1 / §6.8 / §7.2 / §7.3 / §7.6 / §8 / §10 / §11 / §13 / §15 / 变更记录）、CLAUDE.md（目录、生成顺序、bot 行为、开关纪律）、本文件、记忆（3 条）已更新；开关全关、顺序改回默认。
+- [ ] 5. **等用户**：试玩 M2a，并对下面几件事拍板（详见 SPEC §15）。**不要自行合并进 `main`；用户确认之前不要开始 M2b。**
+  - ① 队友能隔着护甲把精英磨死——要不要限制（只在散热口暴露时打 / 打护甲无效 / 维持现状）。改了之后 bot 很可能过不了 C，要连 bot 的打法一起调。
+  - ② EMP 开局带 1 个；无人机子弹 30% 预判；波次 6 狗 / 5 狗 + 2 机 / 7 狗 + 2 机；精英感知不看遮挡。
+  - ③ 难度：bot 的掉血 0–71，样本太少没有调。用户试玩后再定。
+  - 用户确认后：打标签 `m2a-accepted`、合并进 `main`，然后按 SPEC §13 开 M2b（Director v2 + 遭遇卡 + 第 2 名队友 + 指令轮盘 + 倒地 / 扶起 + 手电 + 空投）。
 
 ## 4. 已知问题 / 留给后面的
 
@@ -82,17 +90,20 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
 - HUD 是 IMGUI 占位；中文日志在 `console get` 里是乱码，给机器读的日志行都用英文。
 - `Assets/_Recovery/0.unity` 是早先编辑器崩溃留下的恢复副本，已从 git 排除，可提醒用户删掉。
 - 游戏名和命名空间 `FPSGan` 仍是暂定。
-- 2026-11-16 13:55 中断遗留：CLI 报 `Auto-update failed`（需跑 `claude doctor`）；`autoPlay=True` 未复位，用户手动试玩前不会读真实键鼠。
+- C→B 顺序下精英战比 B→C 长 20–45 s（队友命中率 44–48% 对 65–67%），原因没查清；已排除"断电让它少开炮"（两种顺序都是约 5 s 一发）。
+- 带着队友时"黑暗里摸到精英背后"按代码逻辑不成立（精英一启动队友就朝它开火，枪声让它的感知恢复到 45 m），没有实测。和 §3 第 5 条的 ① 一起定。
+- 自检 `dogs:` 那一行的状态列表是 `Patrol,Alert,Flank,Chase,…`，期望文字写的是 `…,Chase,Flank,…`：七个状态都出现了，只是先后顺序和期望文字不一样。M2a 之前就是这样，没有动它。
+- CLI 报过 `Auto-update failed`（需跑 `claude doctor`），与工程无关。
 
 ## 5. 操作须知（完整版在 CLAUDE.md）
 
 - 编译：`unity command "script recompile"` → 等约 35 s → `unity command "script recompile_status"`。命令名带空格必须加引号。
-- 开关：`unity command "script run" --file AgentScripts/DevSwitch.cs --entry DevSwitch.Set --args '[自检, bot]'`。两个不能同时开；**收工前必须都关**。
+- 开关：`unity command "script run" --file AgentScripts/DevSwitch.cs --entry DevSwitch.Set --args '[自检, bot]'`。两个不能同时开；**每跑完一组立刻都关**。bot 切 B、C 的顺序：`DevSwitch.Order --args '["BC"]'` / `'["CB"]'`，用完改回 `'[""]'`。
 - 重建场景：`... --file AgentScripts/BakeNav.cs --entry BakeNav.Run`。改布局先跑 `... --file AgentScripts/Scaffold.cs --entry LevelData.ApplyToAsset`。
 - 调数值：`... --file AgentScripts/Tune.cs --entry Tune.Set --args '["dog.chaseSpeed", 9.5]'`，改完同步 `CombatConfig.cs` 里的初始值。
-- 自检约 2 分钟，Console 搜 `[SELFTEST]`，另存几张带 HUD 的截图到 `Screenshots/selftest_*.png`；bot 一局约 2 分钟，日志在 `Autoplay/run_*.log`。
+- 自检约 1 分 50 秒（`selftest.sh 130 "."`），Console 搜 `[SELFTEST]`，另存几张带 HUD 的截图到 `Screenshots/selftest_*.png`；bot 一局现在 3–4 分钟（`botsum.sh 320`，放后台跑），日志在 `Autoplay/run_*.log`。
 - **Play Mode 运行期间不要改 `Assets/` 下的文件**（会触发重编译，把 Play Mode 踢掉）；文档和 `AgentScripts/` 可以改。
-- `/tmp` 下的辅助脚本（会丢，丢了重写）：`readlog.py`、`rstatus.py`、`selftest.sh <秒> <grep>`（自检现在约 2.5 分钟，等 150 s）、`botrun.sh`（全量日志，**别直接输出**）、`botline.sh`（摘要）、`botsum.sh`（最省，优先用）。
+- `/tmp` 下的辅助脚本（会丢，丢了重写）：`readlog.py`、`rstatus.py`、`selftest.sh <秒> <grep>`、`botrun.sh`（全量日志，**别直接输出**；自己开关 bot 开关，发现已在 Play Mode 会拒绝）、`botline.sh`（摘要）、`botsum.sh`（最省，优先用）。
 - **bot / 自检开关用完立刻关，不要留到"收工前"**：2026-11-16 15:17 bot 跑完后开关还开着，用户手动进 Play Mode 时是 bot 在开车、键鼠没反应。每跑完一组就 `DevSwitch.Set '[false, false]'`，单独一条命令，不要和别的步骤串在一起（串在一起的那条被拒绝，开关就没关成）。
 - **进 Play Mode / 停 Play Mode 之前先 `DevSwitch.Get` 看 `playing`**：为 True 而且不是自己刚启动的，说明用户在编辑器里（可能暂停着在看东西）。先做不碰编辑器的活（文档、提交）；改 `Assets/` 下的文件也会触发重编译把它踢掉，所以同样要等。回头再看一次：它已经退出就照常继续；还在而用户已经明确说了继续，才停掉它，并在报告里写明"停掉了一次不是我启动的 Play Mode"。`botrun.sh` / `selftest.sh` 开头有同样的检查，发现已在 Play Mode 会拒绝执行。
 - 命令拆小：一条 Bash 只做一件事；改文档用 Edit 工具，不要用 python heredoc 一次改多处再顺手提交。
