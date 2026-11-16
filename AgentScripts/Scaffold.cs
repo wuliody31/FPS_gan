@@ -30,7 +30,7 @@ public static class LevelData
         Apply(cfg);
         EditorUtility.SetDirty(cfg);
         AssetDatabase.SaveAssets();
-        return $"OK relays={cfg.relays.Length} obstacles={cfg.obstacles.Length} patrols={cfg.patrolRoutes.Length} " +
+        return $"OK relays={cfg.relays.Length} obstacles={cfg.obstacles.Length} patrols={cfg.patrolRoutes.Length} dronePatrols={cfg.dronePatrols.Length} " +
                $"spawnPoints={cfg.enemySpawnPoints.Length} supplies={cfg.supplyPoints.Length} barrels={cfg.barrelPoints.Length} lights={cfg.lights.Length}";
     }
 
@@ -93,6 +93,18 @@ public static class LevelData
             Route("YardCenter", V(0, -36), V(0, -50)),      // 中通道；往南看的视线被 YardStub 挡住
             Route("AInside", V(6, -16), V(-6, -16)),        // A 区院内，南门后面
             Route("AWest", V(-16, -18), V(-16, 0)),         // A 区西墙外
+            // 下面三条在 B、C 区：A 切断（alert）之后它们离开路线，在各自那一片游荡搜索
+            Route("BWest", V(47, -27), V(47, -12)),         // 配电室西墙外，正对从 A 过来的方向
+            Route("BNorth", V(56, -9), V(66, -9)),          // 配电室北墙外
+            Route("CSouth", V(-8, 50), V(8, 50)),           // C 区南入口内侧
+        };
+
+        // 悬停巡逻的无人机：一条路线一架（高度取 CombatConfig.drone.patrolHeight）。
+        // 开场那架在堆场东侧来回，离出生点最近也有 40 m（它的视觉距离是 35 m）；走西通道可以避开它
+        cfg.dronePatrols = new[]
+        {
+            Route("YardEastAir", V(24, -48), V(24, -8)),
+            Route("CAir", V(-14, 56), V(14, 56)),           // C 区上空，横着扫过 relay C
         };
 
         cfg.airWaypoints = new[] { new Vector3(0, 8, -60), new Vector3(-20, 8, -20), new Vector3(20, 8, 20), new Vector3(0, 8, 60) };

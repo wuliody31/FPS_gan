@@ -81,6 +81,27 @@ MonoBehaviour:
     waypoints:
     - {x: -16, y: 0, z: -18}
     - {x: -16, y: 0, z: 0}
+  - label: BWest
+    waypoints:
+    - {x: 47, y: 0, z: -27}
+    - {x: 47, y: 0, z: -12}
+  - label: BNorth
+    waypoints:
+    - {x: 56, y: 0, z: -9}
+    - {x: 66, y: 0, z: -9}
+  - label: CSouth
+    waypoints:
+    - {x: -8, y: 0, z: 50}
+    - {x: 8, y: 0, z: 50}
+  dronePatrols:
+  - label: YardEastAir
+    waypoints:
+    - {x: 24, y: 0, z: -48}
+    - {x: 24, y: 0, z: -8}
+  - label: CAir
+    waypoints:
+    - {x: -14, y: 0, z: 56}
+    - {x: 14, y: 0, z: 56}
   airWaypoints:
   - {x: 0, y: 8, z: -60}
   - {x: -20, y: 8, z: -20}

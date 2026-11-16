@@ -46,11 +46,19 @@ MonoBehaviour:
     slamWindup: 0.15
     slamDamage: 25
     slamCooldown: 2
+    parryRange: 5
     perfectSlamAmmo: 10
     executeHoldTime: 0.5
     executeRange: 1.6
     executeAmmoRefund: 15
     executeAmmoCap: 60
+    empStart: 1
+    empMax: 2
+    empRaiseTime: 0.5
+    empFuse: 1.2
+    empRadius: 6
+    empHeight: 10
+    empThrowSpeed: 15
     stimStart: 2
     stimMax: 2
     stimUseTime: 3
@@ -79,6 +87,7 @@ MonoBehaviour:
     staggerTime: 0.3
     staggerImmunity: 2.5
     knockdownTime: 1.5
+    empParalysis: 3
     assassinMultiplier: 3
     knockdownMultiplier: 1.5
     detectionRadius: 25
@@ -105,6 +114,49 @@ MonoBehaviour:
     weaveAmplitude: 3.5
     weaveFrequency: 1.1
     weaveMinDist: 6
+  drone:
+    maxHP: 40
+    acceleration: 14
+    minAltitude: 4
+    patrolSpeed: 4
+    patrolHeight: 8
+    patrolPause: 2
+    searchRadius: 12
+    searchSpeed: 6
+    orbitRadiusMin: 12
+    orbitRadiusMax: 18
+    orbitHeightMin: 6
+    orbitHeightMax: 9
+    orbitSpeed: 6
+    firstAttackDelay: 1.5
+    warnTime: 0.6
+    burstShots: 3
+    burstInterval: 0.15
+    bulletDamage: 8
+    bulletSpeed: 60
+    bulletLead: 0.3
+    aimErrorDeg: 0.8
+    diveSpeed: 14
+    strafeStopDistance: 10
+    strafeAltitude: 4.5
+    cooldown: 3
+    visionRadius: 35
+    blackoutVisionRadius: 15
+    visionHalfAngle: 55
+    hearWalk: 5
+    hearCrouch: 1.5
+    hearSprint: 10
+    loudRadius: 35
+    loudMemory: 3
+    sightNearDistance: 8
+    sightConfirmNear: 0.3
+    sightConfirmFar: 2
+    crouchSightMultiplier: 1.6
+    suspicionDecay: 2
+    assassinMultiplier: 3
+    callRadius: 25
+    crashDamage: 20
+    crashRadius: 3
   mate:
     maxHP: 120
     damage: 16
@@ -127,8 +179,11 @@ MonoBehaviour:
     interruptSeconds: 1
   alarm:
     tellSeconds: 3
-    dogsByRelaysCut: 06000000080000000a000000
-    maxAliveDogs: 7
+    dogsByRelaysCut: 060000000500000007000000
+    dronesByRelaysCut: 000000000200000002000000
+    dogThreat: 2
+    droneThreat: 3
+    maxAwareThreat: 14
     holdReinforcementsBelowHP: 0.4
     spawnMinDistance: 15
     spawnMaxDistanceFromRelay: 60

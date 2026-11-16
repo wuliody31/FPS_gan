@@ -53,6 +53,7 @@ namespace FPSGan.Dev
         StimPack stim;
         SquadMate mate;
         readonly List<DogAI> sceneDogs = new List<DogAI>();
+        readonly List<DroneAI> sceneDrones = new List<DroneAI>();
         int spawnCount;
 
         static void Log(string msg) => Debug.Log("[SELFTEST] " + msg);
@@ -60,6 +61,7 @@ namespace FPSGan.Dev
         // 期望值跟着配置走：调了数值不用回来改自检
         PlayerTuning P => weapon.config != null ? weapon.config.player : PlayerTuning.Default;
         DogTuning D => weapon.config != null ? weapon.config.dog : DogTuning.Default;
+        DroneTuning DR => weapon.config != null ? weapon.config.drone : DroneTuning.Default;
 
         IEnumerator Start()
         {
@@ -69,15 +71,17 @@ namespace FPSGan.Dev
             if (!BindPlayer()) { Log("FAIL no player"); yield break; }
             mate = FindFirstObjectByType<SquadMate>(FindObjectsInactive.Include);
             sceneDogs.AddRange(DogAI.All);
+            sceneDrones.AddRange(DroneAI.All);
 
             Log($"setup: hp={playerHP.currentHP}/{playerHP.maxHP} mag={weapon.MagAmmo} reserve={weapon.Reserve} stims={stim.Count} " +
-                $"sceneDogs={sceneDogs.Count} mate={(mate != null)} relays={RelayObjective.All.Count} crates={SupplyCrate.All.Count} " +
+                $"sceneDogs={sceneDogs.Count} sceneDrones={sceneDrones.Count} mate={(mate != null)} relays={RelayObjective.All.Count} crates={SupplyCrate.All.Count} " +
                 $"phase={GameState.Instance.CurrentPhase} hud={(FindFirstObjectByType<UI.GameHud>() != null)} " +
                 $"audio={(FindFirstObjectByType<Audio.GameAudio>() != null)} director={(AlarmDirector.Instance != null)} " +
                 $"combatConfig={(weapon.config != null)}");
 
             yield return SpawnQuietProbe();
             foreach (var d in sceneDogs) if (d != null) d.gameObject.SetActive(false);
+            foreach (var d in sceneDrones) if (d != null) d.gameObject.SetActive(false);
 
             yield return StealthProbe();
             yield return SenseProbe();
@@ -90,6 +94,7 @@ namespace FPSGan.Dev
             yield return RedeployProbe();
             yield return BarrelProbe();
             yield return EmpProbe();
+            yield return DroneProbe();
             yield return SurvivalProbe();
             yield return DeathAndRestartProbe();
 
@@ -156,13 +161,33 @@ namespace FPSGan.Dev
             return dog;
         }
 
-        /// <summary>清掉场上所有活着的狗（场景巡逻狗已被整体禁用，不在名单里）。</summary>
-        void ClearDogs()
+        /// <summary>造一架全新的、未察觉的、原地悬停不转头的无人机。</summary>
+        DroneAI SpawnDrone(Vector3 airPos, Vector3 forward)
+        {
+            var template = AlarmDirector.Instance != null ? AlarmDirector.Instance.droneTemplate : null;
+            if (template == null) return null;
+            var go = Instantiate(template, airPos, Quaternion.identity);
+            go.name = "Drone_test" + spawnCount++;
+            var drone = go.GetComponent<DroneAI>();
+            drone.patrolWaypoints = new Vector3[0];
+            go.SetActive(true);
+            drone.DebugPlace(airPos, forward);
+            return drone;
+        }
+
+        /// <summary>清掉场上所有活着的狗和无人机（场景里的巡逻单位已被整体禁用，不在名单里）。</summary>
+        void ClearEnemies()
         {
             foreach (var d in DogAI.All.ToArray())
             {
                 if (d == null) continue;
                 d.gameObject.SetActive(false); // 立刻从 DogAI.All 里移除
+                Destroy(d.gameObject);
+            }
+            foreach (var d in DroneAI.All.ToArray())
+            {
+                if (d == null) continue;
+                d.gameObject.SetActive(false);
                 Destroy(d.gameObject);
             }
         }
@@ -176,8 +201,10 @@ namespace FPSGan.Dev
         {
             yield return new WaitForSeconds(6f);
             int unaware = sceneDogs.Count(d => d != null && d.IsUnaware);
-            float maxSuspicion = sceneDogs.Where(d => d != null).Select(d => d.Suspicion).DefaultIfEmpty(0f).Max();
-            Log($"spawn: unawareDogs={unaware}/{sceneDogs.Count} maxSuspicion={maxSuspicion:F2} phase={GameState.Instance.CurrentPhase} " +
+            int unawareDrones = sceneDrones.Count(d => d != null && d.IsUnaware);
+            float maxSuspicion = sceneDogs.Where(d => d != null).Select(d => d.Suspicion)
+                .Concat(sceneDrones.Where(d => d != null).Select(d => d.Suspicion)).DefaultIfEmpty(0f).Max();
+            Log($"spawn: unawareDogs={unaware}/{sceneDogs.Count} unawareDrones={unawareDrones}/{sceneDrones.Count} maxSuspicion={maxSuspicion:F2} phase={GameState.Instance.CurrentPhase} " +
                 $"mateShots={(mate != null ? mate.ShotsFired : -1)} (expect all unaware, suspicion 0, Infiltration, 0 shots)");
         }
 
@@ -240,7 +267,7 @@ namespace FPSGan.Dev
             Log($"stealth D: standing15mBehindUnaware={behind15} standing4mBehind aware={!d2.IsUnaware} reason={d2.DetectReason} " +
                 $"(expect True, True, footsteps)");
 
-            ClearDogs();
+            ClearEnemies();
         }
 
         // ---------- 2. 警觉度与嚎叫 ----------
@@ -261,7 +288,7 @@ namespace FPSGan.Dev
             yield return new WaitForSeconds(1.5f);
             Log($"sense A: at 22 m in view: after 0.5 s suspicion={s05:F2} aware={aware05}; after 2.0 s aware={!dog.IsUnaware} reason={dog.DetectReason} " +
                 $"(expect ~0.4 False; True vision)");
-            ClearDogs();
+            ClearEnemies();
 
             // 嚎叫：A 被脚步声惊动 → 10 m 外背对的 B 被叫来，35 m 外的 C 不受影响
             Vector3 ap = Ground(80f, -40f);
@@ -272,7 +299,7 @@ namespace FPSGan.Dev
             yield return new WaitForSeconds(1.4f);
             Log($"sense B: A aware={!a.IsUnaware} ({a.DetectReason}); B 10 m away aware={!b.IsUnaware} ({b.DetectReason}); " +
                 $"C 35 m away unaware={c.IsUnaware} (expect True footsteps; True pack; True)");
-            ClearDogs();
+            ClearEnemies();
             playerHP.ResetHP();
         }
 
@@ -415,9 +442,9 @@ namespace FPSGan.Dev
                 $"(expect Patrol,Alert,Chase,Flank,Windup,Pounce,Recover; vision; True; HP loss = {D.pounceDamage} per pounce that lands)");
 
             if (dog != null) yield return ParryProbe(dog);
-            ClearDogs();
+            ClearEnemies();
             yield return LateParryProbe();
-            ClearDogs();
+            ClearEnemies();
         }
 
         /// <summary>
@@ -532,7 +559,7 @@ namespace FPSGan.Dev
                 yield return new WaitForSeconds(D.parryWindowLast + D.pounceDuration + 0.4f);
             }
             Log($"dodge A: windowCaught={caught} sidestep 3.5 m after the flash -> playerHP {playerHP.currentHP} (expect True, 100 = pounce missed)");
-            ClearDogs();
+            ClearEnemies();
 
             // B：从头到尾朝一个方向匀速横移，狗按速度预判落点，应该还是会被扑中
             playerHP.ResetHP();
@@ -555,7 +582,7 @@ namespace FPSGan.Dev
             motor.UseExternalMove = false;
             Log($"dodge B: strafing in a straight line, pounceHappened={pounced} playerHP {playerHP.currentHP} " +
                 $"(expect True, {100f - D.pounceDamage} = the pounce led the target and landed)");
-            ClearDogs();
+            ClearEnemies();
             playerHP.ResetHP();
         }
 
@@ -571,6 +598,13 @@ namespace FPSGan.Dev
             b.DebugHold(1f);
             bool bLocked = b.Progress <= 0f && !b.IsCut && b.IsLocked;
 
+            // alert（切断 A）：还没察觉的巡逻单位离开路线去搜索。放在 50 m 外、背对玩家，不会自己发现玩家
+            ClearEnemies();
+            var patrolDog = Spawn(Ground(115f, -35f), Vector3.right);
+            var patrolDrone = SpawnDrone(new Vector3(120f, DR.patrolHeight, -35f), Vector3.right);
+            yield return new WaitForSeconds(0.2f); // 它们在 Start 里才订阅"relay 切断"
+            string before = $"{(patrolDog != null ? patrolDog.State.ToString() : "?")},{(patrolDrone != null ? patrolDrone.State.ToString() : "?")}";
+
             float half = a.Duration * 0.5f;
             a.DebugHold(half);
             float mid = a.Progress;
@@ -582,6 +616,10 @@ namespace FPSGan.Dev
             Log($"relay: duration={a.Duration:F1} s bLockedBeforeA={bLocked} A progress {mid:F2}->{afterDecay:F2} after 2 s released " +
                 $"aCut={a.IsCut} alert={gs.Alert} relaysCut={gs.RelaysCut} bUnlocked={!b.IsLocked} alarmRaisedByDebugHold={a.HasRaisedAlarm} " +
                 $"(expect True, 0.50->0.30, True, True, 1, True, False)");
+            Log($"alert: patrol dog,drone {before} -> {(patrolDog != null ? patrolDog.State.ToString() : "?")},{(patrolDrone != null ? patrolDrone.State.ToString() : "?")} " +
+                $"stillUnaware={(patrolDog != null && patrolDog.IsUnaware && patrolDrone != null && patrolDrone.IsUnaware)} " +
+                $"(expect Patrol,Patrol -> Investigate,Search, True)");
+            ClearEnemies();
         }
 
         // ---------- 7. 警报波次：预兆 / 巡逻变搜索 / 打断 / 刷怪 ----------
@@ -593,7 +631,7 @@ namespace FPSGan.Dev
             if (b == null || director == null) { Log($"alarm: relayB={(b != null)} director={(director != null)}"); yield break; }
 
             MateActive(false);
-            ClearDogs();
+            ClearEnemies();
             playerHP.ResetHP();
 
             Vector3 rp = b.transform.position;
@@ -602,11 +640,23 @@ namespace FPSGan.Dev
             var patrol = Spawn(Ground(rp.x + 40f, rp.z), Vector3.right);
             yield return new WaitForSeconds(0.3f);
 
-            // 这一波该刷几只：按"已切断的 relay 数"查表，再受场上存活上限约束
+            // 这一波该刷什么：按"已切断的 relay 数"查表（狗 + 无人机），按"两只狗、一架无人机"的顺序出场，
+            // 每出一个都要塞得进已察觉威胁点的上限（狗 2 点、无人机 3 点），塞不下的排队
             var tuning = director.config != null ? director.config.alarm : AlarmTuning.Default;
-            int want = tuning.dogsByRelaysCut[Mathf.Clamp(GameState.Instance.RelaysCut, 0, tuning.dogsByRelaysCut.Length - 1)];
-            int aliveBefore = DogAI.All.Count;
-            int expectSpawn = Mathf.Min(want, tuning.maxAliveDogs - aliveBefore);
+            int cut = GameState.Instance.RelaysCut;
+            int wantDogs = tuning.dogsByRelaysCut[Mathf.Clamp(cut, 0, tuning.dogsByRelaysCut.Length - 1)];
+            int wantDrones = tuning.dronesByRelaysCut[Mathf.Clamp(cut, 0, tuning.dronesByRelaysCut.Length - 1)];
+            int room = tuning.maxAwareThreat - EnemyRegistry.AwareThreatPoints();
+            int expectDogs = 0, expectDrones = 0, dogsLeft = wantDogs, dronesLeft = wantDrones;
+            for (int i = 0; i < wantDogs + wantDrones; i++)
+            {
+                bool isDrone = dronesLeft > 0 && (dogsLeft == 0 || i % 3 == 2);
+                if (isDrone) dronesLeft--; else dogsLeft--;
+                int cost = isDrone ? tuning.droneThreat : tuning.dogThreat;
+                if (cost > room) continue;
+                room -= cost;
+                if (isDrone) expectDrones++; else expectDogs++;
+            }
 
             int waves0 = director.WaveCount;
             int spawned = -1;
@@ -614,10 +664,12 @@ namespace FPSGan.Dev
             System.Action<RelayObjective, int> onWave = (relay, count) =>
             {
                 spawned = count;
-                foreach (var d in DogAI.All)
+                foreach (var e in EnemyRegistry.All)
                 {
-                    if (d == null || !d.name.StartsWith("Dog_w")) continue;
-                    minSpawnDist = Mathf.Min(minSpawnDist, Vector3.Distance(d.transform.position, player.transform.position));
+                    if (!e.gameObject.name.StartsWith("Dog_w") && !e.gameObject.name.StartsWith("Drone_w")) continue;
+                    Vector3 to = e.transform.position - player.transform.position;
+                    to.y = 0f;
+                    minSpawnDist = Mathf.Min(minSpawnDist, to.magnitude);
                 }
             };
             AlarmDirector.WaveSpawned += onWave;
@@ -640,16 +692,19 @@ namespace FPSGan.Dev
             AlarmDirector.WaveSpawned -= onWave;
             b.ExternalHold = false;
 
-            int aware = DogAI.All.Count(d => d != null && d.name.StartsWith("Dog_w") && !d.IsUnaware);
+            int waveDogs = DogAI.All.Count(d => d != null && d.name.StartsWith("Dog_w"));
+            int waveDrones = DroneAI.All.Count(d => d != null && d.name.StartsWith("Drone_w"));
+            int aware = DogAI.All.Count(d => d != null && d.name.StartsWith("Dog_w") && !d.IsUnaware) +
+                        DroneAI.All.Count(d => d != null && d.name.StartsWith("Drone_w") && !d.IsUnaware);
             Log($"alarm A: holding={interacting} alarmRaised={raised} tellRemaining={tell:F1} s patrolDog={patrolState} progress={progress0:F2} " +
                 $"interruptedByDamage={interrupted} (expect True, True, ~2.6, Investigate, ~0.05, True)");
-            Log($"alarm B: waves +{director.WaveCount - waves0} spawned={spawned} awareOnSpawn={aware} minSpawnDistance={minSpawnDist:F1} m " +
-                $"aliveDogs={DogAI.All.Count} pending={director.Pending} " +
-                $"(expect +1, {expectSpawn} = min(table {want}, cap {tuning.maxAliveDogs} - {aliveBefore} alive), all aware, >= {tuning.spawnMinDistance}, " +
-                $"alive <= {tuning.maxAliveDogs}, pending {want - expectSpawn} and held because the mate is benched)");
+            Log($"alarm B: waves +{director.WaveCount - waves0} spawned={spawned} (dogs {waveDogs}, drones {waveDrones}) awareOnSpawn={aware} " +
+                $"minSpawnDistance={minSpawnDist:F1} m awareThreat={EnemyRegistry.AwareThreatPoints()} pending={director.Pending} " +
+                $"(expect +1, {expectDogs + expectDrones} = {expectDogs} dogs + {expectDrones} drones of the table's {wantDogs} + {wantDrones}, all aware, " +
+                $">= {tuning.spawnMinDistance}, threat <= {tuning.maxAwareThreat}, pending {wantDogs + wantDrones - expectDogs - expectDrones} and held because the mate is benched)");
 
             director.CancelPending(); // 排队的增援不能在后面的探针里冒出来
-            ClearDogs();
+            ClearEnemies();
             playerHP.ResetHP();
         }
 
@@ -659,7 +714,7 @@ namespace FPSGan.Dev
         {
             if (mate == null) { Log("squad: no mate"); yield break; }
 
-            ClearDogs();
+            ClearEnemies();
             MateActive(true);
             playerHP.ResetHP();
 
@@ -687,7 +742,7 @@ namespace FPSGan.Dev
 
             Log($"squad: followState={followState} dist={followDist:F1} (expect Follow, <=8) combatSeen={combatSeen} " +
                 $"shots +{mate.ShotsFired - shots0} hits +{mate.ShotsHit - hits0} dogHP 60->{dogHP1} (expect True, shots > 0, hits > 0, HP drops)");
-            ClearDogs();
+            ClearEnemies();
         }
 
         /// <summary>队友阵亡后退出小队名单；切断下一个 relay 时在那里以半血重新部署。</summary>
@@ -696,7 +751,7 @@ namespace FPSGan.Dev
             var c = RelayObjective.All.FirstOrDefault(r => r.relayId == "C");
             if (mate == null || c == null) { Log($"redeploy: mate={(mate != null)} relayC={(c != null)}"); yield break; }
 
-            ClearDogs();
+            ClearEnemies();
             MateActive(true);
             yield return null;
             var mh = mate.GetComponent<Health>();
@@ -719,7 +774,7 @@ namespace FPSGan.Dev
             var template = FindFirstObjectByType<ExplosiveBarrel>();
             if (template == null) { Log("barrel: no ExplosiveBarrel in scene"); yield break; }
 
-            ClearDogs();
+            ClearEnemies();
             MateActive(false);
             playerHP.ResetHP();
             motor.ExternalCrouch = true;   // 蹲着靠近，保证爆炸前两只狗都没察觉
@@ -749,7 +804,7 @@ namespace FPSGan.Dev
                 $"b1Gone={(b1 == null)} b2Gone={(b2 == null)} nearDogDead={Dead(nearHP)} " +
                 $"farDogHP={(farHP != null ? farHP.currentHP : -1f)} farDog aware={(far != null && !far.IsUnaware)} ({(far != null ? far.DetectReason : "?")}) " +
                 $"playerHP {hp0}->{playerHP.currentHP} (expect True, +2, True, True, True, 60, True loud, 100->80)");
-            ClearDogs();
+            ClearEnemies();
 
             // B：用步枪打油桶，一发引爆；玩家在 10 m 外不受伤
             motor.ExternalCrouch = false;
@@ -773,7 +828,7 @@ namespace FPSGan.Dev
             var grenades = player.GetComponent<GrenadeThrower>();
             if (grenades == null) { Log("emp: no GrenadeThrower on player"); yield break; }
 
-            ClearDogs();
+            ClearEnemies();
             MateActive(false);
             playerHP.ResetHP();
             motor.ExternalCrouch = true;   // 蹲着：12 m 外背对的狗不会提前察觉
@@ -826,7 +881,7 @@ namespace FPSGan.Dev
             Log($"emp B: executedParalyzedDog={executed} dead={Dead(h1)} reserve {reserve0}->{weapon.Reserve}; other dog paralyzed at {D.empParalysis * 0.5f:F1} s={stillParalyzed}, " +
                 $"after {D.empParalysis + 0.4f:F1} s paralyzed={(near2 != null && near2.IsParalyzed)} aware={(near2 != null && !near2.IsUnaware)} " +
                 $"(expect True, True, +{melee.ExecuteAmmoRefund}; True; False, True)");
-            ClearDogs();
+            ClearEnemies();
             motor.ExternalCrouch = false;
             playerHP.ResetHP();
 
@@ -839,11 +894,160 @@ namespace FPSGan.Dev
             Log($"emp C: pickup count {c0}->{grenades.Count} used={pickup.Used} (expect ->{grenades.Max}, True)");
         }
 
+        // ---------- 无人机 ----------
+
+        IEnumerator DroneProbe()
+        {
+            var b = RelayObjective.All.FirstOrDefault(r => r.relayId == "B");
+            var grenades = player.GetComponent<GrenadeThrower>();
+            if (AlarmDirector.Instance == null || AlarmDirector.Instance.droneTemplate == null) { Log("drone: no drone template"); yield break; }
+
+            ClearEnemies();
+            MateActive(false);
+            playerHP.ResetHP();
+            motor.ExternalCrouch = false;
+            yield return new WaitForSeconds(1.6f); // 等上一个探针的连射扩散恢复
+
+            // A：三架都背对玩家悬停。30 m 那架一枪暗杀；29 m 那架被枪声惊动；48 m 那架听不到（枪声传 35 m）
+            Vector3 pp = Ground(100f, -100f);
+            var d1 = SpawnDrone(new Vector3(100f, DR.patrolHeight, -70f), Vector3.forward);
+            var d2 = SpawnDrone(new Vector3(85f, DR.patrolHeight, -75f), Vector3.forward);
+            var d3 = SpawnDrone(new Vector3(100f, DR.patrolHeight, -52f), Vector3.forward);
+            PlacePlayer(pp, Ground(100f, -70f));
+            yield return new WaitForSeconds(1f);
+            bool unawareBefore = d1.IsUnaware && d2.IsUnaware && d3.IsUnaware;
+            var d1HP = d1.GetComponent<Health>();
+            int registry0 = EnemyRegistry.All.Count;
+            weapon.FireAt(d1.AimPoint);
+            yield return new WaitForSeconds(0.4f);
+            Log($"drone A: unaware30mBehind={unawareBefore} assassinateOneShot={Dead(d1HP)} registry {registry0}->{EnemyRegistry.All.Count} " +
+                $"drone29m aware={!d2.IsUnaware} ({d2.DetectReason}) drone48m unaware={d3.IsUnaware} (expect True, True, 3->2, True loud, True)");
+            d3.gameObject.SetActive(false);
+            Destroy(d3.gameObject);
+
+            // B：被惊动的那架完成一轮"盘旋 → 预警 → 俯冲点射 → 拉升"。玩家站着不动，子弹躲不掉
+            var seen = new List<DroneAI.DroneState>();
+            float warnAt = -1f, strafeAt = -1f, minAlt = float.MaxValue;
+            float hp0 = playerHP.currentHP;
+            int fired0 = EnemyBullet.FiredCount, hit0 = EnemyBullet.HitCount;
+            float deadline = Time.time + 12f;
+            while (Time.time < deadline && d2 != null && d2.IsAlive)
+            {
+                var st = d2.State;
+                if (seen.Count == 0 || seen[seen.Count - 1] != st) seen.Add(st);
+                if (st == DroneAI.DroneState.Warn && warnAt < 0f) warnAt = Time.time;
+                if (st == DroneAI.DroneState.Strafe && strafeAt < 0f) strafeAt = Time.time;
+                minAlt = Mathf.Min(minAlt, d2.transform.position.y);
+                if (st == DroneAI.DroneState.Orbit && strafeAt > 0f) break; // 打完一轮回到盘旋
+                yield return null;
+            }
+            yield return new WaitForSeconds(0.4f); // 等最后一发落地
+            int firedB = EnemyBullet.FiredCount - fired0, hitB = EnemyBullet.HitCount - hit0;
+            Log($"drone B: states=[{string.Join(",", seen)}] warn={(strafeAt - warnAt):F2} s shots={firedB} hitsOnStandingPlayer={hitB} " +
+                $"playerHP {hp0}->{playerHP.currentHP} minAltitude={minAlt:F1} m target={(d2 != null && d2.Target == playerHP ? "player" : "?")} " +
+                $"(expect Orbit,Warn,Strafe,Climb,Orbit; ~{DR.warnTime:F2}; {DR.burstShots}; {DR.burstShots - 1}-{DR.burstShots}; -{DR.bulletDamage} per hit; >= {DR.minAltitude:F1}; player)");
+
+            // C：下一次预警一亮就横着走（走路速度），子弹只做一部分预判，大多落在身后
+            playerHP.ResetHP();
+            deadline = Time.time + 8f;
+            while (Time.time < deadline && d2 != null && d2.State != DroneAI.DroneState.Warn) yield return null;
+            bool warned = d2 != null && d2.State == DroneAI.DroneState.Warn;
+            int hit1 = EnemyBullet.HitCount, fired1 = EnemyBullet.FiredCount;
+            if (warned)
+            {
+                Vector3 to = d2.transform.position - player.transform.position;
+                to.y = 0f;
+                motor.UseExternalMove = true;
+                motor.ExternalMove = Vector3.Cross(Vector3.up, to.normalized);
+                deadline = Time.time + 4f;
+                bool strafed = false;
+                while (Time.time < deadline && d2 != null)
+                {
+                    if (d2.State == DroneAI.DroneState.Strafe) strafed = true;
+                    else if (strafed) break;
+                    yield return null;
+                }
+                yield return new WaitForSeconds(0.4f);
+                motor.ExternalMove = Vector3.zero;
+                motor.UseExternalMove = false;
+            }
+            Log($"drone C: warned={warned} walking sideways from the warning: shots={EnemyBullet.FiredCount - fired1} hits={EnemyBullet.HitCount - hit1} " +
+                $"playerHP {playerHP.currentHP} (expect True, {DR.burstShots}, 0-1 = most shots land behind a walking target)");
+            ClearEnemies();
+            playerHP.ResetHP();
+
+            // D：EMP 扔在地上。头顶悬停的无人机坠毁，砸伤落点 1.5 m 外那只（也被瘫痪的）狗
+            if (grenades != null && grenades.Count > 0)
+            {
+                motor.ExternalCrouch = true;
+                yield return null;
+                yield return null;
+                Vector3 g = Ground(100f, -86f);
+                PlacePlayer(Ground(100f, -98f), g);
+                var d4 = SpawnDrone(new Vector3(g.x, DR.patrolHeight, g.z), Vector3.forward);
+                var dog = Spawn(Ground(g.x + 1.5f, g.z), Vector3.forward);
+                var dogHP = dog.GetComponent<Health>();
+                yield return new WaitForSeconds(0.4f);
+
+                int affected = -1;
+                System.Action<Vector3, float, int> onDet = (c, r, n) => affected = n;
+                GrenadeThrower.Detonated += onDet;
+                bool thrown = grenades.TryThrowAt(g + Vector3.up * 0.3f);
+                deadline = Time.time + 4f;
+                while (affected < 0 && Time.time < deadline) yield return null;
+                GrenadeThrower.Detonated -= onDet;
+                yield return null;
+                bool crashing = d4 != null && d4.State == DroneAI.DroneState.Crashing;
+                bool paralyzed = dog != null && dog.IsParalyzed;
+                yield return new WaitForSeconds(1.3f);
+                Log($"drone D: thrown={thrown} affected={affected} droneCrashingAtOnce={crashing} dogParalyzed={paralyzed} " +
+                    $"after impact: droneState={(d4 != null ? d4.State.ToString() : "gone")} dogHP {D.maxHP}->{(dogHP != null ? dogHP.currentHP : -1f)} " +
+                    $"(expect True, 2, True, True, Dead, -{DR.crashDamage})");
+                ClearEnemies();
+                motor.ExternalCrouch = false;
+            }
+            else Log("drone D: skipped, no EMP left");
+
+            // E：目标选择。平时打最近的人（队友），有人在读 relay 就改打读条的人（玩家）
+            if (b != null && mate != null && !b.IsCut)
+            {
+                Vector3 rp = b.transform.position;
+                PlacePlayer(Ground(rp.x, rp.z - 2f), rp);
+                MateActive(true);
+                yield return null;
+                mate.DebugPlace(Ground(rp.x, rp.z - 5f));
+                var d5 = SpawnDrone(new Vector3(rp.x, DR.patrolHeight, rp.z - 20f), Vector3.back);
+                var d5HP = d5.GetComponent<Health>();
+                d5HP.maxHP = 9999f;   // 队友会打它：这个探针里别让它被打下来
+                d5HP.ResetHP();
+                d5.ForceAware(null, "test");
+                yield return new WaitForSeconds(0.2f);
+                string first = TargetName(d5);
+                b.ExternalHold = true;
+                yield return new WaitForSeconds(0.9f);
+                bool reading = b.IsInteracting;
+                string second = TargetName(d5);
+                b.ExternalHold = false;
+                Log($"drone E: nearest member is the mate -> target={first}; player reading={reading} -> target={second} (expect mate; True, player)");
+                ClearEnemies();
+                MateActive(false);
+            }
+            else Log($"drone E: skipped (relayB={(b != null)} mate={(mate != null)})");
+            playerHP.ResetHP();
+        }
+
+        string TargetName(DroneAI d)
+        {
+            if (d == null || d.Target == null) return "none";
+            if (d.Target == playerHP) return "player";
+            return mate != null && d.Target == mate.GetComponent<Health>() ? "mate" : d.Target.name;
+        }
+
         // ---------- 10. 治疗针与补给箱 ----------
 
         IEnumerator SurvivalProbe()
         {
-            ClearDogs();
+            ClearEnemies();
             MateActive(false);
 
             // 满血时不让打针
@@ -890,7 +1094,7 @@ namespace FPSGan.Dev
             gs = GameState.Instance;
             bool rebound = BindPlayer();
             Log($"restart: gameState={(gs != null)} phase={(gs != null ? gs.CurrentPhase.ToString() : "?")} playerRebound={rebound} " +
-                $"hp={(rebound ? playerHP.currentHP : -1f)} mag={(rebound ? weapon.MagAmmo : -1)} dogs={DogAI.All.Count} " +
+                $"hp={(rebound ? playerHP.currentHP : -1f)} mag={(rebound ? weapon.MagAmmo : -1)} dogs={DogAI.All.Count} drones={DroneAI.All.Count} " +
                 $"relays={RelayObjective.All.Count} crates={SupplyCrate.All.Count} squadMembers={SquadRegistry.Members.Count} " +
                 $"hud={(FindFirstObjectByType<UI.GameHud>() != null)} director={(AlarmDirector.Instance != null)} " +
                 $"(expect True, Infiltration, True, full hp and mag, same counts as setup, 2 members, True, True)");

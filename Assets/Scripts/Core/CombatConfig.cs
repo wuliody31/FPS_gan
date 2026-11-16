@@ -13,6 +13,7 @@ namespace FPSGan.Core
     {
         public PlayerTuning player = new PlayerTuning();
         public DogTuning dog = new DogTuning();
+        public DroneTuning drone = new DroneTuning();
         public MateTuning mate = new MateTuning();
         public RelayTuning relay = new RelayTuning();
         public AlarmTuning alarm = new AlarmTuning();
@@ -99,6 +100,8 @@ namespace FPSGan.Core
         public float empRaiseTime = 0.5f;
         public float empFuse = 1.2f;
         public float empRadius = 6f;
+        [Tooltip("脉冲是一个竖着的圆柱：水平按半径算，上下各能打这么高。扔在地上也够得着头顶 6–9 m 的无人机")]
+        public float empHeight = 10f;
         [Tooltip("出手速度（m/s）；另有一点向上的初速")]
         public float empThrowSpeed = 15f;
 
@@ -212,6 +215,85 @@ namespace FPSGan.Core
         public float weaveMinDist = 6f;
     }
 
+    /// <summary>无人机（SPEC §7.2、§7.4）。</summary>
+    [Serializable]
+    public class DroneTuning
+    {
+        public static readonly DroneTuning Default = new DroneTuning();
+
+        [Header("基础")]
+        [Tooltip("步枪 2 发；未察觉时 ×3 一枪一架")]
+        public float maxHP = 40f;
+        [Tooltip("速度变化的快慢（m/s²）。越小越飘")]
+        public float acceleration = 14f;
+        [Tooltip("任何时候都不低于这个高度：要高过最高的掩体（墙 3.2 m）")]
+        public float minAltitude = 4f;
+
+        [Header("巡逻 / 搜索（未察觉）")]
+        public float patrolSpeed = 4f;
+        public float patrolHeight = 8f;
+        [Tooltip("到路点后悬停多久再折返")]
+        public float patrolPause = 2f;
+        [Tooltip("alert 之后离开固定路线，在这个半径里游荡")]
+        public float searchRadius = 12f;
+        public float searchSpeed = 6f;
+
+        [Header("盘旋")]
+        public float orbitRadiusMin = 12f;
+        public float orbitRadiusMax = 18f;
+        public float orbitHeightMin = 6f;
+        public float orbitHeightMax = 9f;
+        [Tooltip("绕目标飞的速度。太快的话人和 bot 都跟不上枪")]
+        public float orbitSpeed = 6f;
+        [Tooltip("发现目标 / 刷出来之后，至少盘旋这么久才第一次俯冲")]
+        public float firstAttackDelay = 1.5f;
+
+        [Header("俯冲点射")]
+        [Tooltip("俯冲前的红光预警（SPEC §6.4）。这段时间它悬停不动，是最好打的时候")]
+        public float warnTime = 0.6f;
+        public int burstShots = 3;
+        public float burstInterval = 0.15f;
+        public float bulletDamage = 8f;
+        [Tooltip("弹道可见、可躲")]
+        public float bulletSpeed = 60f;
+        [Tooltip("对移动目标的预判程度。0.3 时：横着走（5 m/s）的人子弹落在身后约 0.7 m，大多打不中；开镜慢走（3 m/s）一半会中；站着读条的人躲不掉。0.5 时走路只差 0.5 m，和命中半径一样大，躲不躲得掉全看运气")]
+        [Range(0f, 1f)] public float bulletLead = 0.3f;
+        public float aimErrorDeg = 0.8f;
+        public float diveSpeed = 14f;
+        [Tooltip("俯冲到离目标这么远（水平）就不再靠近")]
+        public float strafeStopDistance = 10f;
+        public float strafeAltitude = 4.5f;
+        [Tooltip("拉升之后多久才能再次俯冲")]
+        public float cooldown = 3f;
+
+        [Header("侦测（SPEC §7.4）")]
+        public float visionRadius = 35f;
+        [Tooltip("断电且目标无光时的视觉距离")]
+        public float blackoutVisionRadius = 15f;
+        public float visionHalfAngle = 55f;
+        public float hearWalk = 5f;
+        public float hearCrouch = 1.5f;
+        public float hearSprint = 10f;
+        [Tooltip("枪声 / 爆炸的传播半径")]
+        public float loudRadius = 35f;
+        public float loudMemory = 3f;
+        [Tooltip("这个距离以内几乎立刻确认")]
+        public float sightNearDistance = 8f;
+        public float sightConfirmNear = 0.3f;
+        [Tooltip("在视觉距离边缘需要盯的秒数。比狗长：它看得远，要给潜行留余地")]
+        public float sightConfirmFar = 2f;
+        public float crouchSightMultiplier = 1.6f;
+        public float suspicionDecay = 2f;
+        public float assassinMultiplier = 3f;
+        [Tooltip("自己发现目标后，叫醒这个半径内还没察觉的敌人")]
+        public float callRadius = 25f;
+
+        [Header("坠毁")]
+        [Tooltip("坠落砸伤落点附近的敌人（SPEC §7.6）")]
+        public float crashDamage = 20f;
+        public float crashRadius = 3f;
+    }
+
     /// <summary>队友「突击位」（SPEC §5.2）。</summary>
     [Serializable]
     public class MateTuning
@@ -261,9 +343,15 @@ namespace FPSGan.Core
         [Tooltip("预兆时长（SPEC §6.4：每次 peak 前 3 s）")]
         public float tellSeconds = 3f;
         [Tooltip("按\"已切断的 relay 数\"取：第 1 / 2 / 3 个 relay 的波次有几只狗")]
-        public int[] dogsByRelaysCut = { 6, 8, 10 };
-        [Tooltip("场上存活的狗的硬上限（SPEC §6.3：14 威胁点 ÷ 每只 2 点）")]
-        public int maxAliveDogs = 7;
+        public int[] dogsByRelaysCut = { 6, 5, 7 };
+        [Tooltip("同上，这一波有几架无人机。A 之后才有（alert：无人机上限 +50%）。6 / 5+2 / 7+2 的总威胁点和原来纯狗的 6 / 8 / 10 只相同")]
+        public int[] dronesByRelaysCut = { 0, 2, 2 };
+        [Tooltip("威胁点（SPEC §6.3）：一只狗占几点")]
+        public int dogThreat = 2;
+        [Tooltip("一架无人机占几点")]
+        public int droneThreat = 3;
+        [Tooltip("已察觉的敌人合计威胁点的硬上限（SPEC §6.3）；超出的增援排队")]
+        public int maxAwareThreat = 14;
         [Tooltip("安全阀（SPEC §6.3：小队太狼狈时暂停刷怪）：玩家血量低于这个比例、或有队友倒下时，排队的增援先不刷")]
         [Range(0f, 1f)] public float holdReinforcementsBelowHP = 0.4f;
         [Tooltip("不在任何小队成员这个距离内刷怪（SPEC §6.4）")]

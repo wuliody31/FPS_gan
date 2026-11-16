@@ -82,10 +82,11 @@ namespace FPSGan.Core
             BuildPlayer(root);
             BuildSquad(root);
             BuildDogs(root);
+            BuildDrones(root);
             BuildDirector(root);
 
             Debug.Log($"[SceneBuilder] built: relays={config.relays.Length} obstacles={config.obstacles.Length} " +
-                      $"patrols={config.patrolRoutes.Length} spawnPoints={config.enemySpawnPoints.Length} lights={config.lights.Length}");
+                      $"patrols={config.patrolRoutes.Length} dronePatrols={config.dronePatrols.Length} spawnPoints={config.enemySpawnPoints.Length} lights={config.lights.Length}");
         }
 
         // ---------- 静态几何 ----------
@@ -465,7 +466,32 @@ namespace FPSGan.Core
             }
         }
 
-        /// <summary>警报波次的调度者，带一只未激活的狗模板（刷怪时克隆它）。</summary>
+        /// <summary>悬停巡逻的无人机：一条路线一架，出生在路线第一个点的上空、面朝第二个点。</summary>
+        void BuildDrones(Transform root)
+        {
+            var dronesRoot = new GameObject("Drones").transform;
+            dronesRoot.SetParent(root, false);
+            float height = combat != null ? combat.drone.patrolHeight : DroneTuning.Default.patrolHeight;
+
+            var routes = config.dronePatrols;
+            for (int i = 0; i < routes.Length; i++)
+            {
+                var waypoints = routes[i].waypoints;
+                if (waypoints == null || waypoints.Length == 0) continue;
+
+                var drone = CreateDrone(dronesRoot, new Vector3(waypoints[0].x, height, waypoints[0].z), $"Drone_{i}");
+                drone.GetComponent<AI.DroneAI>().patrolWaypoints = waypoints;
+
+                if (waypoints.Length > 1)
+                {
+                    Vector3 facing = waypoints[1] - waypoints[0];
+                    facing.y = 0f;
+                    if (facing.sqrMagnitude > 0.001f) drone.transform.rotation = Quaternion.LookRotation(facing);
+                }
+            }
+        }
+
+        /// <summary>警报波次的调度者，带未激活的狗 / 无人机模板（刷怪时克隆它们）。</summary>
         void BuildDirector(Transform root)
         {
             var go = new GameObject("Director");
@@ -477,6 +503,46 @@ namespace FPSGan.Core
             var template = CreateDog(go.transform, Vector3.zero, "DogTemplate");
             template.SetActive(false);
             alarm.dogTemplate = template;
+
+            var droneTemplate = CreateDrone(go.transform, Vector3.up * 8f, "DroneTemplate");
+            droneTemplate.SetActive(false);
+            alarm.droneTemplate = droneTemplate;
+        }
+
+        /// <summary>无人机占位：压扁的球（机身，带碰撞）+ 十字机臂 + 机腹的眼灯（亮度和颜色由 DroneAI 按状态驱动）。</summary>
+        GameObject CreateDrone(Transform parent, Vector3 position, string name)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.position = position;
+            var scale = new Vector3(1.1f, 0.35f, 1.1f); // 球形碰撞体按最大轴取：半径 0.55 m
+            go.transform.localScale = scale;
+            go.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.22f, 0.27f, 0.36f), 0.05f, 0.5f);
+
+            // 子物体的局部尺寸要除掉机身的非等比缩放
+            var armMat = Mat(new Color(0.12f, 0.13f, 0.16f), 0f, 0.4f);
+            DronePart(go.transform, PrimitiveType.Cube, "ArmX", Vector3.zero, new Vector3(1.9f, 0.07f, 0.14f), scale, armMat);
+            DronePart(go.transform, PrimitiveType.Cube, "ArmZ", Vector3.zero, new Vector3(0.14f, 0.07f, 1.9f), scale, armMat);
+            DronePart(go.transform, PrimitiveType.Sphere, "Eye", new Vector3(0f, -0.16f, 0.38f), Vector3.one * 0.3f, scale,
+                Mat(new Color(0.2f, 0.7f, 1f), 0.3f));
+
+            go.AddComponent<Health>();
+            go.AddComponent<AI.DroneAI>().config = combat;
+            return go;
+        }
+
+        static void DronePart(Transform parent, PrimitiveType type, string name, Vector3 offset, Vector3 size, Vector3 parentScale, Material mat)
+        {
+            var part = GameObject.CreatePrimitive(type);
+            part.name = name;
+            part.transform.SetParent(parent, false);
+            part.transform.localPosition = new Vector3(offset.x / parentScale.x, offset.y / parentScale.y, offset.z / parentScale.z);
+            part.transform.localScale = new Vector3(size.x / parentScale.x, size.y / parentScale.y, size.z / parentScale.z);
+            DestroyImmediate(part.GetComponent<Collider>());
+            var r = part.GetComponent<MeshRenderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         GameObject CreateDog(Transform parent, Vector3 groundPos, string name)

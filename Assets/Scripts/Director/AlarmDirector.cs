@@ -13,9 +13,9 @@ namespace FPSGan.Director
     /// relay 警报波次。数值来自 CombatConfig.alarm。
     ///
     /// 玩家第一次开始读某个 relay 时触发：
-    ///   1. 预兆（tellSeconds）：HUD 警告 + 警报音；附近还没察觉的巡逻狗转为向 relay 搜索。
-    ///   2. 预兆结束：从刷怪点刷出一波已经知道小队位置的狗，数量随已切 relay 数增加。
-    ///   3. 场上的狗超过上限时，多出来的排队，等场上有空位再补。
+    ///   1. 预兆（tellSeconds）：HUD 警告 + 警报音；附近还没察觉的巡逻单位转为向 relay 搜索。
+    ///   2. 预兆结束：从刷怪点刷出一波已经知道小队位置的敌人——狗和无人机混编，数量按已切 relay 数查表。
+    ///   3. 已察觉的敌人合计威胁点（狗 2、无人机 3）超过上限时，多出来的排队，等场上有空位再补。
     ///   4. 安全阀：玩家血量见底或有队友倒下时，排队的增援先不刷（已经刷出来的不会消失）。
     ///   5. 这个 relay 一切断，还没刷出来的增援全部取消——硬撑着读完是结束这一波的办法。
     ///
@@ -30,6 +30,8 @@ namespace FPSGan.Director
         public Vector3[] spawnPoints = new Vector3[0];
         [Tooltip("未激活的狗模板，刷怪时克隆它")]
         public GameObject dogTemplate;
+        [Tooltip("未激活的无人机模板")]
+        public GameObject droneTemplate;
 
         public static AlarmDirector Instance { get; private set; }
         /// <summary>(relay, 预兆秒数)</summary>
@@ -39,16 +41,23 @@ namespace FPSGan.Director
 
         public int WaveCount { get; private set; }
         public int DogsSpawned { get; private set; }
-        public int Pending { get; private set; }
+        public int DronesSpawned { get; private set; }
+        /// <summary>还在排队的增援数量（狗 + 无人机）。</summary>
+        public int Pending => pendingDogs + pendingDrones;
         /// <summary>预兆还剩多少秒；不在预兆中为 0。</summary>
         public float TellRemaining => Mathf.Max(0f, tellEndTime - Time.time);
         public RelayObjective ActiveRelay { get; private set; }
+        /// <summary>威胁点上限的临时倍率（精英在场时 ×0.3，SPEC §6.2）。</summary>
+        public float CapMultiplier { get; set; } = 1f;
+        /// <summary>当前生效的已察觉威胁点上限。</summary>
+        public int ThreatCap => Mathf.Max(0, Mathf.RoundToInt(T.maxAwareThreat * CapMultiplier));
 
         AlarmTuning T => config != null ? config.alarm : AlarmTuning.Default;
 
-        /// <summary>取消还在排队的增援（测试用：免得它们在后面的探针里冒出来）。</summary>
-        public void CancelPending() => Pending = 0;
+        /// <summary>取消还在排队的增援（relay 切断时；测试里也用，免得它们在后面的探针里冒出来）。</summary>
+        public void CancelPending() => pendingDogs = pendingDrones = 0;
 
+        int pendingDogs, pendingDrones;
         float tellEndTime;
         float trickleTimer;
         Vector3 pendingFocus;
@@ -92,17 +101,17 @@ namespace FPSGan.Director
             Vector3 focus = relay.transform.position;
             tellEndTime = Time.time + T.tellSeconds;
 
-            // 巡逻变搜索：还没察觉的狗往出事的 relay 跑
+            // 巡逻变搜索：还没察觉的巡逻单位往出事的 relay 赶
             int investigating = 0;
-            foreach (var dog in DogAI.All)
+            foreach (var e in EnemyRegistry.All.ToArray())
             {
-                if (dog == null || !dog.IsUnaware) continue;
-                if (Flat(dog.transform.position, focus) > T.investigateRadius) continue;
-                dog.Investigate(focus);
+                if (e == null || !e.IsAlive || !e.IsUnaware) continue;
+                if (Flat(e.transform.position, focus) > T.investigateRadius) continue;
+                e.Investigate(focus);
                 investigating++;
             }
 
-            Report($"[ALARM] wave {wave} at relay {relay.relayId}: tell {T.tellSeconds:F0} s, {investigating} patrol dogs investigating");
+            Report($"[ALARM] wave {wave} at relay {relay.relayId}: tell {T.tellSeconds:F0} s, {investigating} patrol units investigating");
             TellStarted?.Invoke(relay, T.tellSeconds);
 
             yield return new WaitForSeconds(T.tellSeconds);
@@ -110,21 +119,26 @@ namespace FPSGan.Director
             var gs = GameState.Instance;
             if (gs == null || gs.IsOver) yield break;
 
-            int[] table = T.dogsByRelaysCut;
-            int want = table != null && table.Length > 0 ? table[Mathf.Clamp(gs.RelaysCut, 0, table.Length - 1)] : 4;
-            int spawned = SpawnDogs(want, focus, wave);
-            Pending += want - spawned;
+            int wantDogs = Lookup(T.dogsByRelaysCut, gs.RelaysCut, 4);
+            int wantDrones = Lookup(T.dronesByRelaysCut, gs.RelaysCut, 0);
+            Spawn(wantDogs, wantDrones, focus, wave, out int dogs, out int drones);
+            pendingDogs += wantDogs - dogs;
+            pendingDrones += wantDrones - drones;
             pendingFocus = focus;
 
-            Report($"[ALARM] wave {wave} spawned {spawned}/{want} (alive {DogAI.All.Count}/{T.maxAliveDogs}, pending {Pending})");
-            WaveSpawned?.Invoke(relay, spawned);
+            Report($"[ALARM] wave {wave} spawned {dogs + drones}/{wantDogs + wantDrones} (dogs {dogs}/{wantDogs}, drones {drones}/{wantDrones}; " +
+                   $"aware threat {EnemyRegistry.AwareThreatPoints()}/{ThreatCap}, pending {Pending})");
+            WaveSpawned?.Invoke(relay, dogs + drones);
         }
+
+        static int Lookup(int[] table, int relaysCut, int fallback) =>
+            table != null && table.Length > 0 ? table[Mathf.Clamp(relaysCut, 0, table.Length - 1)] : fallback;
 
         void OnRelayCut(RelayObjective relay)
         {
             if (Pending <= 0) return;
             Report($"[ALARM] relay {relay.relayId} cut: {Pending} pending reinforcements cancelled");
-            Pending = 0;
+            CancelPending();
         }
 
         /// <summary>玩家血量见底，或者小队里有人倒下了。</summary>
@@ -143,7 +157,7 @@ namespace FPSGan.Director
             // 排队的增援：每 2 s 看一次场上有没有空位
             if (Pending <= 0) return;
             var gs = GameState.Instance;
-            if (gs == null || gs.IsOver) { Pending = 0; return; }
+            if (gs == null || gs.IsOver) { CancelPending(); return; }
 
             trickleTimer -= Time.deltaTime;
             if (trickleTimer > 0f) return;
@@ -157,54 +171,95 @@ namespace FPSGan.Director
             }
             holding = false;
 
-            int spawned = SpawnDogs(Pending, pendingFocus, WaveCount);
-            if (spawned > 0)
+            Spawn(pendingDogs, pendingDrones, pendingFocus, WaveCount, out int dogs, out int drones);
+            if (dogs + drones > 0)
             {
-                Pending -= spawned;
-                Report($"[ALARM] reinforcements +{spawned} (alive {DogAI.All.Count}/{T.maxAliveDogs}, pending {Pending})");
+                pendingDogs -= dogs;
+                pendingDrones -= drones;
+                Report($"[ALARM] reinforcements +{dogs + drones} (dogs {dogs}, drones {drones}; " +
+                       $"aware threat {EnemyRegistry.AwareThreatPoints()}/{ThreatCap}, pending {Pending})");
             }
         }
 
-        /// <summary>在 focus 附近的刷怪点刷出最多 want 只已察觉的狗，受场上上限约束。返回实际刷出的数量。</summary>
-        int SpawnDogs(int want, Vector3 focus, int wave)
+        /// <summary>
+        /// 在 focus 附近的刷怪点刷出最多 wantDogs 只狗、wantDrones 架无人机，全部已察觉。
+        /// 出场顺序是"两只狗、一架无人机"轮着来；每出一个都要在威胁点上限里放得下，放不下的留给调用方排队。
+        /// </summary>
+        void Spawn(int wantDogs, int wantDrones, Vector3 focus, int wave, out int dogs, out int drones)
         {
-            if (dogTemplate == null) return 0;
-            int room = T.maxAliveDogs - DogAI.All.Count;
-            int count = Mathf.Min(want, room);
-            if (count <= 0) return 0;
-
+            dogs = drones = 0;
             var points = PickSpawnPoints(focus);
-            if (points.Count == 0) return 0;
+            if (points.Count == 0) return;
 
             var target = NearestMember(focus);
-            int made = 0;
-            for (int i = 0; i < count; i++)
+            int room = ThreatCap - EnemyRegistry.AwareThreatPoints();
+            int total = wantDogs + wantDrones;
+            int dogsLeft = wantDogs, dronesLeft = wantDrones;
+
+            for (int i = 0; i < total; i++)
             {
+                // 第 3、6、9… 个位置给无人机；哪一种没有了就全给另一种
+                bool drone = dronesLeft > 0 && (dogsLeft == 0 || i % 3 == 2);
+                if (drone) dronesLeft--; else dogsLeft--;
+
+                int cost = drone ? T.droneThreat : T.dogThreat;
+                if (cost > room) continue;
+
                 // 轮流用不同的刷怪点，敌人才会从多个方向来
                 Vector3 point = points[i % points.Count];
-                Vector2 jitter = Random.insideUnitCircle * 2f;
-                Vector3 p = point + new Vector3(jitter.x, 0f, jitter.y);
-                if (TooCloseToSquad(p)) p = point; // 抖动不能把刷怪位置推进最小距离以内
-                if (!NavMesh.SamplePosition(p, out var hit, 4f, NavMesh.AllAreas)) continue;
-                if (TooCloseToSquad(hit.position)) continue;
-
-                Vector3 look = focus - hit.position;
-                look.y = 0f;
-                var rot = look.sqrMagnitude > 0.01f ? Quaternion.LookRotation(look) : Quaternion.identity;
-                var go = Instantiate(dogTemplate, hit.position + Vector3.up * 0.5f, rot, transform);
-                go.name = $"Dog_w{wave}_{DogsSpawned}";
-                var dog = go.GetComponent<DogAI>();
-                dog.config = config;
-                dog.groupSize = count;
-                dog.groupIndex = i;
-                dog.patrolWaypoints = new Vector3[0];
-                go.SetActive(true);
-                dog.ForceAware(target, "alarm");
-
-                DogsSpawned++;
-                made++;
+                bool made = drone ? SpawnDrone(point, focus, target, wave) : SpawnDog(point, focus, target, wave, wantDogs, dogs);
+                if (!made) continue;
+                room -= cost;
+                if (drone) drones++; else dogs++;
             }
-            return made;
+        }
+
+        bool SpawnDog(Vector3 point, Vector3 focus, Health target, int wave, int groupSize, int groupIndex)
+        {
+            if (dogTemplate == null) return false;
+            Vector2 jitter = Random.insideUnitCircle * 2f;
+            Vector3 p = point + new Vector3(jitter.x, 0f, jitter.y);
+            if (TooCloseToSquad(p)) p = point; // 抖动不能把刷怪位置推进最小距离以内
+            if (!NavMesh.SamplePosition(p, out var hit, 4f, NavMesh.AllAreas)) return false;
+            if (TooCloseToSquad(hit.position)) return false;
+
+            var go = Instantiate(dogTemplate, hit.position + Vector3.up * 0.5f, LookAt(hit.position, focus), transform);
+            go.name = $"Dog_w{wave}_{DogsSpawned}";
+            var dog = go.GetComponent<DogAI>();
+            dog.config = config;
+            dog.groupSize = groupSize;
+            dog.groupIndex = groupIndex;
+            dog.patrolWaypoints = new Vector3[0];
+            go.SetActive(true);
+            dog.ForceAware(target, "alarm");
+            DogsSpawned++;
+            return true;
+        }
+
+        /// <summary>无人机从刷怪点的上空飞进来。</summary>
+        bool SpawnDrone(Vector3 point, Vector3 focus, Health target, int wave)
+        {
+            if (droneTemplate == null) return false;
+            if (TooCloseToSquad(point)) return false;
+            var tuning = config != null ? config.drone : DroneTuning.Default;
+            Vector3 p = new Vector3(point.x, Random.Range(tuning.orbitHeightMin, tuning.orbitHeightMax), point.z);
+
+            var go = Instantiate(droneTemplate, p, LookAt(p, focus), transform);
+            go.name = $"Drone_w{wave}_{DronesSpawned}";
+            var drone = go.GetComponent<DroneAI>();
+            drone.config = config;
+            drone.patrolWaypoints = new Vector3[0];
+            go.SetActive(true);
+            drone.ForceAware(target, "alarm");
+            DronesSpawned++;
+            return true;
+        }
+
+        static Quaternion LookAt(Vector3 from, Vector3 to)
+        {
+            Vector3 look = to - from;
+            look.y = 0f;
+            return look.sqrMagnitude > 0.01f ? Quaternion.LookRotation(look) : Quaternion.identity;
         }
 
         /// <summary>

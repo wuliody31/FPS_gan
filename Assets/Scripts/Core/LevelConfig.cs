@@ -78,6 +78,8 @@ namespace FPSGan.Core
         public PointDef[] enemySpawnPoints = Array.Empty<PointDef>();
         public PointDef[] coverPoints = Array.Empty<PointDef>();
         public PatrolRoute[] patrolRoutes = Array.Empty<PatrolRoute>();
+        [Tooltip("无人机的悬停巡逻路线：一条一架，只用 x / z，高度取 CombatConfig.drone.patrolHeight")]
+        public PatrolRoute[] dronePatrols = Array.Empty<PatrolRoute>();
         public Vector3[] airWaypoints = Array.Empty<Vector3>();
 
         [Header("物资与场景")]

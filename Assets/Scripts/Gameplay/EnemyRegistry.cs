@@ -25,6 +25,8 @@ namespace FPSGan.Gameplay
         Vector3 AimPoint { get; }
         /// <summary>被同伴叫醒 / 被警报惊动：立刻进入战斗。未察觉时才有效。</summary>
         void Alert(Health target, string reason);
+        /// <summary>警报响了：还没察觉的话，离开巡逻路线去 point 附近搜索（途中照常侦测）。不会动的敌人留空。</summary>
+        void Investigate(Vector3 point);
     }
 
     /// <summary>会被 EMP 影响的东西（SPEC §7.6）。</summary>

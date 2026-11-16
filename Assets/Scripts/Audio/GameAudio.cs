@@ -36,10 +36,10 @@ namespace FPSGan.Audio
         AudioSource[] flat;      // 2D 一次性音效
         AudioSource[] spatial;   // 3D 一次性音效
         int flatIndex, spatialIndex;
-        AudioSource ambience, hum, heartbeat, tension;
+        AudioSource ambience, hum, heartbeat, tension, droneHum;
 
         AudioClip shot, mateShot, dryClick, reloadOut, reloadIn, growl, howl, hurt, explosion, alarm, waveArrive,
-            parry, parryCue, emp, execute, relayDone, interrupted, sting, stimHiss, supply, slam, hitTick, killThock, lose;
+            parry, parryCue, emp, droneWarn, droneShot, execute, relayDone, interrupted, sting, stimHiss, supply, slam, hitTick, killThock, lose;
 
         GameObject player;
         Weapon weapon;
@@ -65,6 +65,8 @@ namespace FPSGan.Audio
                 (0.5f * Sin(180f, t) + 0.3f * Sin(270f, t)) * (0.75f + 0.25f * Sin(8f, t)), true), 0f);
             heartbeat = NewLoop("Heartbeat", Make("heartbeat", 0.9f, (t, u) =>
                 Thump(t, 0f) + 0.7f * Thump(t, 0.28f), true), 0f);
+            droneHum = NewLoop("DroneHum", Make("droneHum", 1f, (t, u) =>
+                (0.5f * Saw(110f, t) + 0.35f * Sin(220f, t) + 0.15f * Sin(331f, t)) * (0.8f + 0.2f * Sin(13f, t)), true), 0f);
             tension = NewLoop("Tension", Make("tension", 2f, (t, u) =>
             {
                 float beat = t % 0.5f;
@@ -77,6 +79,9 @@ namespace FPSGan.Audio
             DogAI.StateChanged += OnDogState;
             DogAI.Howled += OnHowl;
             DogAI.ParryWindowOpened += OnParryWindow;
+            DroneAI.StateChanged += OnDroneState;
+            DroneAI.Fired += OnDroneFired;
+            DroneAI.Crashed += OnDroneCrash;
             SquadMate.Fired += OnMateFired;
             ExplosiveBarrel.Detonated += OnExplosion;
             AlarmDirector.TellStarted += OnTell;
@@ -93,6 +98,9 @@ namespace FPSGan.Audio
             DogAI.StateChanged -= OnDogState;
             DogAI.Howled -= OnHowl;
             DogAI.ParryWindowOpened -= OnParryWindow;
+            DroneAI.StateChanged -= OnDroneState;
+            DroneAI.Fired -= OnDroneFired;
+            DroneAI.Crashed -= OnDroneCrash;
             SquadMate.Fired -= OnMateFired;
             ExplosiveBarrel.Detonated -= OnExplosion;
             AlarmDirector.TellStarted -= OnTell;
@@ -137,6 +145,20 @@ namespace FPSGan.Audio
             bool over = GameState.Instance != null && GameState.Instance.IsOver;
             tension.volume = Mathf.MoveTowards(tension.volume, over ? 0f : Mathf.Min(0.55f, hunting * 0.14f), dt * 0.8f);
             tension.pitch = 1f + Mathf.Min(0.25f, hunting * 0.04f);
+
+            // 无人机嗡鸣：越近越响；它发现你之后音调变高
+            float nearestDrone = float.MaxValue;
+            bool droneHunting = false;
+            if (player != null)
+                foreach (var d in DroneAI.All)
+                {
+                    if (d == null) continue;
+                    float dist = Vector3.Distance(d.transform.position, player.transform.position);
+                    if (dist < nearestDrone) { nearestDrone = dist; droneHunting = !d.IsUnaware; }
+                }
+            float droneVolume = nearestDrone < 45f ? Mathf.Lerp(0.04f, 0.3f, Mathf.InverseLerp(45f, 8f, nearestDrone)) : 0f;
+            droneHum.volume = Mathf.MoveTowards(droneHum.volume, over ? 0f : droneVolume, dt * 0.6f);
+            droneHum.pitch = Mathf.MoveTowards(droneHum.pitch, droneHunting ? 1.3f : 1f, dt);
 
             // 预兆：环境音骤然静默
             var ad = AlarmDirector.Instance;
@@ -216,6 +238,14 @@ namespace FPSGan.Audio
         void OnSupply(SupplyCrate c) => Play(supply, 0.6f);
         void OnEmpPickup(EmpPickup p) => Play(supply, 0.6f, 1.3f);
         void OnEmp(Vector3 at, float radius, int affected) => PlayAt(emp, at, 1f, 1f, 10f, 90f);
+
+        void OnDroneState(DroneAI d, DroneAI.DroneState state)
+        {
+            if (state == DroneAI.DroneState.Warn) PlayAt(droneWarn, d.transform.position, 1f, 1f, 12f, 80f);
+        }
+
+        void OnDroneFired(DroneAI d) => PlayAt(droneShot, d.transform.position, 0.6f, Random.Range(0.95f, 1.05f), 8f, 70f);
+        void OnDroneCrash(Vector3 at) => PlayAt(explosion, at, 0.6f, 1.5f, 8f, 80f);
 
         /// <summary>弹反窗口打开：一声短促的高音。只在这只狗是冲着玩家来的时候响，免得误导。</summary>
         void OnParryWindow(DogAI dog)
@@ -397,6 +427,12 @@ namespace FPSGan.Audio
             var nE = new Noise(21);
             emp = Make("emp", 0.7f, (t, u) =>
                 Saw(1400f * Mathf.Exp(-t * 5f) + 90f, t) * Mathf.Exp(-t * 4f) * 0.7f + nE.White() * Mathf.Exp(-t * 9f) * 0.5f);
+
+            // 无人机俯冲预警：三声急促的高音，盖住 0.6 s 的红光预警
+            droneWarn = Make("droneWarn", 0.55f, (t, u) => t % 0.18f < 0.1f ? Sin(1480f, t) + 0.4f * Sin(2220f, t) : 0f);
+            var nD = new Noise(22);
+            droneShot = Make("droneShot", 0.1f, (t, u) =>
+                Saw(900f * Mathf.Exp(-t * 20f) + 220f, t) * Mathf.Exp(-t * 35f) + 0.4f * nD.White() * Mathf.Exp(-t * 70f));
 
             parryCue = Make("parryCue", 0.09f, (t, u) => (Sin(1760f, t) + 0.5f * Sin(2640f, t)) * Mathf.Exp(-t * 30f));
 

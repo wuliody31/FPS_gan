@@ -177,8 +177,11 @@ namespace FPSGan.Squad
             }
             else if (dist > T.engageRange * 0.7f)
             {
+                // 目标可能在天上（无人机）：只取它的水平位置
+                Vector3 under = Target.transform.position;
+                under.y = transform.position.y;
                 agent.isStopped = false;
-                agent.SetDestination(Target.transform.position);
+                agent.SetDestination(under);
             }
             else agent.isStopped = true;
 

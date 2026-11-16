@@ -88,6 +88,7 @@ namespace FPSGan
         float startTime;
         int dogsSeen;
         int dogsKilled;
+        int dronesKilled;
         float scanTimer;
         IEnemy threat;
         IEnemy lastThreat;
@@ -108,6 +109,8 @@ namespace FPSGan
         float parryAt;
         int burstShots;
         float burstPauseUntil;
+        Vector3 dodge;
+        float dodgeSign = 1f;
         int shotsHit;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -179,7 +182,12 @@ namespace FPSGan
 
             playerHP.Damaged += (dmg, remaining) => { damageTaken += dmg; hitsTaken++; };
             weapon.Hit += (target, dealt) => shotsHit++;
-            EnemyRegistry.Killed += e => { enemiesKilled++; if (e.Kind == "dog") dogsKilled++; };
+            EnemyRegistry.Killed += e =>
+            {
+                enemiesKilled++;
+                if (e.Kind == "dog") dogsKilled++;
+                else if (e.Kind == "drone") dronesKilled++;
+            };
             DogAI.ParryWindowOpened += OnParryWindow;
             SupplyCrate.Opened += c => cratesOpened++;
             gs.PhaseChanged += phase => Log(phase == GameState.Phase.Relay && gs.StealthBrokenTime >= 0f
@@ -231,6 +239,7 @@ namespace FPSGan
                 TryStim(nearestAny);
             }
             TryEmp();
+            UpdateDodge();
 
             bool canShoot = (weapon.MagAmmo > 0 || weapon.Reserve > 0) && !weapon.Suppressed;
             if (threat != null && weapon.MagAmmo <= 0 && weapon.Reserve <= 0 && !outOfAmmoLogged)
@@ -321,8 +330,8 @@ namespace FPSGan
                 away.y = 0f;
                 motor.ExternalMove = away.sqrMagnitude > 0.01f ? away.normalized : Vector3.zero;
             }
-            else motor.ExternalMove = Vector3.zero;
-            weapon.ExternalAim = dist > kiteDistance + 1f;
+            else motor.ExternalMove = dodge; // 没有无人机在俯冲时是零向量：站住打
+            weapon.ExternalAim = dist > kiteDistance + 1f && dodge == Vector3.zero;
 
             if (weapon.MagAmmo <= 0) { weapon.StartReload(); return; }
             if (Time.time - threatSince < reactionDelay) return;
@@ -340,6 +349,27 @@ namespace FPSGan
                 burstShots = 0;
                 burstPauseUntil = Time.time + burstPause;
             }
+        }
+
+        /// <summary>
+        /// 有无人机冲着自己亮红灯 / 正在俯冲：交战时相对它横着走、不开镜（普通玩家看到红光的反应）。
+        /// 走着躲不掉全部子弹（要冲刺才行），所以 bot 还是会挨上几发。
+        /// </summary>
+        void UpdateDodge()
+        {
+            Vector3 next = Vector3.zero;
+            foreach (var d in DroneAI.All)
+            {
+                if (d == null || d.Target != playerHP) continue;
+                if (d.State != DroneAI.DroneState.Warn && d.State != DroneAI.DroneState.Strafe) continue;
+                Vector3 to = d.transform.position - player.transform.position;
+                to.y = 0f;
+                if (to.sqrMagnitude < 0.01f) continue;
+                if (dodge == Vector3.zero) dodgeSign = Random.value < 0.5f ? -1f : 1f; // 每次新的俯冲随机选一边
+                next = Vector3.Cross(Vector3.up, to.normalized) * dodgeSign;
+                break;
+            }
+            dodge = next;
         }
 
         void TickParry()
@@ -535,8 +565,10 @@ namespace FPSGan
                 Log($"[BOT] hp={playerHP.currentHP:F0} damageTaken={damageTaken:F0} hitsTaken={hitsTaken} " +
                     $"stimsUsed={(stim != null ? stim.Used : 0)} cratesOpened={cratesOpened} " +
                     $"parryAttempts={parryAttempts} perfectSlams={(melee != null ? melee.PerfectSlams : 0)}");
-                Log($"[BOT] kills={enemiesKilled} (dogs {dogsKilled}) enemiesAlive={EnemyRegistry.All.Count} empThrown={(grenades != null ? grenades.Thrown : 0)} " +
+                Log($"[BOT] kills={enemiesKilled} (dogs {dogsKilled}, drones {dronesKilled}) enemiesAlive={EnemyRegistry.All.Count} " +
+                    $"empThrown={(grenades != null ? grenades.Thrown : 0)} droneBullets={EnemyBullet.HitCount}/{EnemyBullet.FiredCount} hit " +
                     $"waves={(director != null ? director.WaveCount : 0)} waveDogs={(director != null ? director.DogsSpawned : 0)} " +
+                    $"waveDrones={(director != null ? director.DronesSpawned : 0)} " +
                     $"elapsed={Time.time - startTime:F0} s");
             }
             Log($"[RESULT] {result} {detail}".TrimEnd());

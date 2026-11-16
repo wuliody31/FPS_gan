@@ -154,6 +154,7 @@ namespace FPSGan.UI
                 DrawAmmo();
                 DrawPrompts(gs);
                 DrawAlarm();
+                DrawDroneWarning();
             }
             DrawObjective(gs);
             DrawEndScreens(gs);
@@ -423,6 +424,19 @@ namespace FPSGan.UI
             else if (Time.time < waveBannerUntil)
             {
                 Label(new Rect(0f, 150f, vw, 44f), $"增援抵达  ×{waveBannerCount}", 34, new Color(1f, 0.3f, 0.25f), TextAnchor.UpperCenter);
+            }
+        }
+
+        /// <summary>有无人机冲着你亮红灯 / 正在俯冲：提示横向移动（子弹只做一半预判，横着跑打不中）。</summary>
+        void DrawDroneWarning()
+        {
+            foreach (var d in DroneAI.All)
+            {
+                if (d == null || d.Target != hp) continue;
+                if (d.State != DroneAI.DroneState.Warn && d.State != DroneAI.DroneState.Strafe) continue;
+                var col = new Color(1f, 0.2f, 0.15f, 0.6f + 0.4f * Mathf.Sin(Time.time * 30f));
+                Label(new Rect(0f, VH * 0.3f, vw, 34f), "无人机俯冲 — 横向移动！", 26, col, TextAnchor.UpperCenter);
+                return;
             }
         }
 

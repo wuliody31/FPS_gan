@@ -53,7 +53,7 @@ namespace FPSGan.AI
         public Health Health => health;
         public string Kind => "dog";
         public bool IsAlive => State != DogState.Dead;
-        public int ThreatPoints => 2;
+        public int ThreatPoints => config != null ? config.alarm.dogThreat : AlarmTuning.Default.dogThreat;
         public Vector3 AimPoint => transform.position;
         public void Alert(Health who, string reason) => BecomeAware(who, reason);
         /// <summary>视觉警觉度 0–1，涨满即确认目标。</summary>
