@@ -44,6 +44,9 @@ namespace FPSGan.Director
 
         AlarmTuning T => config != null ? config.alarm : AlarmTuning.Default;
 
+        /// <summary>取消还在排队的增援（测试用：免得它们在后面的探针里冒出来）。</summary>
+        public void CancelPending() => Pending = 0;
+
         float tellEndTime;
         float trickleTimer;
         Vector3 pendingFocus;

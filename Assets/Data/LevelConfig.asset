@@ -41,10 +41,16 @@ MonoBehaviour:
     position: {x: -25, y: 0, z: -5}
   - label: A2
     position: {x: 25, y: 0, z: -5}
+  - label: AN
+    position: {x: 0, y: 0, z: 20}
   - label: B1
     position: {x: 50, y: 0, z: -35}
   - label: B2
     position: {x: 50, y: 0, z: -5}
+  - label: B3
+    position: {x: 62, y: 0, z: 2}
+  - label: B4
+    position: {x: 76, y: 0, z: -36}
   - label: C1
     position: {x: -20, y: 0, z: 55}
   - label: C2
@@ -55,26 +61,26 @@ MonoBehaviour:
     position: {x: 20, y: 0, z: 75}
   coverPoints: []
   patrolRoutes:
-  - label: Intro1
+  - label: YardWest
     waypoints:
-    - {x: -14, y: 0, z: -50}
-    - {x: -14, y: 0, z: -34}
-  - label: Intro2
+    - {x: -14, y: 0, z: -52}
+    - {x: -14, y: 0, z: -32}
+  - label: YardEast
     waypoints:
-    - {x: 14, y: 0, z: -36}
+    - {x: 14, y: 0, z: -30}
     - {x: 14, y: 0, z: -52}
-  - label: Intro3
+  - label: YardCenter
     waypoints:
-    - {x: -8, y: 0, z: -26}
-    - {x: 8, y: 0, z: -26}
-  - label: A1
+    - {x: 0, y: 0, z: -36}
+    - {x: 0, y: 0, z: -50}
+  - label: AInside
     waypoints:
-    - {x: -22, y: 0, z: -14}
-    - {x: -8, y: 0, z: -20}
-  - label: A2
+    - {x: 6, y: 0, z: -16}
+    - {x: -6, y: 0, z: -16}
+  - label: AWest
     waypoints:
-    - {x: 22, y: 0, z: -8}
-    - {x: 8, y: 0, z: -2}
+    - {x: -16, y: 0, z: -18}
+    - {x: -16, y: 0, z: 0}
   airWaypoints:
   - {x: 0, y: 8, z: -60}
   - {x: -20, y: 8, z: -20}
@@ -82,7 +88,7 @@ MonoBehaviour:
   - {x: 0, y: 8, z: 60}
   supplyPoints:
   - label: A
-    position: {x: 10, y: 0, z: -10}
+    position: {x: 7, y: 0, z: -12}
   - label: Corridor
     position: {x: 30, y: 0, z: 20}
   - label: B
@@ -104,6 +110,269 @@ MonoBehaviour:
     position: {x: 55, y: 0, z: -15}
   - label: C1
     position: {x: -10, y: 0, z: 68}
+  - label: Yard
+    position: {x: 16, y: 0, z: -47}
+  obstacles:
+  - label: YardStub
+    kind: 0
+    position: {x: 0, y: 0, z: -64}
+    size: {x: 2.5, y: 2.6, z: 6}
+    yaw: 90
+  - label: YardW1
+    kind: 0
+    position: {x: -7, y: 0, z: -58}
+    size: {x: 2.5, y: 2.6, z: 12}
+    yaw: 0
+  - label: YardW2
+    kind: 0
+    position: {x: -7, y: 0, z: -40}
+    size: {x: 2.5, y: 2.6, z: 12}
+    yaw: 0
+  - label: YardE1
+    kind: 0
+    position: {x: 7, y: 0, z: -52}
+    size: {x: 2.5, y: 2.6, z: 12}
+    yaw: 0
+  - label: YardE2
+    kind: 0
+    position: {x: 7, y: 0, z: -34}
+    size: {x: 2.5, y: 2.6, z: 12}
+    yaw: 0
+  - label: YardCrossW
+    kind: 0
+    position: {x: -14, y: 0, z: -27.5}
+    size: {x: 2.5, y: 2.6, z: 12}
+    yaw: 90
+  - label: YardCrossE
+    kind: 0
+    position: {x: 15, y: 0, z: -60}
+    size: {x: 2.5, y: 2.6, z: 12}
+    yaw: 90
+  - label: YardOuterW
+    kind: 0
+    position: {x: -22, y: 0, z: -44}
+    size: {x: 2.5, y: 2.6, z: 12}
+    yaw: 0
+  - label: YardOuterE
+    kind: 0
+    position: {x: 22, y: 0, z: -42}
+    size: {x: 2.5, y: 2.6, z: 12}
+    yaw: 0
+  - label: YardLowW
+    kind: 2
+    position: {x: -17.5, y: 0, z: -42}
+    size: {x: 3, y: 1.1, z: 0.6}
+    yaw: 0
+  - label: YardLowE
+    kind: 2
+    position: {x: 17.5, y: 0, z: -40}
+    size: {x: 3, y: 1.1, z: 0.6}
+    yaw: 0
+  - label: YardLowC
+    kind: 2
+    position: {x: 2.5, y: 0, z: -42}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: YardCrate1
+    kind: 3
+    position: {x: -3, y: 0, z: -30}
+    size: {x: 1.3, y: 1.3, z: 1.3}
+    yaw: 0
+  - label: YardCrate2
+    kind: 3
+    position: {x: 3.5, y: 0, z: -24}
+    size: {x: 1.3, y: 1.3, z: 1.3}
+    yaw: 0
+  - label: A_S1
+    kind: 1
+    position: {x: -7, y: 0, z: -20}
+    size: {x: 6, y: 3, z: 0.5}
+    yaw: 0
+  - label: A_S2
+    kind: 1
+    position: {x: 7, y: 0, z: -20}
+    size: {x: 6, y: 3, z: 0.5}
+    yaw: 0
+  - label: A_N1
+    kind: 1
+    position: {x: -6.5, y: 0, z: 0}
+    size: {x: 7, y: 3, z: 0.5}
+    yaw: 0
+  - label: A_N2
+    kind: 1
+    position: {x: 6.5, y: 0, z: 0}
+    size: {x: 7, y: 3, z: 0.5}
+    yaw: 0
+  - label: A_W1
+    kind: 1
+    position: {x: -10, y: 0, z: -15.5}
+    size: {x: 0.5, y: 3, z: 9}
+    yaw: 0
+  - label: A_W2
+    kind: 1
+    position: {x: -10, y: 0, z: -2.5}
+    size: {x: 0.5, y: 3, z: 5}
+    yaw: 0
+  - label: A_E1
+    kind: 1
+    position: {x: 10, y: 0, z: -4.5}
+    size: {x: 0.5, y: 3, z: 9}
+    yaw: 0
+  - label: A_E2
+    kind: 1
+    position: {x: 10, y: 0, z: -17.5}
+    size: {x: 0.5, y: 3, z: 5}
+    yaw: 0
+  - label: A_Low1
+    kind: 2
+    position: {x: -3.5, y: 0, z: -13.5}
+    size: {x: 3, y: 1.1, z: 0.6}
+    yaw: 0
+  - label: A_Low2
+    kind: 2
+    position: {x: 3.5, y: 0, z: -6.5}
+    size: {x: 3, y: 1.1, z: 0.6}
+    yaw: 0
+  - label: A_Crate
+    kind: 3
+    position: {x: -6, y: 0, z: -5}
+    size: {x: 1.3, y: 1.3, z: 1.3}
+    yaw: 0
+  - label: AB_1
+    kind: 0
+    position: {x: 24, y: 0, z: -16}
+    size: {x: 2.5, y: 2.6, z: 12}
+    yaw: 90
+  - label: AB_2
+    kind: 0
+    position: {x: 38, y: 0, z: -26}
+    size: {x: 2.5, y: 2.6, z: 12}
+    yaw: 0
+  - label: AB_3
+    kind: 0
+    position: {x: 34, y: 0, z: -6}
+    size: {x: 2.5, y: 2.6, z: 6}
+    yaw: 60
+  - label: AB_Low
+    kind: 2
+    position: {x: 45, y: 0, z: -20}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: B_W1
+    kind: 1
+    position: {x: 52, y: 0, z: -24.5}
+    size: {x: 0.5, y: 3.2, z: 5}
+    yaw: 0
+  - label: B_W2
+    kind: 1
+    position: {x: 52, y: 0, z: -15.5}
+    size: {x: 0.5, y: 3.2, z: 5}
+    yaw: 0
+  - label: B_E
+    kind: 1
+    position: {x: 68, y: 0, z: -20}
+    size: {x: 0.5, y: 3.2, z: 14}
+    yaw: 0
+  - label: B_N1
+    kind: 1
+    position: {x: 56, y: 0, z: -13}
+    size: {x: 8, y: 3.2, z: 0.5}
+    yaw: 0
+  - label: B_N2
+    kind: 1
+    position: {x: 66, y: 0, z: -13}
+    size: {x: 4, y: 3.2, z: 0.5}
+    yaw: 0
+  - label: B_S1
+    kind: 1
+    position: {x: 55, y: 0, z: -27}
+    size: {x: 6, y: 3.2, z: 0.5}
+    yaw: 0
+  - label: B_S2
+    kind: 1
+    position: {x: 65, y: 0, z: -27}
+    size: {x: 6, y: 3.2, z: 0.5}
+    yaw: 0
+  - label: B_Crate
+    kind: 3
+    position: {x: 56, y: 0, z: -18.5}
+    size: {x: 1.4, y: 1.2, z: 1.4}
+    yaw: 0
+  - label: B_Low
+    kind: 2
+    position: {x: 64, y: 0, z: -22}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: BC_1
+    kind: 0
+    position: {x: 44, y: 0, z: 4}
+    size: {x: 2.5, y: 2.6, z: 12}
+    yaw: 45
+  - label: BC_2
+    kind: 0
+    position: {x: 24, y: 0, z: 28}
+    size: {x: 2.5, y: 2.6, z: 12}
+    yaw: 45
+  - label: BC_3
+    kind: 0
+    position: {x: 40, y: 0, z: 24}
+    size: {x: 2.5, y: 2.6, z: 6}
+    yaw: -30
+  - label: BC_Low
+    kind: 2
+    position: {x: 30, y: 0, z: 15}
+    size: {x: 3, y: 1.1, z: 0.6}
+    yaw: 0
+  - label: AC_1
+    kind: 0
+    position: {x: -9, y: 0, z: 20}
+    size: {x: 2.5, y: 2.6, z: 12}
+    yaw: 90
+  - label: AC_2
+    kind: 0
+    position: {x: 10, y: 0, z: 33}
+    size: {x: 2.5, y: 2.6, z: 12}
+    yaw: 0
+  - label: AC_3
+    kind: 0
+    position: {x: -7, y: 0, z: 44}
+    size: {x: 2.5, y: 2.6, z: 6}
+    yaw: 25
+  - label: C_W
+    kind: 0
+    position: {x: -15, y: 0, z: 57}
+    size: {x: 2.5, y: 2.6, z: 12}
+    yaw: 0
+  - label: C_E
+    kind: 0
+    position: {x: 15, y: 0, z: 59}
+    size: {x: 2.5, y: 2.6, z: 12}
+    yaw: 0
+  - label: C_Mast
+    kind: 1
+    position: {x: 2.4, y: 0, z: 62.4}
+    size: {x: 1, y: 12, z: 1}
+    yaw: 0
+  - label: C_Low1
+    kind: 2
+    position: {x: -4, y: 0, z: 55.5}
+    size: {x: 3, y: 1.1, z: 0.6}
+    yaw: 0
+  - label: C_Low2
+    kind: 2
+    position: {x: 4, y: 0, z: 65}
+    size: {x: 3, y: 1.1, z: 0.6}
+    yaw: 0
+  - label: C_Low3
+    kind: 2
+    position: {x: -5.5, y: 0, z: 63}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: C_Crate
+    kind: 3
+    position: {x: 5.5, y: 0, z: 56.5}
+    size: {x: 1.3, y: 1.3, z: 1.3}
+    yaw: 0
   lights:
   - label: SpawnWarm
     position: {x: 0, y: 0, z: -80}
@@ -111,6 +380,12 @@ MonoBehaviour:
     range: 18
     intensity: 400
     color: {r: 1, g: 0.75, b: 0.5, a: 1}
+  - label: YardWarm
+    position: {x: 0, y: 0, z: -45}
+    blackoutable: 1
+    range: 20
+    intensity: 350
+    color: {r: 1, g: 0.72, b: 0.48, a: 1}
   - label: AWarm
     position: {x: -10, y: 0, z: -10}
     blackoutable: 1
@@ -125,6 +400,12 @@ MonoBehaviour:
     color: {r: 1, g: 0.15, b: 0.1, a: 1}
   - label: BCool
     position: {x: 60, y: 0, z: -20}
+    blackoutable: 1
+    range: 20
+    intensity: 350
+    color: {r: 0.6, g: 0.75, b: 1, a: 1}
+  - label: CCool
+    position: {x: 0, y: 0, z: 60}
     blackoutable: 1
     range: 20
     intensity: 350

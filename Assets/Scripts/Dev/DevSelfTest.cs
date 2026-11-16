@@ -332,17 +332,28 @@ namespace FPSGan.Dev
             Log($"ads: spread {hipSpread:F2}->{adsSpread:F2} deg, fov {hipFov:F0}->{adsFov:F0}, aimBlend back to {weapon.AimBlend:F1}, " +
                 $"moved {adsMove:F2} m in 1 s while aiming (expect 1.20->0.60, 60->40, 0.0, ~{motor.AimMoveSpeed})");
 
-            // 连射：扩散变大、镜头上跳；停火后都恢复
-            for (int i = 0; i < 8; i++)
+            // 连射：扩散变大、镜头上跳；停火后都恢复。
+            // 逐帧取峰值：两发之间扩散和后坐力都在回落，只在某一刻采一次会低估
+            float burstSpread = 0f, burstRecoil = 0f;
+            int burstShots = 0;
+            float burstEnd = Time.time + 1.5f;
+            while (Time.time < burstEnd && burstShots < 8)
             {
-                weapon.FireAt(tp + Vector3.up * 8f);
-                yield return new WaitForSeconds(60f / weapon.RoundsPerMinute + 0.005f);
+                if (weapon.FireAt(tp + Vector3.up * 8f)) burstShots++;
+                yield return null;
+                burstSpread = Mathf.Max(burstSpread, weapon.CurrentSpreadDeg);
+                burstRecoil = Mathf.Max(burstRecoil, motor.RecoilPitchDeg);
             }
-            float burstSpread = weapon.CurrentSpreadDeg;
-            float burstRecoil = motor.RecoilPitchDeg;
+            float tailEnd = Time.time + 0.15f; // 镜头是"先顶上去再回落"，峰值出现在最后一发之后
+            while (Time.time < tailEnd)
+            {
+                yield return null;
+                burstSpread = Mathf.Max(burstSpread, weapon.CurrentSpreadDeg);
+                burstRecoil = Mathf.Max(burstRecoil, motor.RecoilPitchDeg);
+            }
             yield return new WaitForSeconds(1.5f);
-            Log($"burst: after 8 shots spread={burstSpread:F2} deg recoilPitch={burstRecoil:F2} deg; 1.5 s later spread={weapon.CurrentSpreadDeg:F2} " +
-                $"recoilPitch={motor.RecoilPitchDeg:F2} (expect spread well above {hipSpread:F2} and recoil > 0.5, then back to {hipSpread:F2} and ~0)");
+            Log($"burst: {burstShots} shots, peak spread={burstSpread:F2} deg, peak recoilPitch={burstRecoil:F2} deg; 1.5 s later spread={weapon.CurrentSpreadDeg:F2} " +
+                $"recoilPitch={motor.RecoilPitchDeg:F2} (expect 8 shots, spread well above {hipSpread:F2}, recoil > 0.5, then back to {hipSpread:F2} and ~0)");
 
             motor.UseExternalMove = false;
         }
@@ -557,6 +568,7 @@ namespace FPSGan.Dev
             Log($"alarm B: waves +{director.WaveCount - waves0} spawned={spawned} awareOnSpawn={aware} minSpawnDistance={minSpawnDist:F1} m " +
                 $"aliveDogs={DogAI.All.Count} pending={director.Pending} (expect +1, 5 for the 2nd relay, all aware, >= 15, <= 7)");
 
+            director.CancelPending(); // 排队的增援不能在后面的探针里冒出来
             ClearDogs();
             playerHP.ResetHP();
         }

@@ -72,6 +72,7 @@ namespace FPSGan.AI
         bool knockedDown;
 
         int patrolIndex;
+        float patrolWait;
         Vector3 investigatePoint;
         float wanderTimer;
 
@@ -234,8 +235,14 @@ namespace FPSGan.AI
                 if (patrolWaypoints.Length == 0) return;
                 if (!agent.pathPending && agent.remainingDistance < 1f)
                 {
-                    patrolIndex = (patrolIndex + 1) % patrolWaypoints.Length;
-                    agent.SetDestination(patrolWaypoints[patrolIndex]);
+                    // 到点后原地站一会儿再折返：给跟在后面的玩家一个摸上来处决的窗口
+                    patrolWait += dt;
+                    if (patrolWait >= T.patrolPause)
+                    {
+                        patrolWait = 0f;
+                        patrolIndex = (patrolIndex + 1) % patrolWaypoints.Length;
+                        agent.SetDestination(patrolWaypoints[patrolIndex]);
+                    }
                 }
             }
             else
@@ -469,13 +476,23 @@ namespace FPSGan.AI
 
         void TickWindup(float dist)
         {
-            Stop(true);
-
             float remaining = T.pounceWindup - stateTimer;
             bool window = remaining <= T.parryWindowLast;
 
-            if (!window) Face(target.transform.position);
-            else if (!pounceDirLocked) LockPounceDirection(dist);
+            if (!window)
+            {
+                // 前摇前半段：边蓄力边贴近，贴到 windupCloseDistance 才站住。
+                // 如果一进前摇就原地站住，目标直线走开就永远扑不中（前摇 0.4 s 里目标已经走出 2 m）
+                bool closeEnough = dist <= T.windupCloseDistance;
+                Stop(closeEnough);
+                if (!closeEnough && OnMesh) agent.SetDestination(target.transform.position);
+                Face(target.transform.position);
+            }
+            else
+            {
+                Stop(true);
+                if (!pounceDirLocked) LockPounceDirection(dist);
+            }
 
             IsParryWindow = window && remaining > 0f;
 
@@ -561,22 +578,13 @@ namespace FPSGan.AI
             if (wasUnaware && !nowUnaware && next != DogState.Dead)
                 GameState.Instance?.NotifyDetected($"{name} ({detectReason})");
 
-            if (next != DogState.Windup && next != DogState.Pounce && next != DogState.Stunned)
-            {
-                IsParryWindow = false;
-                Stop(false);
-            }
-            if (next == DogState.Stunned)
-            {
-                IsParryWindow = false;
-                Stop(true);
-            }
-            if (next == DogState.Dead)
-            {
-                IsParryWindow = false;
-                Stop(true);
-                agent.enabled = false;
-            }
+            IsParryWindow = false; // 只有前摇的最后一段为 true，由 TickWindup 逐帧设置
+
+            // 这些状态下原地不动；前摇自己逐帧决定走不走；其余状态放行
+            bool hold = next == DogState.Alert || next == DogState.Pounce || next == DogState.Recover ||
+                        next == DogState.Stunned || next == DogState.Dead;
+            if (next != DogState.Windup) Stop(hold);
+            if (next == DogState.Dead) agent.enabled = false;
 
             StateChanged?.Invoke(this, next);
         }

@@ -1,28 +1,42 @@
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using FPSGan.Core;
 
-public static class Scaffold
+/// <summary>
+/// 关卡布局数据的"作者脚本"：LevelConfig.asset 里由 agent 维护的内容全部在这里生成。
+///
+///   LevelData.ApplyToAsset   用下面的数据覆盖 LevelConfig.asset（只改资产，不碰场景）。之后跑 BakeNav.Run 重建场景。
+///                            注意：它会覆盖你在 Inspector 里对 LevelConfig 的手改——手改过的话先把改动搬进这个文件。
+///   Scaffold.Create          从零新建 Bootstrap.unity。会覆盖现有场景，场景里有手摆内容后不要再跑。
+///
+/// 坐标系：地面 250 × 250 m，中心在原点；+z 是北。出生点在南（z = -80），A 在中（z = -10），
+/// B 在东（x = 60），C 在北（z = 60），撤离点在最北（z = 90）。
+///
+/// 留空的区域（自检在这里现造狗和油桶，不要放障碍物）：
+///   东南  x 70..125,  z -110..-30
+///   西南  x -90..-50, z -105..-70
+/// </summary>
+public static class LevelData
 {
-    const string ScenePath = "Assets/Scenes/Bootstrap.unity";
-    const string DataDir = "Assets/Data";
     const string ConfigPath = "Assets/Data/LevelConfig.asset";
 
-    public static string Create()
+    public static string ApplyToAsset()
     {
-        Directory.CreateDirectory(DataDir);
-        Directory.CreateDirectory("Assets/Scenes");
-
-        // ---- LevelConfig 数据（示意布局，用户可在 Inspector 调）----
         var cfg = AssetDatabase.LoadAssetAtPath<LevelConfig>(ConfigPath);
-        if (cfg == null)
-        {
-            cfg = ScriptableObject.CreateInstance<LevelConfig>();
-            AssetDatabase.CreateAsset(cfg, ConfigPath);
-        }
+        if (cfg == null) return "FAIL: LevelConfig.asset not found";
+        Apply(cfg);
+        EditorUtility.SetDirty(cfg);
+        AssetDatabase.SaveAssets();
+        return $"OK relays={cfg.relays.Length} obstacles={cfg.obstacles.Length} patrols={cfg.patrolRoutes.Length} " +
+               $"spawnPoints={cfg.enemySpawnPoints.Length} supplies={cfg.supplyPoints.Length} barrels={cfg.barrelPoints.Length} lights={cfg.lights.Length}";
+    }
 
+    public static void Apply(LevelConfig cfg)
+    {
+        cfg.groundSize = new Vector2(250f, 250f);
         cfg.playerSpawn = new Vector3(0, 0, -80);
         cfg.relays = new[]
         {
@@ -32,71 +46,191 @@ public static class Scaffold
         };
         cfg.exfilBeacon = new Vector3(0, 0, 90);
         cfg.landingPad = new Vector3(0, 0, 115);
-        cfg.defenseEntrances = new[]
-        {
-            new LevelConfig.PointDef { label = "West", position = new Vector3(-18, 0, 90) },
-            new LevelConfig.PointDef { label = "North", position = new Vector3(0, 0, 100) },
-            new LevelConfig.PointDef { label = "East", position = new Vector3(18, 0, 90) },
-        };
+        cfg.defenseEntrances = new[] { P("West", -18, 90), P("North", 0, 100), P("East", 18, 90) };
+
+        // 刷怪点：每个 relay 周围 15–60 m 内至少三个方向各有一个，警报波次才会从多个方向来
         cfg.enemySpawnPoints = new[]
         {
-            new LevelConfig.PointDef { label = "S1", position = new Vector3(-15, 0, -50) },
-            new LevelConfig.PointDef { label = "S2", position = new Vector3(15, 0, -50) },
-            new LevelConfig.PointDef { label = "A1", position = new Vector3(-25, 0, -5) },
-            new LevelConfig.PointDef { label = "A2", position = new Vector3(25, 0, -5) },
-            new LevelConfig.PointDef { label = "B1", position = new Vector3(50, 0, -35) },
-            new LevelConfig.PointDef { label = "B2", position = new Vector3(50, 0, -5) },
-            new LevelConfig.PointDef { label = "C1", position = new Vector3(-20, 0, 55) },
-            new LevelConfig.PointDef { label = "C2", position = new Vector3(20, 0, 55) },
-            new LevelConfig.PointDef { label = "D1", position = new Vector3(-20, 0, 75) },
-            new LevelConfig.PointDef { label = "D2", position = new Vector3(20, 0, 75) },
+            P("S1", -15, -50), P("S2", 15, -50),
+            P("A1", -25, -5), P("A2", 25, -5), P("AN", 0, 20),
+            P("B1", 50, -35), P("B2", 50, -5), P("B3", 62, 2), P("B4", 76, -36),
+            P("C1", -20, 55), P("C2", 20, 55), P("D1", -20, 75), P("D2", 20, 75),
         };
+
         cfg.supplyPoints = new[]
         {
-            new LevelConfig.PointDef { label = "A", position = new Vector3(10, 0, -10) },
-            new LevelConfig.PointDef { label = "Corridor", position = new Vector3(30, 0, 20) },
-            new LevelConfig.PointDef { label = "B", position = new Vector3(60, 0, -35) },
-            new LevelConfig.PointDef { label = "C1", position = new Vector3(-8, 0, 60) },
-            new LevelConfig.PointDef { label = "C2", position = new Vector3(8, 0, 60) },
-            new LevelConfig.PointDef { label = "Dock", position = new Vector3(0, 0, 85) },
+            P("A", 7, -12), P("Corridor", 30, 20), P("B", 60, -35),
+            P("C1", -8, 60), P("C2", 8, 60), P("Dock", 0, 85),
         };
+
         cfg.barrelPoints = new[]
         {
-            new LevelConfig.PointDef { label = "A1", position = new Vector3(-5, 0, -18) },
-            new LevelConfig.PointDef { label = "A2", position = new Vector3(6, 0, 2) },
-            new LevelConfig.PointDef { label = "A3", position = new Vector3(-8, 0, 5) },
-            new LevelConfig.PointDef { label = "B1", position = new Vector3(55, 0, -15) },
-            new LevelConfig.PointDef { label = "C1", position = new Vector3(-10, 0, 68) },
+            P("A1", -5, -18), P("A2", 6, 2), P("A3", -8, 5),
+            P("B1", 55, -15), P("C1", -10, 68), P("Yard", 16, -47),
         };
+
         cfg.lights = new[]
         {
-            new LevelConfig.LightDef { label = "SpawnWarm", position = new Vector3(0, 0, -80), blackoutable = true, range = 18, intensity = 400, color = new Color(1f, 0.75f, 0.5f) },
-            new LevelConfig.LightDef { label = "AWarm", position = new Vector3(-10, 0, -10), blackoutable = true, range = 20, intensity = 400, color = new Color(1f, 0.7f, 0.45f) },
-            new LevelConfig.LightDef { label = "AEmergency", position = new Vector3(10, 0, -10), blackoutable = false, range = 10, intensity = 80, color = new Color(1f, 0.15f, 0.1f) },
-            new LevelConfig.LightDef { label = "BCool", position = new Vector3(60, 0, -20), blackoutable = true, range = 20, intensity = 350, color = new Color(0.6f, 0.75f, 1f) },
-            new LevelConfig.LightDef { label = "CEmergency", position = new Vector3(-8, 0, 60), blackoutable = false, range = 12, intensity = 80, color = new Color(1f, 0.15f, 0.1f) },
-            new LevelConfig.LightDef { label = "Exfil", position = new Vector3(0, 0, 90), blackoutable = false, range = 25, intensity = 500, color = new Color(1f, 0.95f, 0.85f) },
-        };
-        cfg.patrolRoutes = LevelData.IntroPatrols();
-        cfg.airWaypoints = new[]
-        {
-            new Vector3(0, 8, -60), new Vector3(-20, 8, -20), new Vector3(20, 8, 20), new Vector3(0, 8, 60),
+            Light("SpawnWarm", 0, -80, true, 18, 400, new Color(1f, 0.75f, 0.5f)),
+            Light("YardWarm", 0, -45, true, 20, 350, new Color(1f, 0.72f, 0.48f)),
+            Light("AWarm", -10, -10, true, 20, 400, new Color(1f, 0.7f, 0.45f)),
+            Light("AEmergency", 10, -10, false, 10, 80, new Color(1f, 0.15f, 0.1f)),
+            Light("BCool", 60, -20, true, 20, 350, new Color(0.6f, 0.75f, 1f)),
+            Light("CCool", 0, 60, true, 20, 350, new Color(0.6f, 0.75f, 1f)),
+            Light("CEmergency", -8, 60, false, 12, 80, new Color(1f, 0.15f, 0.1f)),
+            Light("Exfil", 0, 90, false, 25, 500, new Color(1f, 0.95f, 0.85f)),
         };
 
+        // 开场巡逻（SPEC §4.1 步骤 0）：一条路线一只狗，出生在第一个点、面朝第二个点。
+        // 每条路线离出生点最近的点都 ≥ 30 m（狗的视觉距离是 25 m），或者被集装箱挡住视线。
+        cfg.patrolRoutes = new[]
+        {
+            Route("YardWest", V(-14, -52), V(-14, -32)),    // 西通道
+            Route("YardEast", V(14, -30), V(14, -52)),      // 东通道
+            Route("YardCenter", V(0, -36), V(0, -50)),      // 中通道；往南看的视线被 YardStub 挡住
+            Route("AInside", V(6, -16), V(-6, -16)),        // A 区院内，南门后面
+            Route("AWest", V(-16, -18), V(-16, 0)),         // A 区西墙外
+        };
+
+        cfg.airWaypoints = new[] { new Vector3(0, 8, -60), new Vector3(-20, 8, -20), new Vector3(20, 8, 20), new Vector3(0, 8, 60) };
+
+        cfg.obstacles = Obstacles();
+    }
+
+    // 集装箱 2.5 宽 × 2.6 高 × 12（长）或 6（短）；yaw 0 = 长边沿 z，90 = 长边沿 x。
+    static LevelConfig.ObstacleDef[] Obstacles()
+    {
+        var list = new List<LevelConfig.ObstacleDef>();
+        const LevelConfig.ObstacleKind C = LevelConfig.ObstacleKind.Container;
+        const LevelConfig.ObstacleKind W = LevelConfig.ObstacleKind.Wall;
+        const LevelConfig.ObstacleKind L = LevelConfig.ObstacleKind.LowCover;
+        const LevelConfig.ObstacleKind K = LevelConfig.ObstacleKind.Crate;
+
+        // ---- 堆场：出生点到 A 之间的三条通道，集装箱错开摆，留出换道的缺口 ----
+        list.Add(Ob("YardStub", C, 0, -64, 2.5f, 2.6f, 6, 90));       // 挡住中通道的长视线：出生点看不到里面，里面也看不到出生点
+        list.Add(Ob("YardW1", C, -7, -58, 2.5f, 2.6f, 12));           // 西 / 中通道的隔断
+        list.Add(Ob("YardW2", C, -7, -40, 2.5f, 2.6f, 12));
+        list.Add(Ob("YardE1", C, 7, -52, 2.5f, 2.6f, 12));            // 中 / 东通道的隔断
+        list.Add(Ob("YardE2", C, 7, -34, 2.5f, 2.6f, 12));
+        list.Add(Ob("YardCrossW", C, -14, -27.5f, 2.5f, 2.6f, 12, 90)); // 西通道尽头的横箱
+        list.Add(Ob("YardCrossE", C, 15, -60, 2.5f, 2.6f, 12, 90));     // 东通道入口的横箱
+        list.Add(Ob("YardOuterW", C, -22, -44, 2.5f, 2.6f, 12));
+        list.Add(Ob("YardOuterE", C, 22, -42, 2.5f, 2.6f, 12));
+        list.Add(Ob("YardLowW", L, -17.5f, -42, 3, 1.1f, 0.6f));
+        list.Add(Ob("YardLowE", L, 17.5f, -40, 3, 1.1f, 0.6f));
+        list.Add(Ob("YardLowC", L, 2.5f, -42, 0.6f, 1.1f, 3));
+        list.Add(Ob("YardCrate1", K, -3, -30, 1.3f, 1.3f, 1.3f));
+        list.Add(Ob("YardCrate2", K, 3.5f, -24, 1.3f, 1.3f, 1.3f));
+
+        // ---- A 区：围着 relay A 的院子，四面各有一个口子（南门正对中通道）----
+        list.Add(Ob("A_S1", W, -7, -20, 6, 3, 0.5f));
+        list.Add(Ob("A_S2", W, 7, -20, 6, 3, 0.5f));
+        list.Add(Ob("A_N1", W, -6.5f, 0, 7, 3, 0.5f));
+        list.Add(Ob("A_N2", W, 6.5f, 0, 7, 3, 0.5f));
+        list.Add(Ob("A_W1", W, -10, -15.5f, 0.5f, 3, 9));
+        list.Add(Ob("A_W2", W, -10, -2.5f, 0.5f, 3, 5));
+        list.Add(Ob("A_E1", W, 10, -4.5f, 0.5f, 3, 9));
+        list.Add(Ob("A_E2", W, 10, -17.5f, 0.5f, 3, 5));
+        list.Add(Ob("A_Low1", L, -3.5f, -13.5f, 3, 1.1f, 0.6f));
+        list.Add(Ob("A_Low2", L, 3.5f, -6.5f, 3, 1.1f, 0.6f));
+        list.Add(Ob("A_Crate", K, -6, -5, 1.3f, 1.3f, 1.3f));
+
+        // ---- A → B：开阔地上的零散掩体 ----
+        list.Add(Ob("AB_1", C, 24, -16, 2.5f, 2.6f, 12, 90));
+        list.Add(Ob("AB_2", C, 38, -26, 2.5f, 2.6f, 12));
+        list.Add(Ob("AB_3", C, 34, -6, 2.5f, 2.6f, 6, 60));
+        list.Add(Ob("AB_Low", L, 45, -20, 0.6f, 1.1f, 3));
+
+        // ---- B 区：配电室（没有屋顶的房间），西 / 北 / 南各一扇门，东墙是实的 ----
+        list.Add(Ob("B_W1", W, 52, -24.5f, 0.5f, 3.2f, 5));
+        list.Add(Ob("B_W2", W, 52, -15.5f, 0.5f, 3.2f, 5));
+        list.Add(Ob("B_E", W, 68, -20, 0.5f, 3.2f, 14));
+        list.Add(Ob("B_N1", W, 56, -13, 8, 3.2f, 0.5f));
+        list.Add(Ob("B_N2", W, 66, -13, 4, 3.2f, 0.5f));
+        list.Add(Ob("B_S1", W, 55, -27, 6, 3.2f, 0.5f));
+        list.Add(Ob("B_S2", W, 65, -27, 6, 3.2f, 0.5f));
+        list.Add(Ob("B_Crate", K, 56, -18.5f, 1.4f, 1.2f, 1.4f));
+        list.Add(Ob("B_Low", L, 64, -22, 0.6f, 1.1f, 3));
+
+        // ---- B ↔ C 连接通道 ----
+        list.Add(Ob("BC_1", C, 44, 4, 2.5f, 2.6f, 12, 45));
+        list.Add(Ob("BC_2", C, 24, 28, 2.5f, 2.6f, 12, 45));
+        list.Add(Ob("BC_3", C, 40, 24, 2.5f, 2.6f, 6, -30));
+        list.Add(Ob("BC_Low", L, 30, 15, 3, 1.1f, 0.6f));
+
+        // ---- A → C ----
+        list.Add(Ob("AC_1", C, -9, 20, 2.5f, 2.6f, 12, 90));
+        list.Add(Ob("AC_2", C, 10, 33, 2.5f, 2.6f, 12));
+        list.Add(Ob("AC_3", C, -7, 44, 2.5f, 2.6f, 6, 25));
+
+        // ---- C 区：通信塔下的开阔地；两侧的集装箱挡住刷怪点，敌人会从箱子后面冒出来 ----
+        list.Add(Ob("C_W", C, -15, 57, 2.5f, 2.6f, 12));
+        list.Add(Ob("C_E", C, 15, 59, 2.5f, 2.6f, 12));
+        list.Add(Ob("C_Mast", W, 2.4f, 62.4f, 1, 12, 1));             // 通信塔的占位：一根高柱子，远处就能看到 C 在哪
+        list.Add(Ob("C_Low1", L, -4, 55.5f, 3, 1.1f, 0.6f));
+        list.Add(Ob("C_Low2", L, 4, 65, 3, 1.1f, 0.6f));
+        list.Add(Ob("C_Low3", L, -5.5f, 63, 0.6f, 1.1f, 3));
+        list.Add(Ob("C_Crate", K, 5.5f, 56.5f, 1.3f, 1.3f, 1.3f));
+
+        return list.ToArray();
+    }
+
+    static Vector3 V(float x, float z) => new Vector3(x, 0f, z);
+
+    static LevelConfig.PointDef P(string label, float x, float z) =>
+        new LevelConfig.PointDef { label = label, position = new Vector3(x, 0f, z) };
+
+    static LevelConfig.PatrolRoute Route(string label, params Vector3[] waypoints) =>
+        new LevelConfig.PatrolRoute { label = label, waypoints = waypoints };
+
+    static LevelConfig.LightDef Light(string label, float x, float z, bool blackoutable, float range, float intensity, Color color) =>
+        new LevelConfig.LightDef { label = label, position = new Vector3(x, 0f, z), blackoutable = blackoutable, range = range, intensity = intensity, color = color };
+
+    static LevelConfig.ObstacleDef Ob(string label, LevelConfig.ObstacleKind kind, float x, float z,
+        float width, float height, float length, float yaw = 0f) =>
+        new LevelConfig.ObstacleDef { label = label, kind = kind, position = new Vector3(x, 0f, z), size = new Vector3(width, height, length), yaw = yaw };
+}
+
+public static class Scaffold
+{
+    const string ScenePath = "Assets/Scenes/Bootstrap.unity";
+    const string DataDir = "Assets/Data";
+    const string ConfigPath = "Assets/Data/LevelConfig.asset";
+    const string CombatPath = "Assets/Data/CombatConfig.asset";
+
+    /// <summary>从零新建 Bootstrap 场景。会覆盖现有的 Bootstrap.unity。</summary>
+    public static string Create()
+    {
+        Directory.CreateDirectory(DataDir);
+        Directory.CreateDirectory("Assets/Scenes");
+
+        var cfg = AssetDatabase.LoadAssetAtPath<LevelConfig>(ConfigPath);
+        if (cfg == null)
+        {
+            cfg = ScriptableObject.CreateInstance<LevelConfig>();
+            AssetDatabase.CreateAsset(cfg, ConfigPath);
+        }
+        LevelData.Apply(cfg);
         EditorUtility.SetDirty(cfg);
+
+        var combat = AssetDatabase.LoadAssetAtPath<CombatConfig>(CombatPath);
+        if (combat == null)
+        {
+            combat = ScriptableObject.CreateInstance<CombatConfig>();
+            AssetDatabase.CreateAsset(combat, CombatPath);
+        }
         AssetDatabase.SaveAssets();
 
-        // ---- Bootstrap 场景（新建空场景，不碰 OutdoorsScene）----
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var root = new GameObject("SceneBuilder");
-        var gs = root.AddComponent<GameState>();
+        root.AddComponent<GameState>();
         var sb = root.AddComponent<SceneBuilder>();
         sb.SetConfig(cfg);
+        sb.SetCombatConfig(combat);
         sb.Build(true);
         EditorSceneManager.SaveScene(scene, ScenePath);
 
-        // ---- 注册到 Build Settings ----
-        var scenes = new System.Collections.Generic.List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+        var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
         if (!scenes.Exists(s => s.path == ScenePath))
         {
             scenes.Add(new EditorBuildSettingsScene(ScenePath, true));
@@ -104,37 +238,6 @@ public static class Scaffold
         }
 
         AssetDatabase.Refresh();
-        return $"OK scene={ScenePath} config={ConfigPath} relays={cfg.relays.Length} lights={cfg.lights.Length}";
-    }
-}
-
-/// <summary>
-/// 关卡数据里由 agent 维护的部分。只改 LevelConfig 资产，不碰场景。
-/// 开场巡逻（SPEC §4.1 步骤 0）：一条路线一只狗；所有路线点离出生点 (0,-80) 都在 30 m 以上，
-/// 超出狗的 25 m 视觉距离，保证出生点是安全的。
-/// </summary>
-public static class LevelData
-{
-    public static LevelConfig.PatrolRoute[] IntroPatrols() => new[]
-    {
-        Route("Intro1", new Vector3(-14, 0, -50), new Vector3(-14, 0, -34)),
-        Route("Intro2", new Vector3(14, 0, -36), new Vector3(14, 0, -52)),
-        Route("Intro3", new Vector3(-8, 0, -26), new Vector3(8, 0, -26)),
-        Route("A1", new Vector3(-22, 0, -14), new Vector3(-8, 0, -20)),
-        Route("A2", new Vector3(22, 0, -8), new Vector3(8, 0, -2)),
-    };
-
-    static LevelConfig.PatrolRoute Route(string label, params Vector3[] waypoints) =>
-        new LevelConfig.PatrolRoute { label = label, waypoints = waypoints };
-
-    /// <summary>只更新现有 LevelConfig 资产里的巡逻路线，其他字段不动。</summary>
-    public static string ApplyIntroPatrols()
-    {
-        var cfg = AssetDatabase.LoadAssetAtPath<LevelConfig>("Assets/Data/LevelConfig.asset");
-        if (cfg == null) return "FAIL: LevelConfig.asset not found";
-        cfg.patrolRoutes = IntroPatrols();
-        EditorUtility.SetDirty(cfg);
-        AssetDatabase.SaveAssets();
-        return $"OK patrolRoutes={cfg.patrolRoutes.Length}";
+        return $"OK scene={ScenePath} relays={cfg.relays.Length} obstacles={cfg.obstacles.Length}";
     }
 }

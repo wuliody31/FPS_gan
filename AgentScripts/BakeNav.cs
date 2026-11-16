@@ -8,10 +8,13 @@ using FPSGan.Core;
 /// 重建 Bootstrap 场景里 SceneBuilder 的 "Generated" 子树并重新烘焙 NavMesh，然后保存场景。
 /// 只动 Generated 子树；场景里手摆的其他物体不碰。
 /// 如果当前打开的是别的场景且有未保存的改动，拒绝执行（切场景会丢掉那些改动）。
+/// CombatConfig.asset 不存在时按代码默认值新建；已存在就原样使用，不覆盖。
 /// </summary>
 public static class BakeNav
 {
     const string ScenePath = "Assets/Scenes/Bootstrap.unity";
+    const string LevelPath = "Assets/Data/LevelConfig.asset";
+    const string CombatPath = "Assets/Data/CombatConfig.asset";
 
     public static string Run()
     {
@@ -26,17 +29,32 @@ public static class BakeNav
 
         var go = GameObject.Find("SceneBuilder");
         if (go == null) return "FAIL: no SceneBuilder object in scene";
+        var level = AssetDatabase.LoadAssetAtPath<LevelConfig>(LevelPath);
+        if (level == null) return "FAIL: LevelConfig.asset not found";
+
+        bool createdCombat = false;
+        var combat = AssetDatabase.LoadAssetAtPath<CombatConfig>(CombatPath);
+        if (combat == null)
+        {
+            combat = ScriptableObject.CreateInstance<CombatConfig>();
+            AssetDatabase.CreateAsset(combat, CombatPath);
+            AssetDatabase.SaveAssets();
+            createdCombat = true;
+        }
+
         var sb = go.GetComponent<SceneBuilder>();
-        sb.SetConfig(AssetDatabase.LoadAssetAtPath<LevelConfig>("Assets/Data/LevelConfig.asset"));
+        sb.SetConfig(level);
+        sb.SetCombatConfig(combat);
         sb.Build(true);
+        EditorUtility.SetDirty(sb);
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene, ScenePath);
         AssetDatabase.Refresh();
 
         var tri = NavMesh.CalculateTriangulation();
         var gen = GameObject.Find("Generated");
-        int rootCount = scene.rootCount;
         return $"gen={(gen != null)} children={(gen != null ? gen.transform.childCount : -1)} " +
-               $"navVerts={tri.vertices.Length} navTris={tri.indices.Length / 3} sceneRoots={rootCount}";
+               $"navVerts={tri.vertices.Length} navTris={tri.indices.Length / 3} sceneRoots={scene.rootCount} " +
+               $"combatConfig={(createdCombat ? "created" : "existing")}";
     }
 }

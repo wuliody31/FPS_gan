@@ -93,7 +93,10 @@ namespace FPSGan.Core
 
         [Header("基础")]
         public float maxHP = 60f;
-        public float patrolSpeed = 2.5f;
+        [Tooltip("巡逻速度。要低于玩家的蹲行速度（2.5），否则蹲着永远追不上去处决")]
+        public float patrolSpeed = 1.8f;
+        [Tooltip("巡逻到路点后原地停多久再折返")]
+        public float patrolPause = 2f;
         [Tooltip("追击速度。要高于玩家的冲刺速度（7），否则转身就跑就能甩掉，没有压迫感")]
         public float chaseSpeed = 8.5f;
         [Tooltip("起步 / 刹车的加速度。Unity 默认 8，狗要一秒才能跑起来，显得迟钝")]
@@ -103,6 +106,8 @@ namespace FPSGan.Core
         [Header("扑咬")]
         [Tooltip("多近开始前摇。要小于猛击的实际够得着距离（约 2.9 m），否则站着弹反够不着")]
         public float pounceRange = 2.6f;
+        [Tooltip("前摇的前半段会继续贴近目标，贴到这个距离才站住。目标一直后退时靠它才扑得中")]
+        public float windupCloseDistance = 1.8f;
         public float pounceWindup = 0.4f;
         [Tooltip("前摇的最后这段时间是弹反窗口；扑咬方向也在窗口开始时锁定，之后横移可以躲开")]
         public float parryWindowLast = 0.2f;
