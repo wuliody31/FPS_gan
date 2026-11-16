@@ -17,7 +17,8 @@ namespace FPSGan.AI
     ///   枪声 / 爆炸：立刻确认
     /// 靠自己的感官确认目标的狗会嚎叫，把附近还没察觉的同伴一起叫来。
     ///
-    /// 扑咬：前摇的最后一段是弹反窗口，窗口开始时锁定扑咬方向（按目标当时的速度预判落点），
+    /// 扑咬：在几米外停下蓄力（头灯橙色渐亮），前摇的后一半是弹反窗口（头部闪白），
+    /// 窗口开始时锁定扑咬方向（按目标当时的速度预判落点）。
     /// 所以一直朝一个方向跑躲不掉，要在头部闪白之后变向、急停，或者用猛击弹反。
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent), typeof(Health))]
@@ -36,6 +37,8 @@ namespace FPSGan.AI
         public static readonly List<DogAI> All = new List<DogAI>();
         public static event System.Action<DogAI, DogState> StateChanged;
         public static event System.Action<DogAI> Howled;
+        /// <summary>某只狗的弹反窗口刚刚打开（头部闪白的那一刻）。</summary>
+        public static event System.Action<DogAI> ParryWindowOpened;
 
         public DogState State { get; private set; } = DogState.Patrol;
         public bool IsParryWindow { get; private set; }
@@ -46,6 +49,10 @@ namespace FPSGan.AI
         /// <summary>视觉警觉度 0–1，涨满即确认目标。</summary>
         public float Suspicion { get; private set; }
         public Health Target => target;
+        /// <summary>扑咬前摇走到哪了，0–1；不在前摇中为 0。HUD 的弹反时机条用。</summary>
+        public float WindupProgress => State == DogState.Windup ? Mathf.Clamp01(stateTimer / Mathf.Max(0.01f, T.pounceWindup)) : 0f;
+        /// <summary>弹反窗口从前摇的哪个比例开始（比如 0.5 = 后一半）。</summary>
+        public float ParryWindowStart01 => 1f - Mathf.Clamp01(T.parryWindowLast / Mathf.Max(0.01f, T.pounceWindup));
         /// <summary>是怎么发现目标的：vision / footsteps / loud / hit / pack / alarm。</summary>
         public string DetectReason => detectReason;
 
@@ -77,6 +84,7 @@ namespace FPSGan.AI
         float wanderTimer;
 
         Vector3 pounceDir;
+        float pounceTime;
         bool pounceDirLocked;
         bool pounceHit;
 
@@ -93,6 +101,7 @@ namespace FPSGan.AI
             All.Clear();
             StateChanged = null;
             Howled = null;
+            ParryWindowOpened = null;
         }
 
         void Awake()
@@ -195,6 +204,8 @@ namespace FPSGan.AI
                     TickPounce(dt);
                     break;
                 case DogState.Recover:
+                    // 扑完往后跳开，退到蓄力距离再来下一次。不退的话它会贴在目标脸上连续出手，玩家看不清也来不及反应
+                    BackOff(dist, dt);
                     if (stateTimer >= T.recoverTime) EnterChase();
                     break;
                 case DogState.Stunned:
@@ -486,6 +497,7 @@ namespace FPSGan.AI
                 bool closeEnough = dist <= T.windupCloseDistance;
                 Stop(closeEnough);
                 if (!closeEnough && OnMesh) agent.SetDestination(target.transform.position);
+                else BackOff(dist, Time.deltaTime); // 目标自己贴上来了：边蓄力边退回蓄力距离
                 Face(target.transform.position);
             }
             else
@@ -504,16 +516,42 @@ namespace FPSGan.AI
             }
         }
 
+        /// <summary>离目标比蓄力距离近时往后退（沿 NavMesh，退不动就算了），始终面朝目标。</summary>
+        void BackOff(float dist, float dt)
+        {
+            if (dist >= T.windupCloseDistance - 0.3f || !OnMesh) return;
+            Vector3 away = transform.position - target.transform.position;
+            away.y = 0f;
+            if (away.sqrMagnitude < 0.0001f) away = -transform.forward;
+            agent.Move(away.normalized * (T.backOffSpeed * dt));
+            Face(target.transform.position);
+        }
+
         /// <summary>弹反窗口开始的那一刻锁定方向：按目标当时的速度预判扑到时它会在哪。之后目标变向就扑空。</summary>
         void LockPounceDirection(float dist)
         {
             pounceDirLocked = true;
-            float travel = T.parryWindowLast + dist / Mathf.Max(1f, T.pounceLungeSpeed);
-            Vector3 aim = target.transform.position + targetVelocity * (T.pounceLead * travel);
-            Vector3 dir = aim - transform.position;
-            dir.y = 0f;
+
+            // 求拦截点：目标按当前速度匀速走，狗再蓄力 w 秒后以速度 s 扑出去，两者在 t 秒后相遇
+            //   |r + v·t| = s·(t − w)   →   (v·v − s²)·t² + 2(r·v + s²·w)·t + (r·r − s²·w²) = 0
+            // 只按"当前距离"估飞行时间的话，目标直线走开就永远差一截（蓄力的这段时间它又走远了）
+            Vector3 r = target.transform.position - transform.position;
+            r.y = 0f;
+            Vector3 v = targetVelocity * T.pounceLead;
+            float s = Mathf.Max(1f, T.pounceLungeSpeed), w = T.parryWindowLast;
+            float a = Vector3.Dot(v, v) - s * s;
+            float b = 2f * (Vector3.Dot(r, v) + s * s * w);
+            float c = Vector3.Dot(r, r) - s * s * w * w;
+            float disc = b * b - 4f * a * c;
+            float t = a < -0.01f && disc >= 0f ? (-b - Mathf.Sqrt(disc)) / (2f * a) : w + r.magnitude / s;
+
+            Vector3 dir = r + v * Mathf.Max(t, w);
+            // 扑咬有最远距离：目标全速跑开时够不着，这是留给玩家的出路（代价是没法好好开枪）
+            float reach = Mathf.Min(dir.magnitude, T.pounceMaxDistance) + 0.8f;
+            pounceTime = Mathf.Max(T.pounceDuration, reach / s);
             pounceDir = dir.sqrMagnitude > 0.0001f ? dir.normalized : transform.forward;
             transform.rotation = Quaternion.LookRotation(pounceDir);
+            ParryWindowOpened?.Invoke(this);
         }
 
         void TickPounce(float dt)
@@ -537,7 +575,7 @@ namespace FPSGan.AI
                 }
             }
 
-            if (stateTimer > T.pounceDuration)
+            if (stateTimer > pounceTime)
             {
                 cooldownTimer = T.cooldown;
                 SetState(DogState.Recover);

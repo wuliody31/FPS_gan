@@ -57,6 +57,10 @@ namespace FPSGan.Dev
 
         static void Log(string msg) => Debug.Log("[SELFTEST] " + msg);
 
+        // 期望值跟着配置走：调了数值不用回来改自检
+        PlayerTuning P => weapon.config != null ? weapon.config.player : PlayerTuning.Default;
+        DogTuning D => weapon.config != null ? weapon.config.dog : DogTuning.Default;
+
         IEnumerator Start()
         {
             DontDestroyOnLoad(gameObject); // 最后要测"重开"，自检物体得活过场景重载
@@ -106,6 +110,14 @@ namespace FPSGan.Dev
         }
 
         static Vector3 Ground(float x, float z) => new Vector3(x, 0f, z);
+
+        /// <summary>截一张带 HUD 的游戏画面到 Screenshots/，给人看"长什么样"（帧末才真正写盘）。</summary>
+        static void Shot(string fileName)
+        {
+            string dir = System.IO.Path.Combine(Application.dataPath, "..", "Screenshots");
+            System.IO.Directory.CreateDirectory(dir);
+            ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, fileName));
+        }
 
         static Vector3 Center(Component c)
         {
@@ -315,14 +327,22 @@ namespace FPSGan.Dev
             motor.ExternalMove = Vector3.zero;
             Log($"move: {Vector3.Distance(start, player.transform.position):F2} m in 1 s (expect ~{motor.WalkSpeed})");
 
-            // 开镜
+            // 开镜。前方 18 m 放一个不参与玩法的柱子，截图时有个参照物
+            var marker = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            marker.name = "AimMarker";
+            marker.transform.position = player.transform.position + player.transform.forward * 18f + Vector3.up;
+            Destroy(marker.GetComponent<Collider>());
             yield return new WaitForSeconds(1.5f); // 等扩散恢复
             float hipSpread = weapon.CurrentSpreadDeg;
             float hipFov = weapon.cam.fieldOfView;
+            Shot("selftest_hip.png");
+            yield return null;
             weapon.ExternalAim = true;
             yield return new WaitForSeconds(0.4f);
             float adsSpread = weapon.CurrentSpreadDeg;
             float adsFov = weapon.cam.fieldOfView;
+            Shot("selftest_ads.png");
+            yield return null;
             start = player.transform.position;
             motor.ExternalMove = Vector3.forward;
             yield return new WaitForSeconds(1f);
@@ -331,7 +351,7 @@ namespace FPSGan.Dev
             weapon.ExternalAim = false;
             yield return new WaitForSeconds(0.4f);
             Log($"ads: spread {hipSpread:F2}->{adsSpread:F2} deg, fov {hipFov:F0}->{adsFov:F0}, aimBlend back to {weapon.AimBlend:F1}, " +
-                $"moved {adsMove:F2} m in 1 s while aiming (expect 1.20->0.60, 60->40, 0.0, ~{motor.AimMoveSpeed})");
+                $"moved {adsMove:F2} m in 1 s while aiming (expect {P.hipSpreadDeg:F2}->{P.hipSpreadDeg * P.adsSpreadMultiplier:F2}, 60->{P.adsFov:F0}, 0.0, ~{motor.AimMoveSpeed})");
 
             // 连射：扩散变大、镜头上跳；停火后都恢复。
             // 逐帧取峰值：两发之间扩散和后坐力都在回落，只在某一刻采一次会低估
@@ -340,7 +360,7 @@ namespace FPSGan.Dev
             float burstEnd = Time.time + 1.5f;
             while (Time.time < burstEnd && burstShots < 8)
             {
-                if (weapon.FireAt(tp + Vector3.up * 8f)) burstShots++;
+                if (weapon.FireAt(tp + Vector3.up * 8f) && ++burstShots == 6) Shot("selftest_burst.png");
                 yield return null;
                 burstSpread = Mathf.Max(burstSpread, weapon.CurrentSpreadDeg);
                 burstRecoil = Mathf.Max(burstRecoil, motor.RecoilPitchDeg);
@@ -354,9 +374,10 @@ namespace FPSGan.Dev
             }
             yield return new WaitForSeconds(1.5f);
             Log($"burst: {burstShots} shots, peak spread={burstSpread:F2} deg, peak recoilPitch={burstRecoil:F2} deg; 1.5 s later spread={weapon.CurrentSpreadDeg:F2} " +
-                $"recoilPitch={motor.RecoilPitchDeg:F2} (expect 8 shots, spread well above {hipSpread:F2}, recoil > 0.5, then back to {hipSpread:F2} and ~0)");
+                $"recoilPitch={motor.RecoilPitchDeg:F2} (expect 8 shots, spread well above {hipSpread:F2}, recoil > 2, then back to {hipSpread:F2} and ~0)");
 
             motor.UseExternalMove = false;
+            Destroy(marker);
         }
 
         // ---------- 4. 狗：视觉发现 → 绕侧 → 扑咬 → 弹反 → 处决 ----------
@@ -390,10 +411,59 @@ namespace FPSGan.Dev
 
             Log($"dogs: states=[{string.Join(",", seen)}] detectedBy={(dog != null ? dog.DetectReason : "?")} parryWindow={parrySeen} " +
                 $"pounces={pounces} playerHP {hp0}->{playerHP.currentHP} " +
-                $"(expect Patrol,Alert,Chase,Flank,Windup,Pounce,Recover; vision; True; HP loss = 20 per pounce that lands)");
+                $"(expect Patrol,Alert,Chase,Flank,Windup,Pounce,Recover; vision; True; HP loss = {D.pounceDamage} per pounce that lands)");
 
             if (dog != null) yield return ParryProbe(dog);
             ClearDogs();
+            yield return LateParryProbe();
+            ClearDogs();
+        }
+
+        /// <summary>
+        /// "按晚了"的弹反：等到弹反窗口快结束（离起跳不到 0.06 s）才按 V。猛击有 0.15 s 前摇，等它落下狗早就起跳了；
+        /// 弹反在按下的那一刻就生效，所以狗应该当场被打翻，玩家不掉血。
+        /// </summary>
+        IEnumerator LateParryProbe()
+        {
+            yield return new WaitForSeconds(P.slamCooldown + 0.2f); // 上一个探针刚用过猛击
+            playerHP.ResetHP();
+            Vector3 pp = Ground(100f, -60f);
+            Vector3 dp = Ground(100f, -50f);
+            PlacePlayer(pp, dp);
+            var dog = Spawn(dp, pp - dp);
+            int perfect0 = melee.PerfectSlams;
+
+            bool pressed = false, launchedBeforeResolve = false, shot = false;
+            float distAtWindow = -1f;
+            float deadline = Time.time + 8f;
+            while (Time.time < deadline && dog != null)
+            {
+                if (dog.IsParryWindow && !shot)
+                {
+                    shot = true;
+                    distAtWindow = Vector3.Distance(dog.transform.position, player.transform.position);
+                    Shot("selftest_parry.png");
+                }
+                if (dog.IsParryWindow && dog.WindupProgress >= 0.93f)
+                {
+                    Vector3 to = dog.transform.position - player.transform.position;
+                    to.y = 0f;
+                    player.transform.rotation = Quaternion.LookRotation(to);
+                    pressed = melee.TrySlam();
+                    break;
+                }
+                yield return null;
+            }
+            float waitEnd = Time.time + 0.6f;
+            while (Time.time < waitEnd && dog != null)
+            {
+                if (melee.IsWindup && dog.State == DogAI.DogState.Pounce) launchedBeforeResolve = true;
+                yield return null;
+            }
+
+            Log($"parry late: firstWindupDistance={distAtWindow:F2} m pressed={pressed} dogLeaptBeforeSlamLanded={launchedBeforeResolve} " +
+                $"knockedDown={(dog != null && dog.IsKnockedDown)} perfectSlams +{melee.PerfectSlams - perfect0} playerHP {playerHP.currentHP} " +
+                $"(expect ~{D.windupCloseDistance} m, True, False = knocked down the instant V was pressed, True, +1, HP 100)");
         }
 
         /// <summary>等到弹反窗口出现的那一帧，在原地出猛击：验证"够得着 → 打翻 → 可处决 → 处决返弹"。</summary>
@@ -458,7 +528,7 @@ namespace FPSGan.Dev
                 Vector3 side = Vector3.Cross(Vector3.up, (player.transform.position - dog.transform.position).normalized);
                 Vector3 to = player.transform.position + side * 3.5f;
                 motor.Teleport(new Vector3(to.x, 0.1f, to.z));
-                yield return new WaitForSeconds(0.8f);
+                yield return new WaitForSeconds(D.parryWindowLast + D.pounceDuration + 0.4f);
             }
             Log($"dodge A: windowCaught={caught} sidestep 3.5 m after the flash -> playerHP {playerHP.currentHP} (expect True, 100 = pounce missed)");
             ClearDogs();
@@ -483,7 +553,7 @@ namespace FPSGan.Dev
             motor.ExternalMove = Vector3.zero;
             motor.UseExternalMove = false;
             Log($"dodge B: strafing in a straight line, pounceHappened={pounced} playerHP {playerHP.currentHP} " +
-                $"(expect True, 80 = the pounce led the target and landed)");
+                $"(expect True, {100f - D.pounceDamage} = the pounce led the target and landed)");
             ClearDogs();
             playerHP.ResetHP();
         }

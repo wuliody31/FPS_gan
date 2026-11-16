@@ -335,7 +335,15 @@ namespace FPSGan.Core
             var gunMetal = Mat(new Color(0.2f, 0.2f, 0.22f), 0f, 0.45f);
             ViewPart(view, "Body", new Vector3(0f, 0f, 0f), new Vector3(0.05f, 0.075f, 0.36f), gunMetal);
             ViewPart(view, "Barrel", new Vector3(0f, 0.01f, 0.27f), new Vector3(0.024f, 0.024f, 0.2f), gunMetal);
-            ViewPart(view, "Sight", new Vector3(0f, 0.052f, 0f), new Vector3(0.02f, 0.03f, 0.06f), gunMetal);
+            // 准镜：一个方框。开镜时 Weapon 把枪模移到 viewAdsPosition，框的中心正好落在屏幕中心，
+            // 透过框看到的就是瞄准点（红点由 HUD 画）
+            const float sightY = 0.066f, sightZ = -0.06f;
+            var sightMetal = Mat(new Color(0.3f, 0.3f, 0.33f), 0f, 0.3f);
+            ViewPart(view, "SightMount", new Vector3(0f, 0.042f, sightZ), new Vector3(0.03f, 0.009f, 0.05f), sightMetal);
+            ViewPart(view, "SightBottom", new Vector3(0f, sightY - 0.0205f, sightZ), new Vector3(0.049f, 0.003f, 0.01f), sightMetal);
+            ViewPart(view, "SightTop", new Vector3(0f, sightY + 0.0205f, sightZ), new Vector3(0.049f, 0.003f, 0.01f), sightMetal);
+            ViewPart(view, "SightLeft", new Vector3(-0.023f, sightY, sightZ), new Vector3(0.003f, 0.044f, 0.01f), sightMetal);
+            ViewPart(view, "SightRight", new Vector3(0.023f, sightY, sightZ), new Vector3(0.003f, 0.044f, 0.01f), sightMetal);
             ViewPart(view, "Magazine", new Vector3(0f, -0.08f, 0.04f), new Vector3(0.036f, 0.11f, 0.06f), gunMetal);
             ViewPart(view, "Stock", new Vector3(0f, -0.015f, -0.23f), new Vector3(0.04f, 0.085f, 0.1f), gunMetal);
 
@@ -347,6 +355,7 @@ namespace FPSGan.Core
             weapon.config = combat;
             weapon.cam = cam;
             weapon.viewModel = view;
+            weapon.viewAdsPosition = new Vector3(0f, -sightY, 0.42f);
             weapon.muzzle = muzzle;
 
             playerRoot.AddComponent<MeleeSlam>().config = combat;

@@ -32,13 +32,17 @@ MonoBehaviour:
     bloomPerShot: 0.4
     bloomMax: 3
     bloomRecovery: 2.5
-    adsFov: 40
+    adsFov: 33
     adsTime: 0.15
-    recoilPitch: 0.7
-    recoilYaw: 0.3
+    recoilPitch: 1.1
+    recoilYaw: 0.45
     adsRecoilMultiplier: 0.65
-    recoilReturn: 9
-    slamRange: 2.2
+    recoilReturn: 4
+    recoilPermanentFraction: 0.2
+    recoilMaxClimb: 10
+    recoilRoll: 0.5
+    fovKick: 1.2
+    slamRange: 2.8
     slamWindup: 0.15
     slamDamage: 25
     slamCooldown: 2
@@ -58,17 +62,19 @@ MonoBehaviour:
     chaseSpeed: 9.5
     acceleration: 30
     angularSpeed: 540
-    pounceRange: 2.6
-    windupCloseDistance: 1.8
-    pounceWindup: 0.4
-    parryWindowLast: 0.2
-    pounceDamage: 20
+    pounceRange: 4.2
+    windupCloseDistance: 3.2
+    pounceWindup: 0.8
+    parryWindowLast: 0.4
+    pounceDamage: 15
     pounceLungeSpeed: 13
     pounceDuration: 0.35
+    pounceMaxDistance: 7
     pounceHitRadius: 1.2
     pounceLead: 1
-    recoverTime: 0.6
-    cooldown: 1.2
+    recoverTime: 0.5
+    backOffSpeed: 6
+    cooldown: 0.8
     staggerDamage: 18
     staggerTime: 0.3
     staggerImmunity: 2.5

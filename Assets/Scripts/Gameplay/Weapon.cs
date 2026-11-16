@@ -20,6 +20,8 @@ namespace FPSGan.Gameplay
         public Camera cam;
         [Tooltip("第一人称枪模的根（可空）。开镜时移到屏幕中央，开火时后坐")]
         public Transform viewModel;
+        [Tooltip("开镜时枪模相对相机的位置：让准镜框的中心正好落在屏幕中心")]
+        public Vector3 viewAdsPosition = new Vector3(0f, -0.085f, 0.4f);
         public LayerMask hitMask = ~0;
 
         public int MagAmmo { get; private set; }
@@ -60,6 +62,7 @@ namespace FPSGan.Gameplay
         float hipFov;
         Vector3 viewHipPos;
         float viewKick;
+        float fovKick;
         bool automated;
         bool dryFireLatch;
 
@@ -127,17 +130,19 @@ namespace FPSGan.Gameplay
         void UpdateView(float dt)
         {
             float k = Mathf.SmoothStep(0f, 1f, AimBlend);
-            if (cam != null && hipFov > 1f) cam.fieldOfView = Mathf.Lerp(hipFov, T.adsFov, k);
+            fovKick = Mathf.MoveTowards(fovKick, 0f, dt * 14f);
+            if (cam != null && hipFov > 1f) cam.fieldOfView = Mathf.Lerp(hipFov, T.adsFov, k) + fovKick;
 
             if (viewModel == null) return;
-            viewKick = Mathf.MoveTowards(viewKick, 0f, dt * 0.6f);
-            // 开镜：枪移到屏幕正中，照门顶端落在准星下方一点
-            Vector3 adsPos = new Vector3(0f, viewHipPos.y + 0.09f, viewHipPos.z - 0.06f);
-            Vector3 pos = Vector3.Lerp(viewHipPos, adsPos, k);
+            viewKick = Mathf.MoveTowards(viewKick, 0f, dt * 0.45f);
+            // 开镜：枪移到屏幕正中，准镜框套住准星
+            Vector3 pos = Vector3.Lerp(viewHipPos, viewAdsPosition, k);
             pos.z -= viewKick;
             // 换弹：枪往下沉再抬起来
             if (IsReloading) pos.y -= 0.18f * Mathf.Sin(Mathf.PI * ReloadProgress);
             viewModel.localPosition = pos;
+            // 开火：枪口上抬。开镜时幅度小一些，免得准镜框跳出视野
+            viewModel.localRotation = Quaternion.Euler(-viewKick * Mathf.Lerp(110f, 40f, k), 0f, 0f);
         }
 
         public void StartReload()
@@ -223,7 +228,8 @@ namespace FPSGan.Gameplay
             float recoilScale = Mathf.Lerp(1f, T.adsRecoilMultiplier, AimBlend);
             if (motor != null)
                 motor.AddRecoil(T.recoilPitch * recoilScale, Random.Range(-T.recoilYaw, T.recoilYaw) * recoilScale);
-            viewKick = Mathf.Min(0.07f, viewKick + 0.035f);
+            viewKick = Mathf.Min(0.09f, viewKick + 0.045f);
+            fovKick = T.fovKick;
 
             Tracer?.Invoke(muzzle != null ? muzzle.position : origin, end);
             Fired?.Invoke();

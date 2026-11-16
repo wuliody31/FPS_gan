@@ -55,8 +55,8 @@ namespace FPSGan
         public float burstPause = 0.25f;
         [Tooltip("看到扑咬前摇后尝试弹反的概率")]
         [Range(0f, 1f)] public float parrySkill = 0.5f;
-        [Tooltip("看到前摇到按下猛击的反应时间")]
-        public float parryReaction = 0.12f;
+        [Tooltip("看到狗头闪白到按下 V 的反应时间（普通人约 0.25 s）")]
+        public float parryReaction = 0.25f;
         public float stimBelowHP = 50f;
         public int resupplyBelowAmmo = 45;
 
@@ -176,6 +176,7 @@ namespace FPSGan
             playerHP.Damaged += (dmg, remaining) => { damageTaken += dmg; hitsTaken++; };
             weapon.Hit += (target, dealt) => shotsHit++;
             DogAI.StateChanged += OnDogState;
+            DogAI.ParryWindowOpened += OnParryWindow;
             SupplyCrate.Opened += c => cratesOpened++;
             gs.PhaseChanged += phase => Log(phase == GameState.Phase.Relay && gs.StealthBrokenTime >= 0f
                 ? $"[PHASE] {phase} (stealth broken by {gs.StealthBrokenBy})"
@@ -196,15 +197,17 @@ namespace FPSGan
         void OnDogState(DogAI dog, DogAI.DogState state)
         {
             if (state == DogAI.DogState.Dead) dogsKilled++;
-            if (finished || !bound || player == null) return;
+        }
 
-            // 看到冲着自己来的扑咬前摇：按概率决定要不要弹反，过一个反应时间再出手
-            if (state == DogAI.DogState.Windup && dog.Target == playerHP && parryDog == null &&
-                melee != null && melee.CooldownRemaining <= 0f && Random.value < parrySkill)
-            {
-                parryDog = dog;
-                parryAt = Time.time + parryReaction;
-            }
+        /// <summary>看到冲着自己来的狗头部闪白：按概率决定要不要弹反，过一个反应时间再按 V。</summary>
+        void OnParryWindow(DogAI dog)
+        {
+            if (finished || !bound || player == null) return;
+            if (dog.Target != playerHP || parryDog != null) return;
+            if (melee == null || melee.CooldownRemaining > 0f || Random.value >= parrySkill) return;
+            if (FlatDistance(player.transform.position, dog.transform.position) > melee.ParryRange - 0.5f) return; // 够不着就不白挥
+            parryDog = dog;
+            parryAt = Time.time + parryReaction;
         }
 
         // ---------- 驱动 ----------
@@ -288,7 +291,7 @@ namespace FPSGan
 
             // 贴近了就边打边退（腰射）；远处站住开镜打
             float dist = FlatDistance(player.transform.position, pos);
-            bool kiting = dist < kiteDistance;
+            bool kiting = dist < kiteDistance && parryDog == null; // 准备弹反时站住别退
             if (kiting)
             {
                 Vector3 away = player.transform.position - pos;
@@ -322,7 +325,7 @@ namespace FPSGan
             if (Time.time < parryAt) return;
             var dog = parryDog;
             parryDog = null;
-            if (dog == null || dog.State != DogAI.DogState.Windup) return;
+            if (dog == null || dog.State == DogAI.DogState.Dead) return;
             Face(dog.transform.position);
             if (melee.TrySlam()) parryAttempts++;
         }

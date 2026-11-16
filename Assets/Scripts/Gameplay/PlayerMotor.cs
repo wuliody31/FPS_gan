@@ -33,6 +33,8 @@ namespace FPSGan.Gameplay
         bool automated;
         Vector2 recoil;        // 当前镜头偏移（x = yaw，y = pitch，度）
         Vector2 recoilTarget;  // 后坐力的目标偏移，持续向 0 回落
+        float roll;            // 每发的左右晃动（度），很快衰减
+        float rollTarget;
 
         public bool IsSprinting { get; private set; }
         public bool IsCrouching { get; private set; }
@@ -116,8 +118,10 @@ namespace FPSGan.Gameplay
             // 后坐力：快速顶到目标偏移，目标再慢慢回到 0
             recoilTarget = Vector2.Lerp(recoilTarget, Vector2.zero, T.recoilReturn * dt);
             recoil = Vector2.Lerp(recoil, recoilTarget, 30f * dt);
+            rollTarget = Mathf.Lerp(rollTarget, 0f, 14f * dt);
+            roll = Mathf.Lerp(roll, rollTarget, 40f * dt);
             if (cameraPivot != null)
-                cameraPivot.localRotation = Quaternion.Euler(pitch - recoil.y, recoil.x, 0f);
+                cameraPivot.localRotation = Quaternion.Euler(pitch - recoil.y, recoil.x, roll);
 
             if (automated) kb = null; // 自检 / bot 在跑时不读真实键盘
 
@@ -169,8 +173,13 @@ namespace FPSGan.Gameplay
         /// <summary>开火时由 Weapon 调用：镜头上跳 pitchDeg、左右偏 yawDeg（度）。</summary>
         public void AddRecoil(float pitchDeg, float yawDeg)
         {
-            recoilTarget.y = Mathf.Min(recoilTarget.y + pitchDeg, 8f);
-            recoilTarget.x = Mathf.Clamp(recoilTarget.x + yawDeg, -3f, 3f);
+            // 一部分上跳不回正，要玩家自己压枪。自动化运行时没人压枪，全部走会回正的那部分
+            float permanent = automated ? 0f : pitchDeg * T.recoilPermanentFraction;
+            pitch = Mathf.Clamp(pitch - permanent, -pitchLimit, pitchLimit);
+
+            recoilTarget.y = Mathf.Min(recoilTarget.y + pitchDeg - permanent, T.recoilMaxClimb);
+            recoilTarget.x = Mathf.Clamp(recoilTarget.x + yawDeg, -4f, 4f);
+            rollTarget = Random.Range(-T.recoilRoll, T.recoilRoll);
         }
 
         void OnDied()

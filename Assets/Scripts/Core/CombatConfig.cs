@@ -54,22 +54,35 @@ namespace FPSGan.Core
         public float bloomRecovery = 2.5f;
 
         [Header("开镜")]
-        public float adsFov = 40f;
+        [Tooltip("开镜后的视野（度）。腰射是 60；33 约等于 2 倍放大。40 时试玩反馈「不明显」")]
+        public float adsFov = 33f;
         [Tooltip("举枪到位需要的秒数")]
         public float adsTime = 0.15f;
 
         [Header("后坐力（度）")]
-        public float recoilPitch = 0.7f;
-        public float recoilYaw = 0.3f;
+        [Tooltip("每发镜头上跳。0.7 配回正 9 时连射 8 发只累积 0.8°，试玩反馈「不明显」")]
+        public float recoilPitch = 1.1f;
+        public float recoilYaw = 0.45f;
         public float adsRecoilMultiplier = 0.65f;
-        [Tooltip("镜头回正的速度，越大回得越快")]
-        public float recoilReturn = 9f;
+        [Tooltip("镜头回正的速度，越大回得越快。小了才累积得起来")]
+        public float recoilReturn = 4f;
+        [Tooltip("每发上跳里不会自己回正的比例：这部分要玩家自己往下压枪")]
+        [Range(0f, 1f)] public float recoilPermanentFraction = 0.2f;
+        [Tooltip("会回正的那部分最多累积到多少度")]
+        public float recoilMaxClimb = 10f;
+        [Tooltip("每发镜头左右晃一下的幅度（度）")]
+        public float recoilRoll = 0.5f;
+        [Tooltip("每发视野瞬间放宽多少度，随即收回（枪口冲击感）")]
+        public float fovKick = 1.2f;
 
         [Header("猛击与处决（SPEC §7.5）")]
-        public float slamRange = 2.2f;
+        [Tooltip("猛击距离。实际够得着约 1.1 倍 + 目标半径；要盖住狗前摇时站的位置（dog.windupCloseDistance）")]
+        public float slamRange = 2.8f;
         public float slamWindup = 0.15f;
         public float slamDamage = 25f;
         public float slamCooldown = 2f;
+        [Tooltip("弹反的判定距离（正面 ±70° 内）。比猛击本身远：狗在 3 m 多外蓄力，玩家往往还在后退")]
+        public float parryRange = 5f;
         [Tooltip("完美猛击返还的弹药。SPEC 写的是掉落弹药包，这里直接入备弹")]
         public int perfectSlamAmmo = 10;
         public float executeHoldTime = 0.5f;
@@ -104,23 +117,30 @@ namespace FPSGan.Core
         public float angularSpeed = 540f;
 
         [Header("扑咬")]
-        [Tooltip("多近开始前摇。要小于猛击的实际够得着距离（约 2.9 m），否则站着弹反够不着")]
-        public float pounceRange = 2.6f;
-        [Tooltip("前摇的前半段会继续贴近目标，贴到这个距离才站住。目标一直后退时靠它才扑得中")]
-        public float windupCloseDistance = 1.8f;
-        public float pounceWindup = 0.4f;
-        [Tooltip("前摇的最后这段时间是弹反窗口；扑咬方向也在窗口开始时锁定，之后横移可以躲开")]
-        public float parryWindowLast = 0.2f;
-        public float pounceDamage = 20f;
+        [Tooltip("多近开始前摇")]
+        public float pounceRange = 4.2f;
+        [Tooltip("前摇的前半段会继续贴近目标，贴到这个距离才站住。太近的话玩家来不及反应（试玩反馈），太远猛击够不着")]
+        public float windupCloseDistance = 3.2f;
+        [Tooltip("前摇总时长。0.4 时人来不及反应（试玩反馈）")]
+        public float pounceWindup = 0.8f;
+        [Tooltip("前摇的最后这段时间是弹反窗口（头部闪白）；扑咬方向也在窗口开始时锁定。要长于人的反应时间（约 0.25 s）")]
+        public float parryWindowLast = 0.4f;
+        [Tooltip("试玩反馈 20 偏高")]
+        public float pounceDamage = 15f;
         public float pounceLungeSpeed = 13f;
+        [Tooltip("扑咬的最短飞行时间；实际时间按拦截点的距离算")]
         public float pounceDuration = 0.35f;
+        [Tooltip("一次扑咬最远扑多远。目标冲刺着直线跑开时会超出这个距离")]
+        public float pounceMaxDistance = 7f;
         public float pounceHitRadius = 1.2f;
         [Tooltip("锁定扑咬方向时预判目标移动的程度：0 = 扑向目标当前位置（一直横移就躲得掉），1 = 完全预判（必须变向 / 急停才躲得掉）")]
         [Range(0f, 1f)] public float pounceLead = 1f;
-        [Tooltip("扑完之后原地停顿多久再继续追")]
-        public float recoverTime = 0.6f;
-        [Tooltip("两次扑咬之间的最短间隔")]
-        public float cooldown = 1.2f;
+        [Tooltip("扑完之后的收招时间。这段时间里狗会往后退到蓄力距离")]
+        public float recoverTime = 0.5f;
+        [Tooltip("收招 / 蓄力时离目标太近就以这个速度后退")]
+        public float backOffSpeed = 6f;
+        [Tooltip("两次扑咬之间的最短间隔。前摇加长了 0.4 s，这里相应缩短，一只狗的出手频率不变")]
+        public float cooldown = 0.8f;
 
         [Header("受击")]
         [Tooltip("单次伤害达到这个值才会硬直。玩家步枪 20 能打出硬直，队友步枪 16 打不出")]

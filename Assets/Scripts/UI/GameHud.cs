@@ -141,6 +141,7 @@ namespace FPSGan.UI
             var saved = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1f));
 
+            DrawAimVignette();
             DrawDamage();
             if (gs.CurrentPhase != GameState.Phase.Lost)
             {
@@ -161,6 +162,14 @@ namespace FPSGan.UI
             GUI.color = Color.white;
         }
 
+        /// <summary>开镜时压暗画面四周，把注意力收到中间。</summary>
+        void DrawAimVignette()
+        {
+            if (weapon == null || weapon.AimBlend <= 0.01f) return;
+            GUI.color = new Color(0f, 0f, 0f, 0.5f * weapon.AimBlend);
+            GUI.DrawTexture(new Rect(0f, 0f, vw, VH), vignette, ScaleMode.StretchToFill);
+        }
+
         void DrawCrosshair()
         {
             if (weapon == null) return;
@@ -169,14 +178,28 @@ namespace FPSGan.UI
             // 准星张开的程度就是当前散布：屏幕上的像素数 = tan(散布角) / tan(半视野) × 半屏高
             float halfFov = cam.fieldOfView * 0.5f * Mathf.Deg2Rad;
             float gap = Mathf.Max(3f, Mathf.Tan(weapon.CurrentSpreadDeg * Mathf.Deg2Rad) / Mathf.Tan(halfFov) * VH * 0.5f);
-            float len = Mathf.Lerp(9f, 5f, weapon.AimBlend);
+            float aim = weapon.AimBlend;
+            float ready = weapon.IsReloading || weapon.Suppressed ? 0.35f : 1f;
 
-            var c = new Color(1f, 1f, 1f, weapon.IsReloading || weapon.Suppressed ? 0.3f : 0.9f);
-            Box(new Rect(cx - gap - len, cy - 1f, len, 2f), c);
-            Box(new Rect(cx + gap, cy - 1f, len, 2f), c);
-            Box(new Rect(cx - 1f, cy - gap - len, 2f, len), c);
-            Box(new Rect(cx - 1f, cy + gap, 2f, len), c);
-            Box(new Rect(cx - 1f, cy - 1f, 2f, 2f), c);
+            // 腰射：四段线；开镜时淡出，换成准镜里的红点 + 一圈表示当前散布的短线
+            var c = new Color(1f, 1f, 1f, 0.9f * ready * (1f - aim));
+            if (c.a > 0.01f)
+            {
+                Box(new Rect(cx - gap - 9f, cy - 1f, 9f, 2f), c);
+                Box(new Rect(cx + gap, cy - 1f, 9f, 2f), c);
+                Box(new Rect(cx - 1f, cy - gap - 9f, 2f, 9f), c);
+                Box(new Rect(cx - 1f, cy + gap, 2f, 9f), c);
+                Box(new Rect(cx - 1f, cy - 1f, 2f, 2f), c);
+            }
+            if (aim > 0.01f)
+            {
+                var dot = new Color(1f, 0.16f, 0.1f, aim * ready);
+                Box(new Rect(cx - 3f, cy - 3f, 6f, 6f), dot);
+                var tick = new Color(1f, 0.16f, 0.1f, 0.55f * aim * ready);
+                Box(new Rect(cx - gap - 5f, cy - 1f, 5f, 2f), tick);
+                Box(new Rect(cx + gap, cy - 1f, 5f, 2f), tick);
+                Box(new Rect(cx - 1f, cy + gap, 2f, 5f), tick);
+            }
 
             if (feedback != null && feedback.HitMarker01 > 0f)
             {
@@ -399,14 +422,7 @@ namespace FPSGan.UI
         {
             float y = VH * 0.66f;
 
-            // 弹反：有狗冲着你进入弹反窗口，而且够得着
-            foreach (var dog in DogAI.All)
-            {
-                if (dog == null || !dog.IsParryWindow) continue;
-                if (Vector3.Distance(dog.transform.position, player.transform.position) > 3.5f) continue;
-                Label(new Rect(0f, VH * 0.5f + 60f, vw, 50f), "[V] 弹反！", 40, Color.white, TextAnchor.UpperCenter);
-                break;
-            }
+            DrawParryTiming();
 
             if (melee != null && melee.HasExecuteTarget)
             {
@@ -449,6 +465,47 @@ namespace FPSGan.UI
                 Label(new Rect(0f, y, vw, 30f), "按 [E] 打开补给箱：弹药补满 + 1 支治疗针", 24, new Color(0.6f, 1f, 0.65f), TextAnchor.UpperCenter);
                 return;
             }
+        }
+
+        /// <summary>
+        /// 弹反时机条：有狗冲着你蓄力时出现。条从左往右走，走进右侧的白色区段（= 狗头闪白）时按 V。
+        /// 同时有几只在蓄力时，显示最快要扑出来的那一只。
+        /// </summary>
+        void DrawParryTiming()
+        {
+            DogAI best = null;
+            foreach (var dog in DogAI.All)
+            {
+                if (dog == null || dog.State != DogAI.DogState.Windup || dog.Target != hp) continue;
+                if (Vector3.Distance(dog.transform.position, player.transform.position) > 7f) continue;
+                if (best == null || dog.WindupProgress > best.WindupProgress) best = dog;
+            }
+            if (best == null) return;
+
+            const float w = 300f, h = 14f;
+            float x = (vw - w) * 0.5f, y = VH * 0.5f + 96f;
+            float start = best.ParryWindowStart01;
+            float p = best.WindupProgress;
+            bool open = best.IsParryWindow;
+            bool canSlam = melee != null && melee.CooldownRemaining <= 0f && melee.isActiveAndEnabled;
+
+            Box(new Rect(x - 3f, y - 3f, w + 6f, h + 6f), new Color(0f, 0f, 0f, 0.6f));
+            Box(new Rect(x + w * start, y, w * (1f - start), h), new Color(1f, 1f, 1f, open ? 0.5f : 0.22f)); // 弹反区段
+            Box(new Rect(x, y, w * p, h), open ? Color.white : new Color(1f, 0.55f, 0.1f));                   // 进度
+            Box(new Rect(x + w * start - 1f, y - 5f, 2f, h + 10f), Color.white);                                // 区段起点
+
+            Vector3 toDog = best.transform.position - player.transform.position;
+            toDog.y = 0f;
+            bool inFront = toDog.magnitude <= melee.ParryRange && Vector3.Angle(player.transform.forward, toDog) <= 70f;
+
+            if (!canSlam)
+                Label(new Rect(0f, y - 44f, vw, 36f), "猛击冷却中 — 变向躲开！", 26, new Color(1f, 0.55f, 0.3f), TextAnchor.UpperCenter);
+            else if (!inFront)
+                Label(new Rect(0f, y - 44f, vw, 36f), "面向它才能弹反 — 或者变向躲开", 26, new Color(1f, 0.55f, 0.3f), TextAnchor.UpperCenter);
+            else if (open)
+                Label(new Rect(0f, y - 58f, vw, 50f), "[V] 弹反！", 42, Color.white, TextAnchor.UpperCenter);
+            else
+                Label(new Rect(0f, y - 44f, vw, 36f), "准备弹反…", 26, new Color(1f, 0.7f, 0.25f), TextAnchor.UpperCenter);
         }
 
         void DrawEndScreens(GameState gs)

@@ -92,44 +92,88 @@ namespace FPSGan.Gameplay
 
         IEnumerator DoSlam()
         {
+            // 弹反按"按下那一刻"算，而且立刻生效：按键时目标正在闪白，它当场被打翻，不等猛击落下。
+            // 等 0.15 s 前摇落下再判定的话，要求玩家提前预判，人做不到；狗也可能在这 0.15 s 里先咬到人
+            var latched = new HashSet<Health>();
+            foreach (var c in Physics.OverlapSphere(transform.position + Vector3.up * 0.9f, T.parryRange, ~0, QueryTriggerInteraction.Ignore))
+            {
+                var hp = c.GetComponentInParent<Health>();
+                if (hp == null || hp.IsDead || latched.Contains(hp) || !CanParry(hp)) continue;
+                latched.Add(hp);
+                Parry(hp.GetComponent<IParryTarget>());
+            }
+
             IsWindup = true;
             yield return new WaitForSeconds(T.slamWindup);
             IsWindup = false;
-            ResolveSlam();
+            ResolveSlam(latched);
         }
 
-        /// <summary>结算一次猛击命中。返回命中的敌人数。</summary>
-        int ResolveSlam()
+        /// <summary>现在按 V 能不能弹反掉它：正在闪白、在弹反距离内、在正面 ±70° 内。HUD 的提示也用这个判断。</summary>
+        public bool CanParry(Health enemy)
         {
-            CooldownRemaining = T.slamCooldown;
+            if (enemy == null || enemy.IsDead || SquadRegistry.IsMember(enemy)) return false;
+            var parry = enemy.GetComponent<IParryTarget>();
+            if (parry == null || !parry.IsParryWindow) return false;
+            Vector3 to = enemy.transform.position - transform.position;
+            to.y = 0f;
+            return to.magnitude <= T.parryRange && Vector3.Angle(transform.forward, to) <= 70f;
+        }
 
+        public float ParryRange => T.parryRange;
+
+        void Parry(IParryTarget target)
+        {
+            target.OnParried();
+            PerfectSlams++;
+            var weapon = GetComponent<Weapon>();
+            if (weapon != null) weapon.AddReserveAmmo(T.perfectSlamAmmo);
+            PerfectSlammed?.Invoke();
+        }
+
+        /// <summary>猛击打得到的敌人（不含自己和小队成员）。</summary>
+        List<Health> TargetsInReach()
+        {
+            var result = new List<Health>();
             Vector3 center = transform.position + Vector3.up * 0.9f + transform.forward * (T.slamRange * 0.5f);
-            var hits = Physics.OverlapSphere(center, T.slamRange * 0.6f, ~0, QueryTriggerInteraction.Ignore);
-            var seen = new HashSet<Health>();
-            int count = 0;
-
-            foreach (var c in hits)
+            foreach (var c in Physics.OverlapSphere(center, T.slamRange * 0.6f, ~0, QueryTriggerInteraction.Ignore))
             {
                 if (c.transform.IsChildOf(transform)) continue;          // 不打自己
                 var hp = c.GetComponentInParent<Health>();
-                if (hp == null || hp.IsDead || !seen.Add(hp)) continue;
+                if (hp == null || hp.IsDead || result.Contains(hp)) continue;
                 if (SquadRegistry.IsMember(hp)) continue;                // 不打队友
+                result.Add(hp);
+            }
+            return result;
+        }
 
+        /// <summary>结算一次猛击命中。latched = 按键那一刻已经弹反成功的目标（不重复计）。返回命中的敌人数。</summary>
+        int ResolveSlam(HashSet<Health> latched)
+        {
+            CooldownRemaining = T.slamCooldown;
+
+            var targets = TargetsInReach();
+            // 按键时弹反掉的目标可能被打翻在判定球外一点：只要还在附近，这一下照样打在它身上
+            if (latched != null)
+                foreach (var hp in latched)
+                    if (hp != null && !hp.IsDead && !targets.Contains(hp) &&
+                        Vector3.Distance(transform.position, hp.transform.position) <= T.slamRange + 2f)
+                        targets.Add(hp);
+
+            int count = 0;
+            foreach (var hp in targets)
+            {
                 // 先读弹反窗口：伤害结算会改变目标状态，窗口标记随之清掉
-                var parry = c.GetComponentInParent<IParryTarget>();
-                bool perfect = parry != null && parry.IsParryWindow;
+                var parry = hp.GetComponent<IParryTarget>();
+                bool alreadyParried = latched != null && latched.Contains(hp);
+                bool perfect = parry != null && !alreadyParried && parry.IsParryWindow; // 按早了、落下时正好赶上窗口
+                var c = hp.GetComponent<Collider>();
 
-                hp.TakeDamage(T.slamDamage, c.ClosestPoint(transform.position), -transform.forward, gameObject);
+                Vector3 point = c != null ? c.ClosestPoint(transform.position) : hp.transform.position;
+                hp.TakeDamage(T.slamDamage, point, -transform.forward, gameObject);
                 count++;
 
-                if (perfect && !hp.IsDead)
-                {
-                    parry.OnParried();
-                    PerfectSlams++;
-                    var weapon = GetComponent<Weapon>();
-                    if (weapon != null) weapon.AddReserveAmmo(T.perfectSlamAmmo);
-                    PerfectSlammed?.Invoke();
-                }
+                if (perfect && !hp.IsDead) Parry(parry);
             }
 
             Slammed?.Invoke(count);
@@ -179,7 +223,7 @@ namespace FPSGan.Gameplay
         }
 
         /// <summary>测试用：跳过前摇立即结算一次猛击。</summary>
-        public int DebugSlamNow() => ResolveSlam();
+        public int DebugSlamNow() => ResolveSlam(null);
 
         /// <summary>测试 / bot 用：跳过按住时间，对范围内可处决目标立即处决。</summary>
         public bool DebugExecuteNow()

@@ -39,7 +39,7 @@ namespace FPSGan.Audio
         AudioSource ambience, hum, heartbeat, tension;
 
         AudioClip shot, mateShot, dryClick, reloadOut, reloadIn, growl, howl, hurt, explosion, alarm, waveArrive,
-            parry, execute, relayDone, interrupted, sting, stimHiss, supply, slam, hitTick, killThock, lose;
+            parry, parryCue, execute, relayDone, interrupted, sting, stimHiss, supply, slam, hitTick, killThock, lose;
 
         GameObject player;
         Weapon weapon;
@@ -76,6 +76,7 @@ namespace FPSGan.Audio
         {
             DogAI.StateChanged += OnDogState;
             DogAI.Howled += OnHowl;
+            DogAI.ParryWindowOpened += OnParryWindow;
             SquadMate.Fired += OnMateFired;
             ExplosiveBarrel.Detonated += OnExplosion;
             AlarmDirector.TellStarted += OnTell;
@@ -89,6 +90,7 @@ namespace FPSGan.Audio
         {
             DogAI.StateChanged -= OnDogState;
             DogAI.Howled -= OnHowl;
+            DogAI.ParryWindowOpened -= OnParryWindow;
             SquadMate.Fired -= OnMateFired;
             ExplosiveBarrel.Detonated -= OnExplosion;
             AlarmDirector.TellStarted -= OnTell;
@@ -210,6 +212,12 @@ namespace FPSGan.Audio
         void OnRelayDone(RelayObjective r) => Play(relayDone, 0.7f);
         void OnInterrupted(RelayObjective r) => Play(interrupted, 0.6f);
         void OnSupply(SupplyCrate c) => Play(supply, 0.6f);
+
+        /// <summary>弹反窗口打开：一声短促的高音。只在这只狗是冲着玩家来的时候响，免得误导。</summary>
+        void OnParryWindow(DogAI dog)
+        {
+            if (hp != null && dog.Target == hp) Play(parryCue, 0.75f);
+        }
 
         void OnDogState(DogAI dog, DogAI.DogState state)
         {
@@ -351,7 +359,7 @@ namespace FPSGan.Audio
             reloadIn = Make("reloadIn", 0.25f, (t, u) =>
                 n5.Low(0.8f) * (Mathf.Exp(-t * 80f) + Mathf.Exp(-Mathf.Abs(t - 0.14f) * 70f)) + 0.3f * Sin(900f, t) * Mathf.Exp(-Mathf.Abs(t - 0.14f) * 60f));
 
-            // 狗的前摇：音调往上爬的低吼，0.4 s，听到就该准备弹反或变向
+            // 狗的前摇：音调往上爬的低吼，约 0.4 s，正好盖住前摇的前半段；低吼一停、"叮"一响，就是弹反窗口
             growl = Make("growl", 0.42f, (t, u) =>
                 Saw(Mathf.Lerp(85f, 230f, u * u), t) * (0.35f + 0.65f * u) * (0.75f + 0.25f * Sin(32f, t)));
 
@@ -380,6 +388,8 @@ namespace FPSGan.Audio
 
             parry = Make("parry", 0.4f, (t, u) =>
                 (Sin(1320f, t) + 0.7f * Sin(1987f, t) + 0.5f * Sin(2640f, t) + 0.3f * Sin(3310f, t)) * Mathf.Exp(-t * 13f));
+
+            parryCue = Make("parryCue", 0.09f, (t, u) => (Sin(1760f, t) + 0.5f * Sin(2640f, t)) * Mathf.Exp(-t * 30f));
 
             var n8 = new Noise(9);
             execute = Make("execute", 0.3f, (t, u) =>
