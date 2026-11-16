@@ -10,6 +10,13 @@ public static class DevSwitch
         return Get();
     }
 
+    /// <summary>静音开关（占位音效）。agent 在不开自检 / bot 的情况下进 Play Mode 检查时先打开，免得电脑突然出声。</summary>
+    public static string Mute(bool on)
+    {
+        EditorPrefs.SetBool("FPSGan.MuteAudio", on);
+        return Get();
+    }
+
     public static string Get() =>
-        $"selfTest={EditorPrefs.GetBool("FPSGan.DevSelfTest", false)} autoPlay={EditorPrefs.GetBool("FPSGan.AutoPlayBot.Enabled", false)} playing={EditorApplication.isPlaying}";
+        $"selfTest={EditorPrefs.GetBool("FPSGan.DevSelfTest", false)} autoPlay={EditorPrefs.GetBool("FPSGan.AutoPlayBot.Enabled", false)} mute={EditorPrefs.GetBool("FPSGan.MuteAudio", false)} playing={EditorApplication.isPlaying}";
 }

@@ -7,6 +7,7 @@ namespace FPSGan.Core
     {
         public const string AutoPlayKey = "FPSGan.AutoPlayBot.Enabled";
         public const string SelfTestKey = "FPSGan.DevSelfTest";
+        public const string MuteKey = "FPSGan.MuteAudio";
 
         public static bool AutoPlay
         {
@@ -18,6 +19,13 @@ namespace FPSGan.Core
         {
             get => Get(SelfTestKey);
             set => Set(SelfTestKey, value);
+        }
+
+        /// <summary>静音（占位音效是程序合成的，嫌吵可以关）。</summary>
+        public static bool MuteAudio
+        {
+            get => Get(MuteKey);
+            set => Set(MuteKey, value);
         }
 
         /// <summary>有自动化在驱动游戏：不锁鼠标、不读鼠标视角，免得抢走正在用电脑的人的光标。</summary>

@@ -6,6 +6,7 @@ using FPSGan.AI;
 using FPSGan.Core;
 using FPSGan.Gameplay;
 using FPSGan.Objectives;
+using FPSGan.Squad;
 
 namespace FPSGan
 {
@@ -13,16 +14,17 @@ namespace FPSGan
     /// 玩法反馈闭环：自动试玩 + 帧率监控 + 关卡日志。
     ///
     /// 用法：菜单 FPSGan/Autoplay/Toggle Enabled 开启后进 Play，bot 自动推进，
-    /// 把"是否通关 / 帧率 / 卡点 / 弹药消耗"写进 &lt;项目&gt;/Autoplay/run_*.log。
-    /// agent 读该 log 判断玩法是否跑通，再针对性修。
+    /// 把"走到哪了 / 帧率 / 卡点 / 弹药与掉血"写进 &lt;项目&gt;/Autoplay/run_*.log。
     ///
-    /// bot 只覆盖主路径（SPEC §13）：走向下一个可切的 relay → 有已察觉的敌人就先打 → 到位后按住交互。
-    /// 它用的是和玩家相同的移动、开火、读条逻辑（PlayerMotor.ExternalMove / Weapon.FireAt /
-    /// RelayObjective.ExternalHold），带反应时间和瞄准误差，但不会闪避、不会猛击、不会用掩体，
-    /// 所以它的战绩只能当作"主路径走得通"的证据，不代表真人难度。
+    /// bot 只覆盖主路径（SPEC §13）：走向下一个可切的 relay → 看得见的已察觉敌人先打 → 到位后按住交互；
+    /// 弹药少了去开补给箱，血少了打治疗针。它用的是和玩家相同的移动、开火、读条、猛击逻辑。
     ///
-    /// 日志行：[FPS] 每 5 s；[PHASE] 阶段切换；[CHECKPOINT] 每切一个 relay；
-    /// [AMMO] 开火数与每分钟消耗；[RESULT] 结束原因（ALL_RELAYS_CUT / LOSE / TIMEOUT / STUCK）。
+    /// bot 的水平是"一个不太熟练的人"：有反应时间、瞄准误差和跟枪延迟，被贴近时会后退，
+    /// 有一定概率弹反；但它不会潜行、不会变向躲扑咬、不会利用掩体。
+    /// 所以它的战绩只能说明"主路径走得通"和"大致有多凶险"，不等于真人难度。
+    ///
+    /// 日志行：[FPS] 每 5 s；[PHASE] 阶段切换；[CHECKPOINT] 每切一个 relay；[ALARM] 警报波次；
+    /// [AMMO] / [SQUAD] / [BOT] 统计；[RESULT] 结束原因（ALL_RELAYS_CUT / LOSE / TIMEOUT / STUCK）。
     /// </summary>
     public class AutoPlayBot : MonoBehaviour
     {
@@ -33,18 +35,35 @@ namespace FPSGan
             set => DevFlags.AutoPlay = value;
         }
 
+        public static AutoPlayBot Instance { get; private set; }
+
         public float fpsLogInterval = 5f;
 
-        [Header("bot 行为")]
+        [Header("bot 水平")]
         [Tooltip("多近才开火。真人不会在 30 m 外点射奔跑的狗")]
         public float engageRange = 20f;
         [Tooltip("换到新目标后多久才开第一枪（反应时间）")]
         public float reactionDelay = 0.4f;
-        [Tooltip("瞄准误差（度）。0 = 指哪打哪，战绩就没有参考价值了")]
-        public float aimErrorDeg = 1.0f;
-        public float timeoutSeconds = 300f;
+        [Tooltip("瞄准误差（度）。按\"打快速移动目标命中率 35–45%\"的普通玩家校准；1.5° 时命中率 80%，比真人准太多")]
+        public float aimErrorDeg = 3.5f;
+        [Tooltip("跟枪延迟（秒）：瞄的是目标这么久以前的位置，所以横向穿插的目标更难打中")]
+        public float trackingLag = 0.15f;
+        [Tooltip("敌人近到这个距离就边打边退")]
+        public float kiteDistance = 7f;
+        [Tooltip("点射：连开这么多枪就停一下")]
+        public int burstLength = 5;
+        public float burstPause = 0.25f;
+        [Tooltip("看到扑咬前摇后尝试弹反的概率")]
+        [Range(0f, 1f)] public float parrySkill = 0.5f;
+        [Tooltip("看到狗头闪白到按下 V 的反应时间（普通人约 0.25 s）")]
+        public float parryReaction = 0.25f;
+        public float stimBelowHP = 50f;
+        public int resupplyBelowAmmo = 45;
+
+        [Header("保护")]
+        public float timeoutSeconds = 420f;
         [Tooltip("朝目标走了这么久还没有靠近 0.5 m，就判定卡死")]
-        public float stuckSeconds = 10f;
+        public float stuckSeconds = 12f;
 
         readonly StringBuilder log = new StringBuilder();
         string logPath;
@@ -59,32 +78,47 @@ namespace FPSGan
         PlayerMotor motor;
         Weapon weapon;
         Health playerHP;
-        RelayObjective[] relays;
+        MeleeSlam melee;
+        StimPack stim;
         RelayObjective current;
+        SupplyCrate crateGoal;
         NavMeshPath path;
         int cornerIndex;
         float repathTimer;
         float startTime;
-        int shots;
-        int dogsAtStart;
+        int dogsSeen;
+        int dogsKilled;
         float scanTimer;
         DogAI threat;
         DogAI lastThreat;
         float threatSince;
+        Vector3 threatLastPos;
+        Vector3 threatVelocity;
         float bestDist = float.MaxValue;
         float lastProgressTime;
         bool outOfAmmoLogged;
+        float damageTaken;
+        int hitsTaken;
+        int cratesOpened;
+        int parryAttempts;
+        DogAI parryDog;
+        float parryAt;
+        int burstShots;
+        float burstPauseUntil;
+        int shotsHit;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Instance = null;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void EnsureExists()
         {
-            if (FindFirstObjectByType<AutoPlayBot>() == null)
-            {
-                var go = new GameObject("[AutoPlayBot]");
-                var bot = go.AddComponent<AutoPlayBot>();
-                DontDestroyOnLoad(go);
-                bot.Init();
-            }
+            if (FindFirstObjectByType<AutoPlayBot>() != null) return;
+            var go = new GameObject("[AutoPlayBot]");
+            var bot = go.AddComponent<AutoPlayBot>();
+            DontDestroyOnLoad(go);
+            Instance = bot;
+            bot.Init();
         }
 
         void Init()
@@ -98,7 +132,7 @@ namespace FPSGan
 
         void Log(string msg) => log.AppendLine($"[{Time.time:F1}s] {msg}");
 
-        /// <summary>供其他系统（如 Director 日志）写入同一份 log。</summary>
+        /// <summary>供其他系统（警报波次、以后的 Director）写入同一份 log。</summary>
         public void AppendLine(string msg) => Log(msg);
 
         void Update()
@@ -108,17 +142,18 @@ namespace FPSGan
             fpsTimer += Time.unscaledDeltaTime;
             if (fpsTimer >= fpsLogInterval)
             {
-                Log($"[FPS] {fpsFrames / fpsAccum:F1} @ {Time.time:F0}s");
+                Log($"[FPS] {fpsFrames / fpsAccum:F1} @ {Time.time:F0}s  dogs={DogAI.All.Count}");
                 fpsTimer = 0; fpsAccum = 0; fpsFrames = 0;
                 Save(); // 边跑边落盘，Play 途中也能读
             }
 
             if (!Enabled || finished) return;
             if (!bound && !Bind()) return;
+            if (player == null) { Finish("ABORTED", "player object destroyed (scene reloaded?)"); return; }
             Drive();
         }
 
-        // ---------- 驱动 ----------
+        // ---------- 绑定 ----------
 
         bool Bind()
         {
@@ -129,15 +164,20 @@ namespace FPSGan
             motor = player.GetComponent<PlayerMotor>();
             weapon = player.GetComponent<Weapon>();
             playerHP = player.GetComponent<Health>();
+            melee = player.GetComponent<MeleeSlam>();
+            stim = player.GetComponent<StimPack>();
             if (motor == null || weapon == null || playerHP == null) return false;
 
-            relays = FindObjectsByType<RelayObjective>(FindObjectsSortMode.None);
-            dogsAtStart = FindObjectsByType<DogAI>(FindObjectsSortMode.None).Length;
             path = new NavMeshPath();
             startTime = Time.time;
             lastProgressTime = Time.time;
+            dogsSeen = DogAI.All.Count;
 
-            weapon.Fired += () => shots++;
+            playerHP.Damaged += (dmg, remaining) => { damageTaken += dmg; hitsTaken++; };
+            weapon.Hit += (target, dealt) => shotsHit++;
+            DogAI.StateChanged += OnDogState;
+            DogAI.ParryWindowOpened += OnParryWindow;
+            SupplyCrate.Opened += c => cratesOpened++;
             gs.PhaseChanged += phase => Log(phase == GameState.Phase.Relay && gs.StealthBrokenTime >= 0f
                 ? $"[PHASE] {phase} (stealth broken by {gs.StealthBrokenBy})"
                 : $"[PHASE] {phase}");
@@ -145,30 +185,55 @@ namespace FPSGan
             {
                 ReportCheckpoint($"cut relay {id} | hp={playerHP.currentHP:F0} relaysCut={gs.RelaysCut} " +
                                  $"alert={gs.Alert} blackout={gs.Blackout} reinforce_cancel={gs.ReinforceCancel}");
-                LogAmmo();
-                LogSquad();
+                LogStats();
             };
 
             motor.UseExternalMove = true;
             bound = true;
-            Log($"[BOT] driving: relays={relays.Length} dogs={dogsAtStart} phase={gs.CurrentPhase}");
+            Log($"[BOT] driving: relays={RelayObjective.All.Count} dogs={dogsSeen} crates={SupplyCrate.All.Count} phase={gs.CurrentPhase}");
             return true;
         }
 
+        void OnDogState(DogAI dog, DogAI.DogState state)
+        {
+            if (state == DogAI.DogState.Dead) dogsKilled++;
+        }
+
+        /// <summary>看到冲着自己来的狗头部闪白：按概率决定要不要弹反，过一个反应时间再按 V。</summary>
+        void OnParryWindow(DogAI dog)
+        {
+            if (finished || !bound || player == null) return;
+            if (dog.Target != playerHP || parryDog != null) return;
+            if (melee == null || melee.CooldownRemaining > 0f || Random.value >= parrySkill) return;
+            if (FlatDistance(player.transform.position, dog.transform.position) > melee.ParryRange - 0.5f) return; // 够不着就不白挥
+            parryDog = dog;
+            parryAt = Time.time + parryReaction;
+        }
+
+        // ---------- 驱动 ----------
+
         void Drive()
         {
-            if (playerHP.IsDead) { Finish("LOSE", "player dead"); return; }
+            var gs = GameState.Instance;
+            if (playerHP.IsDead || (gs != null && gs.CurrentPhase == GameState.Phase.Lost))
+            {
+                Finish("LOSE", gs != null ? gs.LoseReason : "player dead");
+                return;
+            }
             if (Time.time - startTime > timeoutSeconds) { Finish("TIMEOUT", $"{timeoutSeconds:F0} s"); return; }
 
+            TickParry();
+
             scanTimer -= Time.deltaTime;
-            if (scanTimer <= 0f || threat == null)
+            if (scanTimer <= 0f || threat == null || threat.State == DogAI.DogState.Dead)
             {
-                scanTimer = 0.25f;
-                threat = NearestAwareDog();
+                scanTimer = 0.2f;
+                threat = NearestVisibleThreat(out float nearestAny);
+                TryStim(nearestAny);
             }
 
-            bool canShoot = weapon.MagAmmo > 0 || weapon.Reserve > 0;
-            if (threat != null && !canShoot && !outOfAmmoLogged)
+            bool canShoot = (weapon.MagAmmo > 0 || weapon.Reserve > 0) && !weapon.Suppressed;
+            if (threat != null && weapon.MagAmmo <= 0 && weapon.Reserve <= 0 && !outOfAmmoLogged)
             {
                 outOfAmmoLogged = true;
                 Log("[AMMO] out of ammo, ignoring threats and pushing the objective");
@@ -179,12 +244,16 @@ namespace FPSGan
                 Fight(threat);
                 return;
             }
+            weapon.ExternalAim = false;
+            burstShots = 0;
+
+            if (TickResupply()) return;
 
             if (current == null || current.IsCut) SelectNextRelay();
             if (current == null) { Finish("ALL_RELAYS_CUT", ""); return; }
 
             float dist = FlatDistance(player.transform.position, current.transform.position);
-            if (dist <= current.interactRadius - 0.4f)
+            if (dist <= current.InteractRadius - 0.4f)
             {
                 motor.ExternalMove = Vector3.zero;
                 current.ExternalHold = true;
@@ -194,41 +263,131 @@ namespace FPSGan
             {
                 current.ExternalHold = false;
                 MoveToward(current.transform.position);
-                TrackProgress(dist);
+                TrackProgress(dist, $"relay {current.relayId}");
             }
         }
 
         void Fight(DogAI dog)
         {
             if (current != null) current.ExternalHold = false; // 先撤下来打，进度会按规则衰减
-            motor.ExternalMove = Vector3.zero;
             lastProgressTime = Time.time;
 
+            Vector3 pos = dog.transform.position;
             if (dog != lastThreat)
             {
                 lastThreat = dog;
                 threatSince = Time.time;
+                threatLastPos = pos;
+                threatVelocity = Vector3.zero;
+            }
+            else if (Time.deltaTime > 0f)
+            {
+                threatVelocity = Vector3.Lerp(threatVelocity, (pos - threatLastPos) / Time.deltaTime, 0.3f);
+                threatLastPos = pos;
             }
 
-            Vector3 aim = Center(dog);
-            Face(aim);
+            Vector3 center = Center(dog);
+            Face(center);
+
+            // 贴近了就边打边退（腰射）；远处站住开镜打
+            float dist = FlatDistance(player.transform.position, pos);
+            bool kiting = dist < kiteDistance && parryDog == null; // 准备弹反时站住别退
+            if (kiting)
+            {
+                Vector3 away = player.transform.position - pos;
+                away.y = 0f;
+                motor.ExternalMove = away.sqrMagnitude > 0.01f ? away.normalized : Vector3.zero;
+            }
+            else motor.ExternalMove = Vector3.zero;
+            weapon.ExternalAim = dist > kiteDistance + 1f;
+
             if (weapon.MagAmmo <= 0) { weapon.StartReload(); return; }
             if (Time.time - threatSince < reactionDelay) return;
+            if (Time.time < burstPauseUntil) return;
 
+            // 瞄的是目标"跟枪延迟"之前的位置，加一个瞄准误差圆锥；武器自己的散布（腰射 / 开镜 / 连射扩散）由 FireAt 叠加
             Vector3 origin = weapon.cam != null ? weapon.cam.transform.position : player.transform.position + Vector3.up * 1.6f;
+            Vector3 aim = center - threatVelocity * trackingLag;
             Vector3 dir = Ballistics.Deviate(aim - origin, aimErrorDeg);
-            weapon.FireAt(origin + dir * Vector3.Distance(origin, aim));
+            if (!weapon.FireAt(origin + dir * Vector3.Distance(origin, aim), applySpread: true)) return;
+
+            // 打点射：连开几枪就松一下扳机，让扩散恢复
+            if (++burstShots >= burstLength)
+            {
+                burstShots = 0;
+                burstPauseUntil = Time.time + burstPause;
+            }
+        }
+
+        void TickParry()
+        {
+            if (parryDog == null) return;
+            if (Time.time < parryAt) return;
+            var dog = parryDog;
+            parryDog = null;
+            if (dog == null || dog.State == DogAI.DogState.Dead) return;
+            Face(dog.transform.position);
+            if (melee.TrySlam()) parryAttempts++;
+        }
+
+        void TryStim(float nearestThreat)
+        {
+            if (stim == null || stim.IsUsing || stim.Count <= 0) return;
+            if (playerHP.currentHP > stimBelowHP) return;
+            if (nearestThreat < 10f) return; // 贴脸的时候打针等于送
+            if (stim.TryUse()) Log($"[BOT] stim at hp={playerHP.currentHP:F0} (left {stim.Count})");
+        }
+
+        /// <summary>弹药少、或者没针了又缺血：先去最近的没开过的补给箱。返回 true 表示这一帧在跑补给。</summary>
+        bool TickResupply()
+        {
+            bool lowAmmo = weapon.MagAmmo + weapon.Reserve <= resupplyBelowAmmo;
+            bool needStim = stim != null && stim.Count == 0 && playerHP.currentHP < 60f;
+            if (!lowAmmo && !needStim) { crateGoal = null; return false; }
+
+            if (crateGoal == null || crateGoal.Used)
+            {
+                crateGoal = null;
+                float best = 70f;
+                foreach (var c in SupplyCrate.All)
+                {
+                    if (c == null || c.Used) continue;
+                    float d = FlatDistance(player.transform.position, c.transform.position);
+                    if (d < best) { best = d; crateGoal = c; }
+                }
+                if (crateGoal == null) return false;
+                bestDist = float.MaxValue;
+                lastProgressTime = Time.time;
+                repathTimer = 0f;
+                Log($"[BOT] resupply: {crateGoal.name} ({best:F0} m away, ammo={weapon.MagAmmo + weapon.Reserve}, stims={(stim != null ? stim.Count : 0)})");
+            }
+
+            if (current != null) current.ExternalHold = false;
+            float dist = FlatDistance(player.transform.position, crateGoal.transform.position);
+            if (dist <= crateGoal.interactRadius - 0.3f)
+            {
+                motor.ExternalMove = Vector3.zero;
+                crateGoal.TryOpen();
+                LogStats();
+                crateGoal = null;
+                bestDist = float.MaxValue;
+                repathTimer = 0f;
+            }
+            else
+            {
+                MoveToward(crateGoal.transform.position);
+                TrackProgress(dist, crateGoal.name);
+            }
+            return true;
         }
 
         void SelectNextRelay()
         {
-            var gs = GameState.Instance;
             RelayObjective best = null;
             float bestD = float.MaxValue;
-            foreach (var r in relays)
+            foreach (var r in RelayObjective.All)
             {
-                if (r == null || r.IsCut) continue;
-                if (r.relayId != "A" && !gs.Alert) continue; // A 切断前 B、C 锁定
+                if (r == null || r.IsCut || r.IsLocked) continue;
                 float d = FlatDistance(player.transform.position, r.transform.position);
                 if (d < bestD) { bestD = d; best = r; }
             }
@@ -271,7 +430,7 @@ namespace FPSGan
             Face(player.transform.position + dir);
         }
 
-        void TrackProgress(float dist)
+        void TrackProgress(float dist, string goal)
         {
             if (dist < bestDist - 0.5f)
             {
@@ -281,19 +440,27 @@ namespace FPSGan
             else if (Time.time - lastProgressTime > stuckSeconds)
             {
                 Vector3 p = player.transform.position;
-                Finish("STUCK", $"at ({p.x:F1}, {p.z:F1}), {dist:F1} m from relay {current.relayId}, path={path.status}");
+                Finish("STUCK", $"at ({p.x:F1}, {p.z:F1}), {dist:F1} m from {goal}, path={path.status}");
             }
         }
 
-        DogAI NearestAwareDog()
+        /// <summary>最近的、已察觉的、在交战距离内、而且看得见的狗。nearestAny 是不管看不看得见的最近已察觉的狗的距离。</summary>
+        DogAI NearestVisibleThreat(out float nearestAny)
         {
+            nearestAny = float.MaxValue;
             DogAI best = null;
             float bestD = engageRange;
-            foreach (var dog in FindObjectsByType<DogAI>(FindObjectsSortMode.None))
+            Vector3 eye = weapon.cam != null ? weapon.cam.transform.position : player.transform.position + Vector3.up * 1.6f;
+            foreach (var dog in DogAI.All)
             {
-                if (dog.IsUnaware || dog.State == DogAI.DogState.Dead) continue;
+                if (dog == null || dog.IsUnaware || dog.State == DogAI.DogState.Dead) continue;
                 float d = FlatDistance(player.transform.position, dog.transform.position);
-                if (d < bestD) { bestD = d; best = dog; }
+                if (d < nearestAny) nearestAny = d;
+                if (d >= bestD) continue;
+                if (Physics.Linecast(eye, Center(dog), out var hit, ~0, QueryTriggerInteraction.Ignore) &&
+                    hit.collider.GetComponentInParent<Health>() == null) continue; // 被场景挡住了
+                bestD = d;
+                best = dog;
             }
             return best;
         }
@@ -317,19 +484,17 @@ namespace FPSGan
             return Vector3.Distance(a, b);
         }
 
-        void LogAmmo()
+        // ---------- 统计与收尾 ----------
+
+        void LogStats()
         {
             float elapsed = Mathf.Max(0.01f, Time.time - startTime);
-            Log($"[AMMO] shots={shots} in {elapsed:F0} s ({shots / (elapsed / 60f):F0}/min) " +
+            Log($"[AMMO] shots={weapon.ShotsFired} hits={shotsHit} in {elapsed:F0} s ({weapon.ShotsFired / (elapsed / 60f):F0}/min) " +
                 $"mag={weapon.MagAmmo} reserve={weapon.Reserve}");
-        }
-
-        void LogSquad()
-        {
-            foreach (var mate in FindObjectsByType<Squad.SquadMate>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            foreach (var mate in FindObjectsByType<SquadMate>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 var hp = mate.GetComponent<Health>();
-                Log($"[SQUAD] {mate.name} hp={hp.currentHP:F0}/{hp.maxHP:F0} state={mate.State} shots={mate.ShotsFired} " +
+                Log($"[SQUAD] {mate.name} hp={hp.currentHP:F0}/{hp.maxHP:F0} state={mate.State} shots={mate.ShotsFired} hits={mate.ShotsHit} " +
                     $"distToLeader={FlatDistance(mate.transform.position, player.transform.position):F1} m");
             }
         }
@@ -337,14 +502,20 @@ namespace FPSGan
         void Finish(string result, string detail)
         {
             finished = true;
-            motor.ExternalMove = Vector3.zero;
+            if (motor != null) motor.ExternalMove = Vector3.zero;
             if (current != null) current.ExternalHold = false;
 
-            int dogsAlive = FindObjectsByType<DogAI>(FindObjectsSortMode.None).Length;
-            LogAmmo();
-            LogSquad();
-            Log($"[BOT] hp={playerHP.currentHP:F0} dogsKilled={dogsAtStart - dogsAlive}/{dogsAtStart} " +
-                $"elapsed={Time.time - startTime:F0} s");
+            if (player != null)
+            {
+                LogStats();
+                var director = Director.AlarmDirector.Instance;
+                Log($"[BOT] hp={playerHP.currentHP:F0} damageTaken={damageTaken:F0} hitsTaken={hitsTaken} " +
+                    $"stimsUsed={(stim != null ? stim.Used : 0)} cratesOpened={cratesOpened} " +
+                    $"parryAttempts={parryAttempts} perfectSlams={(melee != null ? melee.PerfectSlams : 0)}");
+                Log($"[BOT] dogsKilled={dogsKilled} dogsAlive={DogAI.All.Count} " +
+                    $"waves={(director != null ? director.WaveCount : 0)} waveDogs={(director != null ? director.DogsSpawned : 0)} " +
+                    $"elapsed={Time.time - startTime:F0} s");
+            }
             Log($"[RESULT] {result} {detail}".TrimEnd());
             Flush();
         }

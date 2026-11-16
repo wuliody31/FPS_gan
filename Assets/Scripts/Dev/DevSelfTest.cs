@@ -4,6 +4,7 @@ using System.Linq;
 using UnityEngine;
 using FPSGan.AI;
 using FPSGan.Core;
+using FPSGan.Director;
 using FPSGan.Gameplay;
 using FPSGan.Objectives;
 using FPSGan.Squad;
@@ -12,10 +13,13 @@ namespace FPSGan.Dev
 {
     /// <summary>
     /// 进入 Play Mode 后自动跑一遍玩法自检，结果写到 Console（搜 [SELFTEST]）。
-    /// 菜单 FPSGan/Dev/Enable Self Test 开关；平时保持关闭——它会传送玩家、摆弄敌人、切断 relay。
+    /// 菜单 FPSGan/Dev/Enable Self Test 开关；平时保持关闭——它会传送玩家、造狗、切 relay、最后杀死玩家并重开。
     ///
-    /// 约定：每个探针自己摆好需要的对象，其余敌人和队友整体 SetActive(false)；
-    /// 所有循环都带上限；走的是代码入口（FireAt / DebugSlamNow / DebugHold…），不覆盖真实按键。
+    /// 约定：
+    /// - 除了"出生点"探针，其余探针都不用场景里的巡逻狗，而是在空旷的测试区（地图东侧 / 西侧）现造现用，用完清掉。
+    /// - 所有循环都带上限；协程里不写不带 yield 的 while。
+    /// - 走的是代码入口（FireAt / DebugSlamNow / ExternalHold…），不覆盖真实按键。
+    /// - 每行日志都写明期望值，读日志的人不用翻代码。
     /// </summary>
     public class DevSelfTest : MonoBehaviour
     {
@@ -46,54 +50,85 @@ namespace FPSGan.Dev
         Weapon weapon;
         Health playerHP;
         MeleeSlam melee;
+        StimPack stim;
         SquadMate mate;
-        readonly Dictionary<string, DogAI> dogs = new Dictionary<string, DogAI>();
+        readonly List<DogAI> sceneDogs = new List<DogAI>();
+        int spawnCount;
+
+        static void Log(string msg) => Debug.Log("[SELFTEST] " + msg);
+
+        // 期望值跟着配置走：调了数值不用回来改自检
+        PlayerTuning P => weapon.config != null ? weapon.config.player : PlayerTuning.Default;
+        DogTuning D => weapon.config != null ? weapon.config.dog : DogTuning.Default;
 
         IEnumerator Start()
         {
+            DontDestroyOnLoad(gameObject); // 最后要测"重开"，自检物体得活过场景重载
             yield return new WaitForSeconds(1f);
 
-            player = GameObject.FindGameObjectWithTag("Player");
-            if (player == null) { Debug.Log("[SELFTEST] FAIL no player"); yield break; }
-            motor = player.GetComponent<PlayerMotor>();
-            weapon = player.GetComponent<Weapon>();
-            playerHP = player.GetComponent<Health>();
-            melee = player.GetComponent<MeleeSlam>();
+            if (!BindPlayer()) { Log("FAIL no player"); yield break; }
             mate = FindFirstObjectByType<SquadMate>(FindObjectsInactive.Include);
-            foreach (var d in FindObjectsByType<DogAI>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-                dogs[d.gameObject.name] = d;
+            sceneDogs.AddRange(DogAI.All);
 
-            Debug.Log($"[SELFTEST] setup: hp={playerHP.currentHP}/{playerHP.maxHP} mag={weapon.MagAmmo} reserve={weapon.Reserve} " +
-                      $"dogs={dogs.Count} mate={(mate != null)} phase={GameState.Instance.CurrentPhase}");
+            Log($"setup: hp={playerHP.currentHP}/{playerHP.maxHP} mag={weapon.MagAmmo} reserve={weapon.Reserve} stims={stim.Count} " +
+                $"sceneDogs={sceneDogs.Count} mate={(mate != null)} relays={RelayObjective.All.Count} crates={SupplyCrate.All.Count} " +
+                $"phase={GameState.Instance.CurrentPhase} hud={(FindFirstObjectByType<UI.GameHud>() != null)} " +
+                $"audio={(FindFirstObjectByType<Audio.GameAudio>() != null)} director={(AlarmDirector.Instance != null)} " +
+                $"combatConfig={(weapon.config != null)}");
 
             yield return SpawnQuietProbe();
-            yield return StealthProbe();
-            yield return BaseProbe();
-            yield return DogProbe();
-            yield return RelayProbe();
-            yield return SquadProbe();
-            yield return BarrelProbe();
+            foreach (var d in sceneDogs) if (d != null) d.gameObject.SetActive(false);
 
-            Debug.Log("[SELFTEST] DONE");
+            yield return StealthProbe();
+            yield return SenseProbe();
+            yield return WeaponProbe();
+            yield return DogProbe();
+            yield return DodgeProbe();
+            yield return RelayProbe();
+            yield return AlarmProbe();
+            yield return SquadProbe();
+            yield return RedeployProbe();
+            yield return BarrelProbe();
+            yield return SurvivalProbe();
+            yield return DeathAndRestartProbe();
+
+            Log("DONE");
         }
 
         // ---------- 工具 ----------
 
-        DogAI Dog(string name) => dogs.TryGetValue(name, out var d) && d != null ? d : null;
-
-        /// <summary>只激活点名的狗，其余整体禁用（只关脚本的话 NavMeshAgent 还会走）。</summary>
-        void OnlyDogs(params string[] names)
+        bool BindPlayer()
         {
-            foreach (var kv in dogs)
-                if (kv.Value != null) kv.Value.gameObject.SetActive(names.Contains(kv.Key));
+            player = GameObject.FindGameObjectWithTag("Player");
+            if (player == null) return false;
+            motor = player.GetComponent<PlayerMotor>();
+            weapon = player.GetComponent<Weapon>();
+            playerHP = player.GetComponent<Health>();
+            melee = player.GetComponent<MeleeSlam>();
+            stim = player.GetComponent<StimPack>();
+            return motor != null && weapon != null && playerHP != null && melee != null && stim != null;
+        }
+
+        static Vector3 Ground(float x, float z) => new Vector3(x, 0f, z);
+
+        /// <summary>截一张带 HUD 的游戏画面到 Screenshots/，给人看"长什么样"（帧末才真正写盘）。</summary>
+        static void Shot(string fileName)
+        {
+            string dir = System.IO.Path.Combine(Application.dataPath, "..", "Screenshots");
+            System.IO.Directory.CreateDirectory(dir);
+            ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, fileName));
+        }
+
+        static Vector3 Center(Component c)
+        {
+            var col = c.GetComponent<Collider>();
+            return col != null ? col.bounds.center : c.transform.position;
         }
 
         void MateActive(bool on)
         {
             if (mate != null) mate.gameObject.SetActive(on);
         }
-
-        static Vector3 Ground(float x, float z) => new Vector3(x, 0f, z);
 
         void PlacePlayer(Vector3 groundPos, Vector3 lookAt)
         {
@@ -104,76 +139,84 @@ namespace FPSGan.Dev
             Physics.SyncTransforms();
         }
 
-        static Vector3 Center(Component c)
+        /// <summary>造一只全新的、未察觉的、原地不动的狗。</summary>
+        DogAI Spawn(Vector3 groundPos, Vector3 forward, int groupSize = 1, int groupIndex = 0)
         {
-            var col = c.GetComponent<Collider>();
-            return col != null ? col.bounds.center : c.transform.position;
+            var template = AlarmDirector.Instance != null ? AlarmDirector.Instance.dogTemplate : null;
+            if (template == null) return null;
+            var go = Instantiate(template, groundPos + Vector3.up * 0.5f, Quaternion.identity);
+            go.name = "Dog_test" + spawnCount++;
+            var dog = go.GetComponent<DogAI>();
+            dog.groupSize = groupSize;
+            dog.groupIndex = groupIndex;
+            dog.patrolWaypoints = new Vector3[0];
+            go.SetActive(true);
+            dog.DebugPlace(groundPos, forward);
+            return dog;
         }
+
+        /// <summary>清掉场上所有活着的狗（场景巡逻狗已被整体禁用，不在名单里）。</summary>
+        void ClearDogs()
+        {
+            foreach (var d in DogAI.All.ToArray())
+            {
+                if (d == null) continue;
+                d.gameObject.SetActive(false); // 立刻从 DogAI.All 里移除
+                Destroy(d.gameObject);
+            }
+        }
+
+        static bool Dead(Health h) => h == null || h.IsDead;
 
         // ---------- 0. 出生点 ----------
 
-        /// <summary>什么都不做站 6 秒：没有狗应该发现小队，阶段保持 Infiltration。</summary>
+        /// <summary>什么都不做站 6 秒：没有巡逻狗应该发现小队，阶段保持 Infiltration。</summary>
         IEnumerator SpawnQuietProbe()
         {
             yield return new WaitForSeconds(6f);
-            int unaware = dogs.Values.Count(d => d != null && d.IsUnaware);
-            Debug.Log($"[SELFTEST] spawn: unawareDogs={unaware}/{dogs.Count} phase={GameState.Instance.CurrentPhase} " +
-                      $"mateShots={(mate != null ? mate.ShotsFired : -1)} (expect all unaware, Infiltration, 0 shots)");
+            int unaware = sceneDogs.Count(d => d != null && d.IsUnaware);
+            float maxSuspicion = sceneDogs.Where(d => d != null).Select(d => d.Suspicion).DefaultIfEmpty(0f).Max();
+            Log($"spawn: unawareDogs={unaware}/{sceneDogs.Count} maxSuspicion={maxSuspicion:F2} phase={GameState.Instance.CurrentPhase} " +
+                $"mateShots={(mate != null ? mate.ShotsFired : -1)} (expect all unaware, suspicion 0, Infiltration, 0 shots)");
         }
 
-        // ---------- 1. 潜行 ----------
+        // ---------- 1. 潜行：脚步 / 枪声 / 暗杀 / 处决 ----------
 
         IEnumerator StealthProbe()
         {
-            var d0 = Dog("Dog_0");
-            var d2 = Dog("Dog_2");
-            var d3 = Dog("Dog_3");
-            var d4 = Dog("Dog_4");
-            if (d0 == null || d2 == null || d3 == null || d4 == null)
-            {
-                Debug.Log("[SELFTEST] stealth: need Dog_0, Dog_2, Dog_3, Dog_4");
-                yield break;
-            }
-
-            // --- 蹲着摸到背后 4 m：不该被发现；队友也不该开火 ---
-            // 先蹲稳再靠近：姿态要等 PlayerMotor 下一次 Update 才生效，同一帧传送过去会被按"走路"的脚步声半径判定
+            // 先蹲稳再靠近：姿态要等 PlayerMotor 下一次 Update 才生效
             motor.ExternalCrouch = true;
             yield return null;
             yield return null;
-            OnlyDogs("Dog_0", "Dog_3", "Dog_4");
+
             Vector3 p0 = Ground(80f, -90f);
-            d0.DebugPlace(p0, Vector3.forward);                       // 面朝 +z
-            d3.DebugPlace(Ground(95f, -94f), Vector3.right);          // 离玩家 15 m，背对玩家
-            d4.DebugPlace(Ground(40f, -94f), Vector3.left);           // 离玩家 40 m，背对玩家
+            var d0 = Spawn(p0, Vector3.forward);                    // 面朝 +z
+            var d3 = Spawn(Ground(95f, -94f), Vector3.right);       // 离玩家 15 m，背对玩家
+            var d4 = Spawn(Ground(40f, -94f), Vector3.left);        // 离玩家 40 m，背对玩家
+            if (d0 == null) { Log("stealth: no dog template (AlarmDirector missing?)"); yield break; }
             PlacePlayer(Ground(80f, -94f), p0);
             MateActive(true);
             if (mate != null) mate.DebugPlace(Ground(80f, -97f));
             yield return new WaitForSeconds(1f);
 
             bool crouchBehindUnaware = d0.IsUnaware;
-            int mateShotsWhileUnaware = mate != null ? mate.ShotsFired : -1;
-            var phaseBeforeShot = GameState.Instance.CurrentPhase;
-            bool d3UnawareBefore = d3.IsUnaware;
+            int mateShots = mate != null ? mate.ShotsFired : -1;
+            var phaseBefore = GameState.Instance.CurrentPhase;
+            bool d3Before = d3.IsUnaware;
 
-            // --- 暗杀：对未察觉的狗开一枪，×3 = 60，应当一枪毙命 ---
             var d0HP = d0.GetComponent<Health>();
             weapon.FireAt(Center(d0));
             yield return new WaitForSeconds(0.4f);
-            bool oneShotKill = d0HP == null || d0HP.IsDead;
 
-            // --- 枪声：15 m 外背对的狗应当被惊动，40 m 外的不应当 ---
-            bool d3AlertedByShot = !d3.IsUnaware;
-            bool d4StillUnaware = d4.IsUnaware;
-            var phaseAfterShot = GameState.Instance.CurrentPhase;
+            Log($"stealth A: crouch4mBehindUnaware={crouchBehindUnaware} mateShots={mateShots} " +
+                $"phase {phaseBefore}->{GameState.Instance.CurrentPhase} (expect True, 0, Infiltration->Relay)");
+            Log($"stealth B: assassinateOneShot={Dead(d0HP)} dog15m unaware {d3Before}->{d3.IsUnaware} reason={d3.DetectReason} " +
+                $"dog40mStillUnaware={d4.IsUnaware} (expect True, True->False, loud, True)");
 
-            Debug.Log($"[SELFTEST] stealth A: crouch4mBehindUnaware={crouchBehindUnaware} mateShots={mateShotsWhileUnaware} " +
-                      $"phase {phaseBeforeShot}->{phaseAfterShot} (expect True, 0, Infiltration->Relay)");
-            Debug.Log($"[SELFTEST] stealth B: assassinateOneShot={oneShotKill} dog15mAlertedByShot={d3UnawareBefore}->{d3AlertedByShot} " +
-                      $"dog40mStillUnaware={d4StillUnaware} (expect True, True->True, True)");
-
-            // --- 处决未察觉的狗：蹲着贴到 1.8 m ---
+            // 处决未察觉的狗：蹲着贴到 1.8 m
             MateActive(false);
-            OnlyDogs("Dog_4");
+            d3.gameObject.SetActive(false);
+            Destroy(d3.gameObject);
             var d4HP = d4.GetComponent<Health>();
             PlacePlayer(Ground(41.8f, -94f), Ground(40f, -94f));
             yield return new WaitForSeconds(0.6f);
@@ -181,41 +224,74 @@ namespace FPSGan.Dev
             int reserve0 = weapon.Reserve;
             bool executed = melee.DebugExecuteNow();
             yield return null;
-            bool d4Dead = d4HP == null || d4HP.IsDead;
-            Debug.Log($"[SELFTEST] stealth C: crouch1.8mBehindUnaware={closeUnaware} executed={executed} dead={d4Dead} " +
-                      $"reserve {reserve0}->{weapon.Reserve} (expect True, True, True, +{melee.executeAmmoRefund})");
+            Log($"stealth C: crouch1.8mBehindUnaware={closeUnaware} executed={executed} dead={Dead(d4HP)} " +
+                $"reserve {reserve0}->{weapon.Reserve} (expect True, True, True, +{melee.ExecuteAmmoRefund})");
 
-            // --- 站着：15 m 背后看不见；走到 4 m 背后被脚步声发现 ---
-            OnlyDogs("Dog_2");
+            // 站着：15 m 背后看不见；走到 4 m 背后被脚步声发现
             motor.ExternalCrouch = false;
             Vector3 p2 = Ground(80f, -40f);
-            d2.DebugPlace(p2, Vector3.forward);
+            var d2 = Spawn(p2, Vector3.forward);
             PlacePlayer(Ground(80f, -55f), p2);
             yield return new WaitForSeconds(1f);
-            bool behind15Unaware = d2.IsUnaware;
+            bool behind15 = d2.IsUnaware;
             PlacePlayer(Ground(80f, -44f), p2);
-            yield return new WaitForSeconds(0.6f);
-            bool footstepsHeard = !d2.IsUnaware;
-            Debug.Log($"[SELFTEST] stealth D: standing15mBehindUnaware={behind15Unaware} standing4mBehindHeard={footstepsHeard} " +
-                      $"(expect True, True)");
+            yield return new WaitForSeconds(0.5f);
+            Log($"stealth D: standing15mBehindUnaware={behind15} standing4mBehind aware={!d2.IsUnaware} reason={d2.DetectReason} " +
+                $"(expect True, True, footsteps)");
 
-            OnlyDogs();
+            ClearDogs();
         }
 
-        // ---------- 2. 步枪 / 反馈 / 换弹 / 移动 ----------
+        // ---------- 2. 警觉度与嚎叫 ----------
 
-        IEnumerator BaseProbe()
+        IEnumerator SenseProbe()
         {
-            OnlyDogs();
             MateActive(false);
             playerHP.ResetHP();
 
-            var target = GameObject.Find("Target_Dog");
-            var th = target != null ? target.GetComponent<Health>() : null;
-            if (th == null) { Debug.Log("[SELFTEST] base: no Target_Dog"); yield break; }
+            // 22 m 正前方：看得见，但要盯 1.3 s 左右才确认
+            Vector3 dp = Ground(80f, -40f);
+            Vector3 pp = Ground(80f, -62f);
+            PlacePlayer(pp, dp);
+            var dog = Spawn(dp, pp - dp);
+            yield return new WaitForSeconds(0.5f);
+            float s05 = dog.Suspicion;
+            bool aware05 = !dog.IsUnaware;
+            yield return new WaitForSeconds(1.5f);
+            Log($"sense A: at 22 m in view: after 0.5 s suspicion={s05:F2} aware={aware05}; after 2.0 s aware={!dog.IsUnaware} reason={dog.DetectReason} " +
+                $"(expect ~0.4 False; True vision)");
+            ClearDogs();
 
-            PlacePlayer(Ground(0f, -80f), target.transform.position);
-            yield return new WaitForSeconds(0.2f);
+            // 嚎叫：A 被脚步声惊动 → 10 m 外背对的 B 被叫来，35 m 外的 C 不受影响
+            Vector3 ap = Ground(80f, -40f);
+            var a = Spawn(ap, Vector3.back);
+            var b = Spawn(Ground(90f, -40f), Vector3.forward);
+            var c = Spawn(Ground(115f, -40f), Vector3.forward);
+            PlacePlayer(Ground(80f, -44.5f), ap);
+            yield return new WaitForSeconds(1.4f);
+            Log($"sense B: A aware={!a.IsUnaware} ({a.DetectReason}); B 10 m away aware={!b.IsUnaware} ({b.DetectReason}); " +
+                $"C 35 m away unaware={c.IsUnaware} (expect True footsteps; True pack; True)");
+            ClearDogs();
+            playerHP.ResetHP();
+        }
+
+        // ---------- 3. 步枪：伤害 / 换弹 / 移动 / 开镜 / 扩散 / 后坐力 ----------
+
+        IEnumerator WeaponProbe()
+        {
+            MateActive(false);
+            Vector3 pp = Ground(100f, -100f);
+            Vector3 tp = Ground(100f, -80f);
+            PlacePlayer(pp, tp);
+
+            // 场景里已经没有静态靶，现造一个 60 血的
+            var target = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            target.name = "Target_Test";
+            target.transform.position = tp + Vector3.up;
+            var th = target.AddComponent<Health>();
+            th.maxHP = 60f;
+            th.ResetHP();
+            yield return new WaitForSeconds(0.3f);
 
             var fb = FindFirstObjectByType<CombatFeedback>();
             int decals0 = fb != null ? fb.DecalCount : 0;
@@ -226,53 +302,96 @@ namespace FPSGan.Dev
                 weapon.FireAt(Center(th));
                 yield return new WaitForSeconds(0.12f);
             }
-            int decalsAfterCharacterHits = fb != null ? fb.DecalCount - decals0 : -1;
-
-            // 朝玩家前方 6 m 的地面开一枪：弹孔只该贴在场景几何体上
-            weapon.FireAt(player.transform.position + player.transform.forward * 6f - Vector3.up * 0.1f);
+            int decalsBody = fb != null ? fb.DecalCount - decals0 : -1;
+            weapon.FireAt(pp + Vector3.forward * 6f - Vector3.up * 0.1f); // 打地面
             yield return new WaitForSeconds(0.12f);
-            int decalsAfterGroundHit = fb != null ? fb.DecalCount - decals0 : -1;
-
-            Debug.Log($"[SELFTEST] rifle: target {hp0}->{th.currentHP} dead={th.IsDead} mag {mag0}->{weapon.MagAmmo} " +
-                      $"decals after 3 body hits +{decalsAfterCharacterHits}, after 1 ground hit +{decalsAfterGroundHit} " +
-                      $"(expect 60->0, mag -4, decals +0 then +1)");
+            int decalsGround = fb != null ? fb.DecalCount - decals0 : -1;
+            Log($"rifle: target {hp0}->{th.currentHP} dead={th.IsDead} mag {mag0}->{weapon.MagAmmo} " +
+                $"decals after 3 body hits +{decalsBody}, after 1 ground hit +{decalsGround} (expect 60->0, mag -4, +0 then +1)");
+            Destroy(target);
 
             for (int guard = 0; weapon.MagAmmo > 0 && guard < 60; guard++)
             {
-                weapon.FireAt(target.transform.position + Vector3.up * 3f);
-                yield return new WaitForSeconds(60f / weapon.roundsPerMinute + 0.02f);
+                weapon.FireAt(tp + Vector3.up * 8f);
+                yield return new WaitForSeconds(60f / weapon.RoundsPerMinute + 0.02f);
             }
             int reserve0 = weapon.Reserve;
             weapon.StartReload();
-            yield return new WaitForSeconds(weapon.reloadTime + 0.3f);
-            Debug.Log($"[SELFTEST] reload: mag={weapon.MagAmmo} reserve {reserve0}->{weapon.Reserve} (expect mag=30, reserve -30)");
+            yield return new WaitForSeconds(weapon.ReloadTime + 0.3f);
+            Log($"reload: mag={weapon.MagAmmo} reserve {reserve0}->{weapon.Reserve} (expect mag={weapon.MagSize}, reserve -{weapon.MagSize})");
 
             Vector3 start = player.transform.position;
             motor.UseExternalMove = true;
             motor.ExternalMove = Vector3.forward;
             yield return new WaitForSeconds(1f);
-            motor.UseExternalMove = false;
             motor.ExternalMove = Vector3.zero;
-            Debug.Log($"[SELFTEST] move: {Vector3.Distance(start, player.transform.position):F2} m in 1 s (expect ~{motor.walkSpeed})");
+            Log($"move: {Vector3.Distance(start, player.transform.position):F2} m in 1 s (expect ~{motor.WalkSpeed})");
+
+            // 开镜。前方 18 m 放一个不参与玩法的柱子，截图时有个参照物
+            var marker = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            marker.name = "AimMarker";
+            marker.transform.position = player.transform.position + player.transform.forward * 18f + Vector3.up;
+            Destroy(marker.GetComponent<Collider>());
+            yield return new WaitForSeconds(1.5f); // 等扩散恢复
+            float hipSpread = weapon.CurrentSpreadDeg;
+            float hipFov = weapon.cam.fieldOfView;
+            Shot("selftest_hip.png");
+            yield return null;
+            weapon.ExternalAim = true;
+            yield return new WaitForSeconds(0.4f);
+            float adsSpread = weapon.CurrentSpreadDeg;
+            float adsFov = weapon.cam.fieldOfView;
+            Shot("selftest_ads.png");
+            yield return null;
+            start = player.transform.position;
+            motor.ExternalMove = Vector3.forward;
+            yield return new WaitForSeconds(1f);
+            motor.ExternalMove = Vector3.zero;
+            float adsMove = Vector3.Distance(start, player.transform.position);
+            weapon.ExternalAim = false;
+            yield return new WaitForSeconds(0.4f);
+            Log($"ads: spread {hipSpread:F2}->{adsSpread:F2} deg, fov {hipFov:F0}->{adsFov:F0}, aimBlend back to {weapon.AimBlend:F1}, " +
+                $"moved {adsMove:F2} m in 1 s while aiming (expect {P.hipSpreadDeg:F2}->{P.hipSpreadDeg * P.adsSpreadMultiplier:F2}, 60->{P.adsFov:F0}, 0.0, ~{motor.AimMoveSpeed})");
+
+            // 连射：扩散变大、镜头上跳；停火后都恢复。
+            // 逐帧取峰值：两发之间扩散和后坐力都在回落，只在某一刻采一次会低估
+            float burstSpread = 0f, burstRecoil = 0f;
+            int burstShots = 0;
+            float burstEnd = Time.time + 1.5f;
+            while (Time.time < burstEnd && burstShots < 8)
+            {
+                if (weapon.FireAt(tp + Vector3.up * 8f) && ++burstShots == 6) Shot("selftest_burst.png");
+                yield return null;
+                burstSpread = Mathf.Max(burstSpread, weapon.CurrentSpreadDeg);
+                burstRecoil = Mathf.Max(burstRecoil, motor.RecoilPitchDeg);
+            }
+            float tailEnd = Time.time + 0.15f; // 镜头是"先顶上去再回落"，峰值出现在最后一发之后
+            while (Time.time < tailEnd)
+            {
+                yield return null;
+                burstSpread = Mathf.Max(burstSpread, weapon.CurrentSpreadDeg);
+                burstRecoil = Mathf.Max(burstRecoil, motor.RecoilPitchDeg);
+            }
+            yield return new WaitForSeconds(1.5f);
+            Log($"burst: {burstShots} shots, peak spread={burstSpread:F2} deg, peak recoilPitch={burstRecoil:F2} deg; 1.5 s later spread={weapon.CurrentSpreadDeg:F2} " +
+                $"recoilPitch={motor.RecoilPitchDeg:F2} (expect 8 shots, spread well above {hipSpread:F2}, recoil > 2, then back to {hipSpread:F2} and ~0)");
+
+            motor.UseExternalMove = false;
+            Destroy(marker);
         }
 
-        // ---------- 3. 狗：视觉发现 → 绕侧 → 扑咬 → 弹反 → 处决 ----------
+        // ---------- 4. 狗：视觉发现 → 绕侧 → 扑咬 → 弹反 → 处决 ----------
 
         IEnumerator DogProbe()
         {
-            var dog = Dog("Dog_1");
-            if (dog == null) { Debug.Log("[SELFTEST] dogs: no Dog_1"); yield break; }
-
             MateActive(false);       // 否则狗还没扑到就被队友打死
-            OnlyDogs("Dog_1");
             playerHP.ResetHP();
 
-            // 狗在玩家正前方 13 m、面朝玩家：超出脚步声半径，只能靠视觉发现
+            // 狗在玩家正前方 13 m、面朝玩家：超出脚步声半径，只能靠视觉发现。组里排第 2，应该走绕侧
             Vector3 pp = Ground(100f, -60f);
             Vector3 dp = Ground(100f, -47f);
             PlacePlayer(pp, dp);
-            dog.DebugPlace(dp, pp - dp);
-            bool unawareAtStart = dog.IsUnaware;
+            var dog = Spawn(dp, pp - dp, groupSize: 2, groupIndex: 1);
 
             var seen = new List<string>();
             bool parrySeen = false;
@@ -280,7 +399,7 @@ namespace FPSGan.Dev
             float hp0 = playerHP.currentHP;
             var last = dog.State;
 
-            for (int i = 0; i < 300 && dog != null; i++)   // 最多约 6 s
+            for (int i = 0; i < 350 && dog != null; i++)   // 最多约 7 s
             {
                 var s = dog.State;
                 if (!seen.Contains(s.ToString())) seen.Add(s.ToString());
@@ -290,15 +409,64 @@ namespace FPSGan.Dev
                 yield return new WaitForSeconds(0.02f);
             }
 
-            Debug.Log($"[SELFTEST] dogs: unawareAtStart={unawareAtStart} states=[{string.Join(",", seen)}] parryWindow={parrySeen} " +
-                      $"pounces={pounces} playerHP {hp0}->{playerHP.currentHP} " +
-                      $"(expect Alert/Chase/Flank/Windup/Pounce seen, HP loss = 20 per pounce that lands)");
+            Log($"dogs: states=[{string.Join(",", seen)}] detectedBy={(dog != null ? dog.DetectReason : "?")} parryWindow={parrySeen} " +
+                $"pounces={pounces} playerHP {hp0}->{playerHP.currentHP} " +
+                $"(expect Patrol,Alert,Chase,Flank,Windup,Pounce,Recover; vision; True; HP loss = {D.pounceDamage} per pounce that lands)");
 
             if (dog != null) yield return ParryProbe(dog);
-            OnlyDogs();
+            ClearDogs();
+            yield return LateParryProbe();
+            ClearDogs();
         }
 
-        /// <summary>等到弹反窗口出现的那一帧出猛击，验证"打翻 → 可处决 → 处决返弹"整条链。</summary>
+        /// <summary>
+        /// "按晚了"的弹反：等到弹反窗口快结束（离起跳不到 0.06 s）才按 V。猛击有 0.15 s 前摇，等它落下狗早就起跳了；
+        /// 弹反在按下的那一刻就生效，所以狗应该当场被打翻，玩家不掉血。
+        /// </summary>
+        IEnumerator LateParryProbe()
+        {
+            yield return new WaitForSeconds(P.slamCooldown + 0.2f); // 上一个探针刚用过猛击
+            playerHP.ResetHP();
+            Vector3 pp = Ground(100f, -60f);
+            Vector3 dp = Ground(100f, -50f);
+            PlacePlayer(pp, dp);
+            var dog = Spawn(dp, pp - dp);
+            int perfect0 = melee.PerfectSlams;
+
+            bool pressed = false, launchedBeforeResolve = false, shot = false;
+            float distAtWindow = -1f;
+            float deadline = Time.time + 8f;
+            while (Time.time < deadline && dog != null)
+            {
+                if (dog.IsParryWindow && !shot)
+                {
+                    shot = true;
+                    distAtWindow = Vector3.Distance(dog.transform.position, player.transform.position);
+                    Shot("selftest_parry.png");
+                }
+                if (dog.IsParryWindow && dog.WindupProgress >= 0.93f)
+                {
+                    Vector3 to = dog.transform.position - player.transform.position;
+                    to.y = 0f;
+                    player.transform.rotation = Quaternion.LookRotation(to);
+                    pressed = melee.TrySlam();
+                    break;
+                }
+                yield return null;
+            }
+            float waitEnd = Time.time + 0.6f;
+            while (Time.time < waitEnd && dog != null)
+            {
+                if (melee.IsWindup && dog.State == DogAI.DogState.Pounce) launchedBeforeResolve = true;
+                yield return null;
+            }
+
+            Log($"parry late: firstWindupDistance={distAtWindow:F2} m pressed={pressed} dogLeaptBeforeSlamLanded={launchedBeforeResolve} " +
+                $"knockedDown={(dog != null && dog.IsKnockedDown)} perfectSlams +{melee.PerfectSlams - perfect0} playerHP {playerHP.currentHP} " +
+                $"(expect ~{D.windupCloseDistance} m, True, False = knocked down the instant V was pressed, True, +1, HP 100)");
+        }
+
+        /// <summary>等到弹反窗口出现的那一帧，在原地出猛击：验证"够得着 → 打翻 → 可处决 → 处决返弹"。</summary>
         IEnumerator ParryProbe(DogAI dog)
         {
             var dogHP = dog.GetComponent<Health>();
@@ -311,11 +479,7 @@ namespace FPSGan.Dev
                 if (dog.IsParryWindow) { caught = true; break; }
                 yield return null;
             }
-            if (!caught || dog == null)
-            {
-                Debug.Log("[SELFTEST] parry: window not caught within 8 s");
-                yield break;
-            }
+            if (!caught || dog == null) { Log("parry: window not caught within 8 s"); yield break; }
 
             Vector3 to = dog.transform.position - player.transform.position;
             to.y = 0f;
@@ -325,17 +489,8 @@ namespace FPSGan.Dev
 
             int reserve0 = weapon.Reserve;
             float dogHP0 = dogHP.currentHP;
-
-            // 先在原地出手：这是真实游玩时的距离，测"够不够得着"
-            int reachHits = melee.DebugSlamNow();
-            if (reachHits == 0)
-            {
-                Vector3 near = dog.transform.position - to.normalized * 1.8f;
-                PlacePlayer(Ground(near.x, near.z), dog.transform.position);
-                melee.DebugSlamNow();
-            }
-
-            bool knocked = dog.State == DogAI.DogState.Stunned && dog.CanBeExecuted;
+            int reachHits = melee.DebugSlamNow(); // 在原地出手：这就是真实游玩时的距离
+            bool knocked = dog.IsKnockedDown;
             int reserve1 = weapon.Reserve;
             float dogHP1 = dogHP.currentHP;
 
@@ -343,135 +498,243 @@ namespace FPSGan.Dev
             PlacePlayer(Ground(close.x, close.z), dog.transform.position);
             bool executed = melee.DebugExecuteNow();
             yield return null;
-            bool dead = dogHP == null || dogHP.IsDead;
 
-            Debug.Log($"[SELFTEST] parry: distAtWindow={distAtWindow:F2} m reachFromThere={(reachHits > 0)} " +
-                      $"perfectSlams={melee.PerfectSlams} knockedDown={knocked} dogHP {dogHP0}->{dogHP1} " +
-                      $"reserve {reserve0}->{reserve1} (expect +{melee.perfectSlamAmmo}) | " +
-                      $"executed={executed} dogDead={dead} reserve ->{weapon.Reserve} (expect +{melee.executeAmmoRefund})");
+            Log($"parry: distAtWindow={distAtWindow:F2} m reachFromThere={(reachHits > 0)} knockedDown={knocked} dogHP {dogHP0}->{dogHP1} " +
+                $"reserve {reserve0}->{reserve1} | executed={executed} dogDead={Dead(dogHP)} reserve ->{weapon.Reserve} " +
+                $"(expect reach True, knocked True, +{melee.PerfectSlamAmmo}, executed True, dead True, +{melee.ExecuteAmmoRefund})");
         }
 
-        // ---------- 4. relay ----------
+        // ---------- 5. 躲扑咬：闪白后变向躲得掉，一直朝一个方向跑躲不掉 ----------
 
-        /// <summary>B 应先锁定；A 读一半松手应衰减；切完 A 后 flag=alert 且 B 解锁。</summary>
+        IEnumerator DodgeProbe()
+        {
+            MateActive(false);
+
+            // A：站着不动，等弹反窗口（方向已锁定）出现的那一帧横移 3.5 m
+            playerHP.ResetHP();
+            Vector3 pp = Ground(100f, -60f);
+            Vector3 dp = Ground(100f, -50f);
+            PlacePlayer(pp, dp);
+            var dog = Spawn(dp, pp - dp);
+            bool caught = false;
+            float deadline = Time.time + 8f;
+            while (Time.time < deadline && dog != null)
+            {
+                if (dog.IsParryWindow) { caught = true; break; }
+                yield return null;
+            }
+            if (caught)
+            {
+                Vector3 side = Vector3.Cross(Vector3.up, (player.transform.position - dog.transform.position).normalized);
+                Vector3 to = player.transform.position + side * 3.5f;
+                motor.Teleport(new Vector3(to.x, 0.1f, to.z));
+                yield return new WaitForSeconds(D.parryWindowLast + D.pounceDuration + 0.4f);
+            }
+            Log($"dodge A: windowCaught={caught} sidestep 3.5 m after the flash -> playerHP {playerHP.currentHP} (expect True, 100 = pounce missed)");
+            ClearDogs();
+
+            // B：从头到尾朝一个方向匀速横移，狗按速度预判落点，应该还是会被扑中
+            playerHP.ResetHP();
+            pp = Ground(80f, -80f);
+            dp = Ground(80f, -72f);
+            PlacePlayer(pp, dp);
+            dog = Spawn(dp, pp - dp);
+            motor.UseExternalMove = true;
+            motor.ExternalMove = Vector3.right;
+            bool pounced = false;
+            var last = dog.State;
+            deadline = Time.time + 10f;
+            while (Time.time < deadline && dog != null)
+            {
+                if (last == DogAI.DogState.Pounce && dog.State != DogAI.DogState.Pounce) { pounced = true; break; }
+                last = dog.State;
+                yield return null;
+            }
+            motor.ExternalMove = Vector3.zero;
+            motor.UseExternalMove = false;
+            Log($"dodge B: strafing in a straight line, pounceHappened={pounced} playerHP {playerHP.currentHP} " +
+                $"(expect True, {100f - D.pounceDamage} = the pounce led the target and landed)");
+            ClearDogs();
+            playerHP.ResetHP();
+        }
+
+        // ---------- 6. relay：锁定 / 衰减 / 切断 ----------
+
         IEnumerator RelayProbe()
         {
-            var relays = FindObjectsByType<RelayObjective>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            var a = relays.FirstOrDefault(r => r.relayId == "A");
-            var b = relays.FirstOrDefault(r => r.relayId == "B");
+            var a = RelayObjective.All.FirstOrDefault(r => r.relayId == "A");
+            var b = RelayObjective.All.FirstOrDefault(r => r.relayId == "B");
             var gs = GameState.Instance;
-            if (a == null || b == null || gs == null)
-            {
-                Debug.Log($"[SELFTEST] relay: a={(a != null)} b={(b != null)} gs={(gs != null)}");
-                yield break;
-            }
+            if (a == null || b == null) { Log($"relay: a={(a != null)} b={(b != null)}"); yield break; }
 
             b.DebugHold(1f);
-            bool bLocked = b.Progress <= 0f && !b.IsCut;
+            bool bLocked = b.Progress <= 0f && !b.IsCut && b.IsLocked;
 
-            a.DebugHold(2.5f);
+            float half = a.Duration * 0.5f;
+            a.DebugHold(half);
             float mid = a.Progress;
             a.DebugRelease(2f);
             float afterDecay = a.Progress;
-
-            a.DebugHold(5f);
+            a.DebugHold(a.Duration);
             yield return new WaitForSeconds(0.1f);
 
-            bool aCut = a.IsCut;
-            b.DebugHold(1f);
-            bool bWorks = b.Progress > 0f;
-
-            Debug.Log($"[SELFTEST] relay: bLockedBeforeA={bLocked} A progress {mid:F2}->{afterDecay:F2} (decay -0.20) " +
-                      $"aCut={aCut} alert={gs.Alert} relaysCut={gs.RelaysCut} bUnlocked={bWorks}");
+            Log($"relay: duration={a.Duration:F1} s bLockedBeforeA={bLocked} A progress {mid:F2}->{afterDecay:F2} after 2 s released " +
+                $"aCut={a.IsCut} alert={gs.Alert} relaysCut={gs.RelaysCut} bUnlocked={!b.IsLocked} alarmRaisedByDebugHold={a.HasRaisedAlarm} " +
+                $"(expect True, 0.50->0.30, True, True, 1, True, False)");
         }
 
-        // ---------- 5. 队友 ----------
+        // ---------- 7. 警报波次：预兆 / 巡逻变搜索 / 打断 / 刷怪 ----------
 
-        /// <summary>先清场测跟随，再放一只已察觉的狗测交战与伤害输出。</summary>
+        IEnumerator AlarmProbe()
+        {
+            var b = RelayObjective.All.FirstOrDefault(r => r.relayId == "B");
+            var director = AlarmDirector.Instance;
+            if (b == null || director == null) { Log($"alarm: relayB={(b != null)} director={(director != null)}"); yield break; }
+
+            MateActive(false);
+            ClearDogs();
+            playerHP.ResetHP();
+
+            Vector3 rp = b.transform.position;
+            PlacePlayer(Ground(rp.x, rp.z - 2f), rp);
+            // 40 m 外一只背对玩家的巡逻狗：警报响起后应该转为向 relay 搜索
+            var patrol = Spawn(Ground(rp.x + 40f, rp.z), Vector3.right);
+            yield return new WaitForSeconds(0.3f);
+
+            // 这一波该刷几只：按"已切断的 relay 数"查表，再受场上存活上限约束
+            var tuning = director.config != null ? director.config.alarm : AlarmTuning.Default;
+            int want = tuning.dogsByRelaysCut[Mathf.Clamp(GameState.Instance.RelaysCut, 0, tuning.dogsByRelaysCut.Length - 1)];
+            int aliveBefore = DogAI.All.Count;
+            int expectSpawn = Mathf.Min(want, tuning.maxAliveDogs - aliveBefore);
+
+            int waves0 = director.WaveCount;
+            int spawned = -1;
+            float minSpawnDist = float.MaxValue;
+            System.Action<RelayObjective, int> onWave = (relay, count) =>
+            {
+                spawned = count;
+                foreach (var d in DogAI.All)
+                {
+                    if (d == null || !d.name.StartsWith("Dog_w")) continue;
+                    minSpawnDist = Mathf.Min(minSpawnDist, Vector3.Distance(d.transform.position, player.transform.position));
+                }
+            };
+            AlarmDirector.WaveSpawned += onWave;
+
+            b.ExternalHold = true;
+            yield return new WaitForSeconds(0.4f);
+            bool interacting = b.IsInteracting;
+            bool raised = b.HasRaisedAlarm;
+            float tell = director.TellRemaining;
+            var patrolState = patrol != null ? patrol.State.ToString() : "?";
+            float progress0 = b.Progress;
+
+            // 读条时挨打：打断
+            playerHP.TakeDamage(5f, player.transform.position, Vector3.up, gameObject);
+            yield return null;
+            yield return null;
+            bool interrupted = b.InterruptRemaining > 0f && !b.IsInteracting;
+
+            yield return new WaitForSeconds(director.TellRemaining + 0.4f);
+            AlarmDirector.WaveSpawned -= onWave;
+            b.ExternalHold = false;
+
+            int aware = DogAI.All.Count(d => d != null && d.name.StartsWith("Dog_w") && !d.IsUnaware);
+            Log($"alarm A: holding={interacting} alarmRaised={raised} tellRemaining={tell:F1} s patrolDog={patrolState} progress={progress0:F2} " +
+                $"interruptedByDamage={interrupted} (expect True, True, ~2.6, Investigate, ~0.05, True)");
+            Log($"alarm B: waves +{director.WaveCount - waves0} spawned={spawned} awareOnSpawn={aware} minSpawnDistance={minSpawnDist:F1} m " +
+                $"aliveDogs={DogAI.All.Count} pending={director.Pending} " +
+                $"(expect +1, {expectSpawn} = min(table {want}, cap {tuning.maxAliveDogs} - {aliveBefore} alive), all aware, >= {tuning.spawnMinDistance}, " +
+                $"alive <= {tuning.maxAliveDogs}, pending {want - expectSpawn} and held because the mate is benched)");
+
+            director.CancelPending(); // 排队的增援不能在后面的探针里冒出来
+            ClearDogs();
+            playerHP.ResetHP();
+        }
+
+        // ---------- 8. 队友 ----------
+
         IEnumerator SquadProbe()
         {
-            if (mate == null) { Debug.Log("[SELFTEST] squad: no mate"); yield break; }
+            if (mate == null) { Log("squad: no mate"); yield break; }
 
-            OnlyDogs();
+            ClearDogs();
             MateActive(true);
             playerHP.ResetHP();
 
-            Vector3 pp = Ground(0f, -70f);
+            Vector3 pp = Ground(100f, -90f);
             PlacePlayer(pp, pp + Vector3.forward);
-            mate.DebugPlace(Ground(0f, -86f));        // 16 m 外，应当跟上来
+            mate.DebugPlace(Ground(100f, -106f));        // 16 m 外，应当跟上来
             yield return new WaitForSeconds(3.5f);
             var followState = mate.State;
             float followDist = Vector3.Distance(mate.transform.position, player.transform.position);
 
-            var dog = Dog("Dog_2");
-            float dogHP0 = -1f, dogHP1 = -1f;
+            // 一只已经发现小队的狗，从 12 m 外冲过来
+            Vector3 dp = Ground(100f, -78f);
+            var dog = Spawn(dp, pp - dp);
+            dog.ForceAware(playerHP, "test");
+            var dh = dog.GetComponent<Health>();
+            int shots0 = mate.ShotsFired, hits0 = mate.ShotsHit;
+            float dogHP1 = dh.currentHP;
             bool combatSeen = false;
-            bool dogAwareAtStart = false;
-            int shots0 = mate.ShotsFired;
-            float mateHP0 = mate.GetComponent<Health>().currentHP;
-            if (dog != null)
+            for (int i = 0; i < 40; i++) // 4 s；狗死后队友会回到 Follow，所以要在过程中采样
             {
-                OnlyDogs("Dog_2");
-                Vector3 dp = Ground(0f, -58f);
-                dog.DebugPlace(dp, pp - dp);
-                var dh = dog.GetComponent<Health>();
-                dh.ResetHP();
-                dogHP0 = dh.currentHP;
-                dogAwareAtStart = !dog.IsUnaware;
-
-                // 狗死后队友会回到 Follow，所以要在过程中采样，不能只看最后一刻
-                for (int i = 0; i < 40; i++)
-                {
-                    if (mate.State == SquadMate.MateState.Combat) combatSeen = true;
-                    if (dh != null) dogHP1 = dh.currentHP;
-                    yield return new WaitForSeconds(0.1f);
-                }
+                if (mate.State == SquadMate.MateState.Combat) combatSeen = true;
+                if (dh != null) dogHP1 = dh.currentHP;
+                yield return new WaitForSeconds(0.1f);
             }
 
-            Debug.Log($"[SELFTEST] squad: followState={followState} dist={followDist:F1} (expect Follow, <=8) " +
-                      $"dogAwareAtStart={dogAwareAtStart} combatSeen={combatSeen} shots +{mate.ShotsFired - shots0} lastHit={mate.LastHitName} " +
-                      $"dogHP {dogHP0}->{dogHP1} (expect drop) mateHP {mateHP0}->{mate.GetComponent<Health>().currentHP}");
-            OnlyDogs();
+            Log($"squad: followState={followState} dist={followDist:F1} (expect Follow, <=8) combatSeen={combatSeen} " +
+                $"shots +{mate.ShotsFired - shots0} hits +{mate.ShotsHit - hits0} dogHP 60->{dogHP1} (expect True, shots > 0, hits > 0, HP drops)");
+            ClearDogs();
         }
-        // ---------- 6. 爆炸油桶 ----------
 
-        /// <summary>克隆一只全新的（未察觉的）狗，原地不动。前面的探针已经把场景里的狗用得差不多了。</summary>
-        DogAI SpawnFreshDog(Vector3 groundPos, Vector3 forward)
+        /// <summary>队友阵亡后退出小队名单；切断下一个 relay 时在那里以半血重新部署。</summary>
+        IEnumerator RedeployProbe()
         {
-            var template = dogs.Values.FirstOrDefault(d => d != null);
-            if (template == null) return null;
-            var go = Instantiate(template.gameObject, groundPos + Vector3.up * 0.5f, Quaternion.identity);
-            go.name = "Dog_clone";
-            go.SetActive(true);
-            var dog = go.GetComponent<DogAI>();
-            dog.DebugPlace(groundPos, forward);
-            return dog;
+            var c = RelayObjective.All.FirstOrDefault(r => r.relayId == "C");
+            if (mate == null || c == null) { Log($"redeploy: mate={(mate != null)} relayC={(c != null)}"); yield break; }
+
+            ClearDogs();
+            MateActive(true);
+            yield return null;
+            var mh = mate.GetComponent<Health>();
+            mh.TakeDamage(9999f, mate.transform.position, Vector3.up, gameObject);
+            yield return null;
+            bool dead = mh.IsDead;
+            int membersWhileDead = SquadRegistry.Members.Count;
+
+            c.DebugHold(c.Duration);
+            yield return new WaitForSeconds(0.2f);
+            float dist = Vector3.Distance(mate.transform.position, c.transform.position);
+            Log($"redeploy: mateDead={dead} squadMembers={membersWhileDead}; after cutting C: hp={mh.currentHP} squadMembers={SquadRegistry.Members.Count} " +
+                $"distToRelayC={dist:F1} m state={mate.State} (expect True, 1; 60, 2, < 6, Follow)");
         }
+
+        // ---------- 9. 爆炸油桶 ----------
 
         IEnumerator BarrelProbe()
         {
             var template = FindFirstObjectByType<ExplosiveBarrel>();
-            if (template == null) { Debug.Log("[SELFTEST] barrel: no ExplosiveBarrel in scene"); yield break; }
+            if (template == null) { Log("barrel: no ExplosiveBarrel in scene"); yield break; }
 
-            OnlyDogs();
+            ClearDogs();
             MateActive(false);
             playerHP.ResetHP();
             motor.ExternalCrouch = true;   // 蹲着靠近，保证爆炸前两只狗都没察觉
             yield return null;
             yield return null;
 
-            // --- A：不开枪直接引爆，单独验证爆炸本身 ---
-            // b1、b2 相距 3 m（应连锁）；近狗离 b1 2 m（应炸死）；远狗离 b1 12 m（炸不到，但应被爆炸声惊动）；
+            // A：不开枪直接引爆。b1、b2 相距 3 m（应连锁）；近狗 2 m（应炸死）；远狗 12 m（炸不到，但被爆炸声惊动）；
             // 玩家离 b1 3.5 m、离 b2 4.6 m（只吃 b1 的 20）
             Vector3 c1 = new Vector3(-80f, 0.6f, -90f);
             var b1 = Instantiate(template.gameObject, c1, Quaternion.identity);
             var b2 = Instantiate(template.gameObject, c1 + Vector3.right * 3f, Quaternion.identity);
-            var near = SpawnFreshDog(Ground(-80f, -88f), Vector3.forward);
-            var far = SpawnFreshDog(Ground(-80f, -78f), Vector3.forward);
+            var near = Spawn(Ground(-80f, -88f), Vector3.forward);
+            var far = Spawn(Ground(-80f, -78f), Vector3.forward);
             PlacePlayer(Ground(-80f, -93.5f), c1);
             yield return new WaitForSeconds(0.6f);
 
-            if (near == null || far == null) { Debug.Log("[SELFTEST] barrel: no dog left to clone"); yield break; }
             bool bothUnaware = near.IsUnaware && far.IsUnaware;
             var nearHP = near.GetComponent<Health>();
             var farHP = far.GetComponent<Health>();
@@ -481,13 +744,13 @@ namespace FPSGan.Dev
             b1.GetComponent<Health>().TakeDamage(999f, c1, Vector3.up, gameObject);
             yield return new WaitForSeconds(0.8f);
 
-            Debug.Log($"[SELFTEST] barrel A: dogsUnawareBefore={bothUnaware} explosions +{ExplosiveBarrel.ExplosionCount - count0} " +
-                      $"b1Gone={(b1 == null)} b2Gone={(b2 == null)} nearDogDead={(nearHP == null || nearHP.IsDead)} " +
-                      $"farDogHP={(farHP != null ? farHP.currentHP : -1f)} farDogAlerted={(far != null && !far.IsUnaware)} " +
-                      $"playerHP {hp0}->{playerHP.currentHP} (expect True, +2, True, True, True, 60, True, 100->80)");
-            if (far != null) Destroy(far.gameObject);
+            Log($"barrel A: dogsUnawareBefore={bothUnaware} explosions +{ExplosiveBarrel.ExplosionCount - count0} " +
+                $"b1Gone={(b1 == null)} b2Gone={(b2 == null)} nearDogDead={Dead(nearHP)} " +
+                $"farDogHP={(farHP != null ? farHP.currentHP : -1f)} farDog aware={(far != null && !far.IsUnaware)} ({(far != null ? far.DetectReason : "?")}) " +
+                $"playerHP {hp0}->{playerHP.currentHP} (expect True, +2, True, True, True, 60, True loud, 100->80)");
+            ClearDogs();
 
-            // --- B：用步枪打油桶，一发引爆；玩家在 10 m 外不受伤 ---
+            // B：用步枪打油桶，一发引爆；玩家在 10 m 外不受伤
             motor.ExternalCrouch = false;
             Vector3 c3 = new Vector3(-60f, 0.6f, -90f);
             var b3 = Instantiate(template.gameObject, c3, Quaternion.identity);
@@ -498,8 +761,65 @@ namespace FPSGan.Dev
             int mag1 = weapon.MagAmmo;
             weapon.FireAt(Center(b3.GetComponent<Health>()));
             yield return new WaitForSeconds(0.6f);
-            Debug.Log($"[SELFTEST] barrel B: shots={mag1 - weapon.MagAmmo} explosions +{ExplosiveBarrel.ExplosionCount - count1} " +
-                      $"b3Gone={(b3 == null)} playerHP {hp1}->{playerHP.currentHP} (expect 1, +1, True, unchanged)");
+            Log($"barrel B: shots={mag1 - weapon.MagAmmo} explosions +{ExplosiveBarrel.ExplosionCount - count1} " +
+                $"b3Gone={(b3 == null)} playerHP {hp1}->{playerHP.currentHP} (expect 1, +1, True, unchanged)");
+        }
+
+        // ---------- 10. 治疗针与补给箱 ----------
+
+        IEnumerator SurvivalProbe()
+        {
+            ClearDogs();
+            MateActive(false);
+
+            // 满血时不让打针
+            playerHP.ResetHP();
+            int stims0 = stim.Count;
+            bool fullHpRefused = !stim.TryUse();
+
+            playerHP.TakeDamage(60f, player.transform.position, Vector3.up, gameObject);
+            float hp0 = playerHP.currentHP;
+            bool started = stim.TryUse();
+            yield return null;
+            bool firedWhileUsing = weapon.FireAt(player.transform.position + player.transform.forward * 20f);
+            yield return new WaitForSeconds(3.4f);
+            Log($"stim: refusedAtFullHP={fullHpRefused} started={started} canFireWhileInjecting={firedWhileUsing} hp {hp0}->{playerHP.currentHP} " +
+                $"count {stims0}->{stim.Count} weaponSuppressedAfter={weapon.Suppressed} (expect True, True, False, 40->90, -1, False)");
+
+            var crate = SupplyCrate.All.FirstOrDefault(c => c != null && !c.Used);
+            if (crate == null) { Log("supply: no crate in scene"); yield break; }
+            Vector3 cp = crate.transform.position;
+            PlacePlayer(Ground(cp.x, cp.z - 1.5f), cp);
+            yield return new WaitForSeconds(0.2f);
+            int ammo0 = weapon.MagAmmo + weapon.Reserve;
+            int stims1 = stim.Count;
+            bool opened = crate.TryOpen();
+            bool openedTwice = crate.TryOpen();
+            Log($"supply: opened={opened} ammo {ammo0}->{weapon.MagAmmo + weapon.Reserve} (mag {weapon.MagAmmo}, reserve {weapon.Reserve}) " +
+                $"stims {stims1}->{stim.Count} secondOpen={openedTwice} " +
+                $"(expect True, mag {weapon.MagSize} and reserve >= {weapon.ReserveMax}, +1, False)");
+        }
+
+        // ---------- 11. 阵亡与重开 ----------
+
+        IEnumerator DeathAndRestartProbe()
+        {
+            playerHP.TakeDamage(9999f, player.transform.position, Vector3.up, gameObject);
+            yield return null;
+            var gs = GameState.Instance;
+            Log($"death: phase={gs.CurrentPhase} reason='{gs.LoseReason}' motorDead={motor.IsDead} weaponSuppressed={weapon.Suppressed} " +
+                $"(expect Lost, non-empty, True, True)");
+
+            gs.Restart();
+            yield return new WaitForSeconds(1.5f);
+
+            gs = GameState.Instance;
+            bool rebound = BindPlayer();
+            Log($"restart: gameState={(gs != null)} phase={(gs != null ? gs.CurrentPhase.ToString() : "?")} playerRebound={rebound} " +
+                $"hp={(rebound ? playerHP.currentHP : -1f)} mag={(rebound ? weapon.MagAmmo : -1)} dogs={DogAI.All.Count} " +
+                $"relays={RelayObjective.All.Count} crates={SupplyCrate.All.Count} squadMembers={SquadRegistry.Members.Count} " +
+                $"hud={(FindFirstObjectByType<UI.GameHud>() != null)} director={(AlarmDirector.Instance != null)} " +
+                $"(expect True, Infiltration, True, full hp and mag, same counts as setup, 2 members, True, True)");
         }
     }
 }

@@ -1,0 +1,135 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 029e46e3ed6e4ab4ea58d43bad8283af, type: 3}
+  m_Name: CombatConfig
+  m_EditorClassIdentifier: Assembly-CSharp::FPSGan.Core.CombatConfig
+  player:
+    maxHP: 100
+    walkSpeed: 5
+    sprintSpeed: 7
+    crouchSpeed: 2.5
+    aimMoveSpeed: 3
+    mouseSensitivity: 0.12
+    rifleDamage: 20
+    roundsPerMinute: 600
+    magSize: 30
+    reserveAmmo: 90
+    reloadTime: 2
+    range: 150
+    hipSpreadDeg: 1.2
+    adsSpreadMultiplier: 0.5
+    moveSpreadMultiplier: 1.4
+    crouchSpreadMultiplier: 0.8
+    bloomPerShot: 0.4
+    bloomMax: 3
+    bloomRecovery: 2.5
+    adsFov: 33
+    adsTime: 0.15
+    recoilPitch: 1.1
+    recoilYaw: 0.45
+    adsRecoilMultiplier: 0.65
+    recoilReturn: 4
+    recoilPermanentFraction: 0.2
+    recoilMaxClimb: 10
+    recoilRoll: 0.5
+    fovKick: 1.2
+    slamRange: 2.8
+    slamWindup: 0.15
+    slamDamage: 25
+    slamCooldown: 2
+    perfectSlamAmmo: 10
+    executeHoldTime: 0.5
+    executeRange: 1.6
+    executeAmmoRefund: 15
+    executeAmmoCap: 60
+    stimStart: 2
+    stimMax: 2
+    stimUseTime: 3
+    stimHeal: 50
+  dog:
+    maxHP: 60
+    patrolSpeed: 1.8
+    patrolPause: 2
+    chaseSpeed: 9.5
+    acceleration: 30
+    angularSpeed: 540
+    pounceRange: 4.2
+    windupCloseDistance: 3.2
+    pounceWindup: 0.8
+    parryWindowLast: 0.4
+    pounceDamage: 15
+    pounceLungeSpeed: 13
+    pounceDuration: 0.35
+    pounceMaxDistance: 7
+    pounceHitRadius: 1.2
+    pounceLead: 1
+    recoverTime: 0.5
+    backOffSpeed: 6
+    cooldown: 0.8
+    staggerDamage: 18
+    staggerTime: 0.3
+    staggerImmunity: 2.5
+    knockdownTime: 1.5
+    assassinMultiplier: 3
+    knockdownMultiplier: 1.5
+    detectionRadius: 25
+    blackoutVisionRadius: 10
+    visionHalfAngle: 55
+    hearWalk: 5
+    hearCrouch: 1.5
+    hearSprint: 10
+    loudMemory: 3
+    sightNearDistance: 6
+    sightConfirmNear: 0.15
+    sightConfirmFar: 1.5
+    crouchSightMultiplier: 1.6
+    stareThreshold: 0.5
+    suspicionDecay: 2
+    alertDelay: 0.3
+    packCallRadius: 20
+    packCallDelayMin: 0.3
+    packCallDelayMax: 0.9
+    searchSpeedMultiplier: 1.8
+    flankMinDist: 8
+    flankMaxDist: 14
+    flankAngle: 60
+    weaveAmplitude: 3.5
+    weaveFrequency: 1.1
+    weaveMinDist: 6
+  mate:
+    maxHP: 120
+    damage: 16
+    roundsPerMinute: 500
+    burstLength: 4
+    burstPause: 0.5
+    aimErrorDeg: 3.5
+    reactionDelay: 0.35
+    engageRange: 25
+    followMax: 8
+    moveSpeed: 5.5
+    redeployHealthFraction: 0.5
+    supplyHeal: 50
+  relay:
+    baseTime: 8
+    assistBonusPerTeammate: 1.5
+    minTime: 2
+    decayRate: 0.1
+    interactRadius: 2.5
+    interruptSeconds: 1
+  alarm:
+    tellSeconds: 3
+    dogsByRelaysCut: 06000000080000000a000000
+    maxAliveDogs: 7
+    holdReinforcementsBelowHP: 0.4
+    spawnMinDistance: 15
+    spawnMaxDistanceFromRelay: 60
+    investigateRadius: 70

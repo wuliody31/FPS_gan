@@ -1,11 +1,13 @@
 using System;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 
 namespace FPSGan.Core
 {
     /// <summary>
-    /// 全局状态：任务阶段 + relay flags。
-    /// Director / 队友 / enemy AI 都读这里，不各自存一份。
+    /// 全局状态：任务阶段 + relay flags + 失败与重开。
+    /// Director / 队友 / 敌人 AI 都读这里，不各自存一份。
     /// </summary>
     public class GameState : MonoBehaviour
     {
@@ -31,17 +33,34 @@ namespace FPSGan.Core
         public float StealthBrokenTime { get; private set; } = -1f;
         /// <summary>潜行是被什么打破的（"Dog_1 (vision)" / "gunfire" …）。</summary>
         public string StealthBrokenBy { get; private set; } = "";
+        public string LoseReason { get; private set; } = "";
+        public bool IsOver => CurrentPhase == Phase.Won || CurrentPhase == Phase.Lost;
+
         public event Action<string> RelayCut;
         public event Action<Phase> PhaseChanged;
 
+        float lostAt;
+
         void Awake()
         {
-            if (Instance != null && Instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
+            // 重开一局时新场景的 GameState 直接接管。不要在这里 Destroy(gameObject)：
+            // 这个物体同时挂着 SceneBuilder 和整棵 Generated 子树，销毁它等于把关卡删了
             Instance = this;
+        }
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        void Update()
+        {
+            // 失败后按 R 重开；任何时候按 F5 重开（试玩用）。自动化运行时不读真实键盘
+            if (DevFlags.Automated) return;
+            var kb = Keyboard.current;
+            if (kb == null) return;
+            bool lostRestart = CurrentPhase == Phase.Lost && kb.rKey.wasPressedThisFrame && Time.time - lostAt > 0.5f;
+            if (lostRestart || kb.f5Key.wasPressedThisFrame) Restart();
         }
 
         public void SetPhase(Phase phase)
@@ -64,7 +83,7 @@ namespace FPSGan.Core
         /// <summary>切断一个 relay。flag 绑定 relay 本身，不绑顺序（SPEC §4.1）。</summary>
         public bool CutRelay(string relayId)
         {
-            if (string.IsNullOrEmpty(relayId)) return false;
+            if (string.IsNullOrEmpty(relayId) || IsOver) return false;
 
             if (CurrentPhase == Phase.Infiltration) SetPhase(Phase.Relay);
             RelaysCut++;
@@ -81,6 +100,30 @@ namespace FPSGan.Core
             return true;
         }
 
+        /// <summary>任务失败（玩家阵亡）。之后按 R 重开。</summary>
+        public void Lose(string reason)
+        {
+            if (IsOver) return;
+            LoseReason = reason;
+            lostAt = Time.time;
+            Debug.Log($"[MISSION] LOST: {reason}");
+            SetPhase(Phase.Lost);
+        }
+
+        /// <summary>重新加载当前场景，从头再来。</summary>
+        public void Restart()
+        {
+            Debug.Log("[MISSION] restart");
+            var scene = SceneManager.GetActiveScene();
+#if UNITY_EDITOR
+            // 编辑器里按路径加载：场景没进 Build Settings 也能重开
+            UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(
+                scene.path, new LoadSceneParameters(LoadSceneMode.Single));
+#else
+            SceneManager.LoadScene(scene.buildIndex);
+#endif
+        }
+
         public void ResetState()
         {
             CurrentPhase = Phase.Infiltration;
@@ -88,6 +131,7 @@ namespace FPSGan.Core
             RelaysCut = 0;
             StealthBrokenTime = -1f;
             StealthBrokenBy = "";
+            LoseReason = "";
         }
     }
 }

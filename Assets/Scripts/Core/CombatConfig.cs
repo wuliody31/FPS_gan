@@ -1,0 +1,263 @@
+using System;
+using UnityEngine;
+
+namespace FPSGan.Core
+{
+    /// <summary>
+    /// 战斗数值的唯一来源（CLAUDE.md 铁律 6：敌人 / 队友 / Director 数值走 ScriptableObject）。
+    /// 资产在 Assets/Data/CombatConfig.asset，Play 途中改它立即生效，重建场景也不会丢。
+    /// 注意：下面的字段初始值只在"新建资产"时用一次；资产建好之后，以资产里的值为准。
+    /// </summary>
+    [CreateAssetMenu(menuName = "FPSGan/Combat Config", fileName = "CombatConfig")]
+    public class CombatConfig : ScriptableObject
+    {
+        public PlayerTuning player = new PlayerTuning();
+        public DogTuning dog = new DogTuning();
+        public MateTuning mate = new MateTuning();
+        public RelayTuning relay = new RelayTuning();
+        public AlarmTuning alarm = new AlarmTuning();
+    }
+
+    /// <summary>玩家（SPEC §5.1、§7.5）。</summary>
+    [Serializable]
+    public class PlayerTuning
+    {
+        public static readonly PlayerTuning Default = new PlayerTuning();
+
+        [Header("生命与移动")]
+        public float maxHP = 100f;
+        public float walkSpeed = 5f;
+        public float sprintSpeed = 7f;
+        public float crouchSpeed = 2.5f;
+        [Tooltip("开镜时的移动速度")]
+        public float aimMoveSpeed = 3f;
+        public float mouseSensitivity = 0.12f;
+
+        [Header("步枪")]
+        public float rifleDamage = 20f;
+        public float roundsPerMinute = 600f;
+        public int magSize = 30;
+        public int reserveAmmo = 90;
+        public float reloadTime = 2f;
+        public float range = 150f;
+
+        [Header("散布（度）")]
+        [Tooltip("腰射、站定、第一发的散布")]
+        public float hipSpreadDeg = 1.2f;
+        public float adsSpreadMultiplier = 0.5f;
+        public float moveSpreadMultiplier = 1.4f;
+        public float crouchSpreadMultiplier = 0.8f;
+        [Tooltip("连射时每发增加的散布。600 RPM 下每秒 10 发，要大于每秒恢复量才积累得起来")]
+        public float bloomPerShot = 0.4f;
+        public float bloomMax = 3f;
+        [Tooltip("每秒恢复多少度（开火时也在恢复）")]
+        public float bloomRecovery = 2.5f;
+
+        [Header("开镜")]
+        [Tooltip("开镜后的视野（度）。腰射是 60；33 约等于 2 倍放大。40 时试玩反馈「不明显」")]
+        public float adsFov = 33f;
+        [Tooltip("举枪到位需要的秒数")]
+        public float adsTime = 0.15f;
+
+        [Header("后坐力（度）")]
+        [Tooltip("每发镜头上跳。0.7 配回正 9 时连射 8 发只累积 0.8°，试玩反馈「不明显」")]
+        public float recoilPitch = 1.1f;
+        public float recoilYaw = 0.45f;
+        public float adsRecoilMultiplier = 0.65f;
+        [Tooltip("镜头回正的速度，越大回得越快。小了才累积得起来")]
+        public float recoilReturn = 4f;
+        [Tooltip("每发上跳里不会自己回正的比例：这部分要玩家自己往下压枪")]
+        [Range(0f, 1f)] public float recoilPermanentFraction = 0.2f;
+        [Tooltip("会回正的那部分最多累积到多少度")]
+        public float recoilMaxClimb = 10f;
+        [Tooltip("每发镜头左右晃一下的幅度（度）")]
+        public float recoilRoll = 0.5f;
+        [Tooltip("每发视野瞬间放宽多少度，随即收回（枪口冲击感）")]
+        public float fovKick = 1.2f;
+
+        [Header("猛击与处决（SPEC §7.5）")]
+        [Tooltip("猛击距离。实际够得着约 1.1 倍 + 目标半径；要盖住狗前摇时站的位置（dog.windupCloseDistance）")]
+        public float slamRange = 2.8f;
+        public float slamWindup = 0.15f;
+        public float slamDamage = 25f;
+        public float slamCooldown = 2f;
+        [Tooltip("弹反的判定距离（正面 ±70° 内）。比猛击本身远：狗在 3 m 多外蓄力，玩家往往还在后退")]
+        public float parryRange = 5f;
+        [Tooltip("完美猛击返还的弹药。SPEC 写的是掉落弹药包，这里直接入备弹")]
+        public int perfectSlamAmmo = 10;
+        public float executeHoldTime = 0.5f;
+        public float executeRange = 1.6f;
+        public int executeAmmoRefund = 15;
+        [Tooltip("一局里处决最多返还多少发")]
+        public int executeAmmoCap = 60;
+
+        [Header("治疗针（SPEC §5.1）")]
+        public int stimStart = 2;
+        public int stimMax = 2;
+        public float stimUseTime = 3f;
+        public float stimHeal = 50f;
+    }
+
+    /// <summary>机器狗（SPEC §7.1、§7.4）。</summary>
+    [Serializable]
+    public class DogTuning
+    {
+        public static readonly DogTuning Default = new DogTuning();
+
+        [Header("基础")]
+        public float maxHP = 60f;
+        [Tooltip("巡逻速度。要低于玩家的蹲行速度（2.5），否则蹲着永远追不上去处决")]
+        public float patrolSpeed = 1.8f;
+        [Tooltip("巡逻到路点后原地停多久再折返")]
+        public float patrolPause = 2f;
+        [Tooltip("追击速度。要高于玩家的冲刺速度（7），否则转身就跑就能甩掉，没有压迫感")]
+        public float chaseSpeed = 9.5f;
+        [Tooltip("起步 / 刹车的加速度。Unity 默认 8，狗要一秒才能跑起来，显得迟钝")]
+        public float acceleration = 30f;
+        public float angularSpeed = 540f;
+
+        [Header("扑咬")]
+        [Tooltip("多近开始前摇")]
+        public float pounceRange = 4.2f;
+        [Tooltip("前摇的前半段会继续贴近目标，贴到这个距离才站住。太近的话玩家来不及反应（试玩反馈），太远猛击够不着")]
+        public float windupCloseDistance = 3.2f;
+        [Tooltip("前摇总时长。0.4 时人来不及反应（试玩反馈）")]
+        public float pounceWindup = 0.8f;
+        [Tooltip("前摇的最后这段时间是弹反窗口（头部闪白）；扑咬方向也在窗口开始时锁定。要长于人的反应时间（约 0.25 s）")]
+        public float parryWindowLast = 0.4f;
+        [Tooltip("试玩反馈 20 偏高")]
+        public float pounceDamage = 15f;
+        public float pounceLungeSpeed = 13f;
+        [Tooltip("扑咬的最短飞行时间；实际时间按拦截点的距离算")]
+        public float pounceDuration = 0.35f;
+        [Tooltip("一次扑咬最远扑多远。目标冲刺着直线跑开时会超出这个距离")]
+        public float pounceMaxDistance = 7f;
+        public float pounceHitRadius = 1.2f;
+        [Tooltip("锁定扑咬方向时预判目标移动的程度：0 = 扑向目标当前位置（一直横移就躲得掉），1 = 完全预判（必须变向 / 急停才躲得掉）")]
+        [Range(0f, 1f)] public float pounceLead = 1f;
+        [Tooltip("扑完之后的收招时间。这段时间里狗会往后退到蓄力距离")]
+        public float recoverTime = 0.5f;
+        [Tooltip("收招 / 蓄力时离目标太近就以这个速度后退")]
+        public float backOffSpeed = 6f;
+        [Tooltip("两次扑咬之间的最短间隔。前摇加长了 0.4 s，这里相应缩短，一只狗的出手频率不变")]
+        public float cooldown = 0.8f;
+
+        [Header("受击")]
+        [Tooltip("单次伤害达到这个值才会硬直。玩家步枪 20 能打出硬直，队友步枪 16 打不出")]
+        public float staggerDamage = 18f;
+        public float staggerTime = 0.3f;
+        [Tooltip("一次硬直结束后，这段时间内不会再被打出硬直。太短的话连射能把狗定在原地，一只都跑不到跟前")]
+        public float staggerImmunity = 2.5f;
+        public float knockdownTime = 1.5f;
+        public float assassinMultiplier = 3f;
+        public float knockdownMultiplier = 1.5f;
+
+        [Header("侦测（SPEC §7.4）")]
+        [Tooltip("视觉距离（灯亮）；枪声、爆炸也按这个半径传播")]
+        public float detectionRadius = 25f;
+        [Tooltip("断电且目标无光时的视觉距离")]
+        public float blackoutVisionRadius = 10f;
+        public float visionHalfAngle = 55f;
+        [Tooltip("脚步声半径。蹲行的要小于处决距离 1.6 m，否则摸不到背后")]
+        public float hearWalk = 5f;
+        public float hearCrouch = 1.5f;
+        public float hearSprint = 10f;
+        [Tooltip("枪声 / 爆炸在多少秒内仍然能引来敌人")]
+        public float loudMemory = 3f;
+
+        [Header("警觉度：看见之后要盯这么久才确认")]
+        [Tooltip("这个距离以内几乎立刻确认")]
+        public float sightNearDistance = 6f;
+        public float sightConfirmNear = 0.15f;
+        [Tooltip("在视觉距离边缘需要盯的秒数")]
+        public float sightConfirmFar = 1.5f;
+        [Tooltip("目标蹲着时，确认所需时间乘以这个倍率")]
+        public float crouchSightMultiplier = 1.6f;
+        [Tooltip("警觉度到这个值时停下来盯着看")]
+        public float stareThreshold = 0.5f;
+        [Tooltip("看不见之后，警觉度从满降到 0 的秒数")]
+        public float suspicionDecay = 2f;
+        public float alertDelay = 0.3f;
+
+        [Header("群体")]
+        [Tooltip("自己发现目标的狗会嚎叫，叫来这个半径内还没察觉的同伴")]
+        public float packCallRadius = 20f;
+        public float packCallDelayMin = 0.3f;
+        public float packCallDelayMax = 0.9f;
+        [Tooltip("收到警报去搜索时，相对巡逻速度的倍率")]
+        public float searchSpeedMultiplier = 1.8f;
+
+        [Header("绕侧与穿插")]
+        public float flankMinDist = 8f;
+        public float flankMaxDist = 14f;
+        public float flankAngle = 60f;
+        [Tooltip("追击时左右穿插的幅度（米）；0 = 直线冲")]
+        public float weaveAmplitude = 3.5f;
+        [Tooltip("每秒穿插几个来回")]
+        public float weaveFrequency = 1.1f;
+        [Tooltip("离目标这么近之后不再穿插，直线扑上来")]
+        public float weaveMinDist = 6f;
+    }
+
+    /// <summary>队友「突击位」（SPEC §5.2）。</summary>
+    [Serializable]
+    public class MateTuning
+    {
+        public static readonly MateTuning Default = new MateTuning();
+
+        public float maxHP = 120f;
+        public float damage = 16f;
+        public float roundsPerMinute = 500f;
+        [Tooltip("点射：连开这么多枪就停一下。全自动泼水的话队友的输出会超过玩家，抢走击杀感（SPEC §5.2）")]
+        public int burstLength = 4;
+        public float burstPause = 0.5f;
+        public float aimErrorDeg = 3.5f;
+        public float reactionDelay = 0.35f;
+        public float engageRange = 25f;
+        public float followMax = 8f;
+        public float moveSpeed = 5.5f;
+        [Tooltip("阵亡的队友在下一次切断 relay 时重新部署，血量为上限的这个比例（SPEC §5.4）")]
+        [Range(0.1f, 1f)] public float redeployHealthFraction = 0.5f;
+        [Tooltip("玩家打开补给箱时，活着的队友回这么多血（M2b 做出队友自己的治疗针之前的占位）")]
+        public float supplyHeal = 50f;
+    }
+
+    /// <summary>relay 读条（SPEC §4.1）。</summary>
+    [Serializable]
+    public class RelayTuning
+    {
+        public static readonly RelayTuning Default = new RelayTuning();
+
+        [Tooltip("基础读条时间。要比\"预兆 + 狗跑过来\"的时间长，警报波次才会在读条途中赶到")]
+        public float baseTime = 8f;
+        public float assistBonusPerTeammate = 1.5f;
+        public float minTime = 2f;
+        [Tooltip("松手 / 被打断后每秒掉多少进度（0.1 = 10%）")]
+        public float decayRate = 0.10f;
+        public float interactRadius = 2.5f;
+        [Tooltip("读条时挨打，读条中断这么多秒")]
+        public float interruptSeconds = 1f;
+    }
+
+    /// <summary>relay 警报波次。是 M2b Director 的 peak 的前身：同样的预兆与公平规则（SPEC §6.4）。</summary>
+    [Serializable]
+    public class AlarmTuning
+    {
+        public static readonly AlarmTuning Default = new AlarmTuning();
+
+        [Tooltip("预兆时长（SPEC §6.4：每次 peak 前 3 s）")]
+        public float tellSeconds = 3f;
+        [Tooltip("按\"已切断的 relay 数\"取：第 1 / 2 / 3 个 relay 的波次有几只狗")]
+        public int[] dogsByRelaysCut = { 6, 8, 10 };
+        [Tooltip("场上存活的狗的硬上限（SPEC §6.3：14 威胁点 ÷ 每只 2 点）")]
+        public int maxAliveDogs = 7;
+        [Tooltip("安全阀（SPEC §6.3：小队太狼狈时暂停刷怪）：玩家血量低于这个比例、或有队友倒下时，排队的增援先不刷")]
+        [Range(0f, 1f)] public float holdReinforcementsBelowHP = 0.4f;
+        [Tooltip("不在任何小队成员这个距离内刷怪（SPEC §6.4）")]
+        public float spawnMinDistance = 15f;
+        [Tooltip("只用离 relay 这么近的刷怪点")]
+        public float spawnMaxDistanceFromRelay = 60f;
+        [Tooltip("警报响起时，这个距离内还没察觉的巡逻狗转为向 relay 搜索（alert：巡逻变搜索）")]
+        public float investigateRadius = 70f;
+    }
+}
