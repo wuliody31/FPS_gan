@@ -44,12 +44,15 @@ namespace FPSGan
         public float engageRange = 20f;
         [Tooltip("换到新目标后多久才开第一枪（反应时间）")]
         public float reactionDelay = 0.4f;
-        [Tooltip("瞄准误差（度）。0 = 指哪打哪，战绩就没有参考价值了")]
-        public float aimErrorDeg = 1.5f;
+        [Tooltip("瞄准误差（度）。按\"打快速移动目标命中率 35–45%\"的普通玩家校准；1.5° 时命中率 80%，比真人准太多")]
+        public float aimErrorDeg = 3.5f;
         [Tooltip("跟枪延迟（秒）：瞄的是目标这么久以前的位置，所以横向穿插的目标更难打中")]
-        public float trackingLag = 0.08f;
+        public float trackingLag = 0.15f;
         [Tooltip("敌人近到这个距离就边打边退")]
         public float kiteDistance = 7f;
+        [Tooltip("点射：连开这么多枪就停一下")]
+        public int burstLength = 5;
+        public float burstPause = 0.25f;
         [Tooltip("看到扑咬前摇后尝试弹反的概率")]
         [Range(0f, 1f)] public float parrySkill = 0.5f;
         [Tooltip("看到前摇到按下猛击的反应时间")]
@@ -100,6 +103,9 @@ namespace FPSGan
         int parryAttempts;
         DogAI parryDog;
         float parryAt;
+        int burstShots;
+        float burstPauseUntil;
+        int shotsHit;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => Instance = null;
@@ -168,6 +174,7 @@ namespace FPSGan
             dogsSeen = DogAI.All.Count;
 
             playerHP.Damaged += (dmg, remaining) => { damageTaken += dmg; hitsTaken++; };
+            weapon.Hit += (target, dealt) => shotsHit++;
             DogAI.StateChanged += OnDogState;
             SupplyCrate.Opened += c => cratesOpened++;
             gs.PhaseChanged += phase => Log(phase == GameState.Phase.Relay && gs.StealthBrokenTime >= 0f
@@ -234,6 +241,8 @@ namespace FPSGan
                 Fight(threat);
                 return;
             }
+            weapon.ExternalAim = false;
+            burstShots = 0;
 
             if (TickResupply()) return;
 
@@ -277,24 +286,34 @@ namespace FPSGan
             Vector3 center = Center(dog);
             Face(center);
 
-            // 贴近了就边打边退
+            // 贴近了就边打边退（腰射）；远处站住开镜打
             float dist = FlatDistance(player.transform.position, pos);
-            if (dist < kiteDistance)
+            bool kiting = dist < kiteDistance;
+            if (kiting)
             {
                 Vector3 away = player.transform.position - pos;
                 away.y = 0f;
                 motor.ExternalMove = away.sqrMagnitude > 0.01f ? away.normalized : Vector3.zero;
             }
             else motor.ExternalMove = Vector3.zero;
+            weapon.ExternalAim = dist > kiteDistance + 1f;
 
             if (weapon.MagAmmo <= 0) { weapon.StartReload(); return; }
             if (Time.time - threatSince < reactionDelay) return;
+            if (Time.time < burstPauseUntil) return;
 
-            // 瞄的是目标"跟枪延迟"之前的位置，再加一个误差圆锥
+            // 瞄的是目标"跟枪延迟"之前的位置，加一个瞄准误差圆锥；武器自己的散布（腰射 / 开镜 / 连射扩散）由 FireAt 叠加
             Vector3 origin = weapon.cam != null ? weapon.cam.transform.position : player.transform.position + Vector3.up * 1.6f;
             Vector3 aim = center - threatVelocity * trackingLag;
             Vector3 dir = Ballistics.Deviate(aim - origin, aimErrorDeg);
-            weapon.FireAt(origin + dir * Vector3.Distance(origin, aim));
+            if (!weapon.FireAt(origin + dir * Vector3.Distance(origin, aim), applySpread: true)) return;
+
+            // 打点射：连开几枪就松一下扳机，让扩散恢复
+            if (++burstShots >= burstLength)
+            {
+                burstShots = 0;
+                burstPauseUntil = Time.time + burstPause;
+            }
         }
 
         void TickParry()
@@ -467,7 +486,7 @@ namespace FPSGan
         void LogStats()
         {
             float elapsed = Mathf.Max(0.01f, Time.time - startTime);
-            Log($"[AMMO] shots={weapon.ShotsFired} in {elapsed:F0} s ({weapon.ShotsFired / (elapsed / 60f):F0}/min) " +
+            Log($"[AMMO] shots={weapon.ShotsFired} hits={shotsHit} in {elapsed:F0} s ({weapon.ShotsFired / (elapsed / 60f):F0}/min) " +
                 $"mag={weapon.MagAmmo} reserve={weapon.Reserve}");
             foreach (var mate in FindObjectsByType<SquadMate>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {

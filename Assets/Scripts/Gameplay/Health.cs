@@ -42,6 +42,13 @@ namespace FPSGan.Gameplay
 
         public void ResetHP() => currentHP = maxHP;
 
+        /// <summary>把已经倒下的角色拉起来（队友重新部署）。</summary>
+        public void Revive(float hp)
+        {
+            currentHP = Mathf.Clamp(hp, 1f, maxHP);
+            Healed?.Invoke(currentHP);
+        }
+
         public void Heal(float amount)
         {
             if (IsDead || amount <= 0f) return;

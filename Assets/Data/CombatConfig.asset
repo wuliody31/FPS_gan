@@ -55,7 +55,7 @@ MonoBehaviour:
     maxHP: 60
     patrolSpeed: 1.8
     patrolPause: 2
-    chaseSpeed: 8.5
+    chaseSpeed: 9.5
     acceleration: 30
     angularSpeed: 540
     pounceRange: 2.6
@@ -71,7 +71,7 @@ MonoBehaviour:
     cooldown: 1.2
     staggerDamage: 18
     staggerTime: 0.3
-    staggerImmunity: 0.8
+    staggerImmunity: 2.5
     knockdownTime: 1.5
     assassinMultiplier: 3
     knockdownMultiplier: 1.5
@@ -96,18 +96,22 @@ MonoBehaviour:
     flankMinDist: 8
     flankMaxDist: 14
     flankAngle: 60
-    weaveAmplitude: 2.5
-    weaveFrequency: 0.9
+    weaveAmplitude: 3.5
+    weaveFrequency: 1.1
     weaveMinDist: 6
   mate:
     maxHP: 120
     damage: 16
     roundsPerMinute: 500
+    burstLength: 4
+    burstPause: 0.5
     aimErrorDeg: 3.5
     reactionDelay: 0.35
     engageRange: 25
     followMax: 8
     moveSpeed: 5.5
+    redeployHealthFraction: 0.5
+    supplyHeal: 50
   relay:
     baseTime: 8
     assistBonusPerTeammate: 1.5
@@ -117,8 +121,9 @@ MonoBehaviour:
     interruptSeconds: 1
   alarm:
     tellSeconds: 3
-    dogsByRelaysCut: 040000000500000006000000
+    dogsByRelaysCut: 06000000080000000a000000
     maxAliveDogs: 7
+    holdReinforcementsBelowHP: 0.4
     spawnMinDistance: 15
     spawnMaxDistanceFromRelay: 60
     investigateRadius: 70

@@ -98,7 +98,7 @@ namespace FPSGan.Core
         [Tooltip("巡逻到路点后原地停多久再折返")]
         public float patrolPause = 2f;
         [Tooltip("追击速度。要高于玩家的冲刺速度（7），否则转身就跑就能甩掉，没有压迫感")]
-        public float chaseSpeed = 8.5f;
+        public float chaseSpeed = 9.5f;
         [Tooltip("起步 / 刹车的加速度。Unity 默认 8，狗要一秒才能跑起来，显得迟钝")]
         public float acceleration = 30f;
         public float angularSpeed = 540f;
@@ -126,8 +126,8 @@ namespace FPSGan.Core
         [Tooltip("单次伤害达到这个值才会硬直。玩家步枪 20 能打出硬直，队友步枪 16 打不出")]
         public float staggerDamage = 18f;
         public float staggerTime = 0.3f;
-        [Tooltip("一次硬直结束后，这段时间内不会再被打出硬直")]
-        public float staggerImmunity = 0.8f;
+        [Tooltip("一次硬直结束后，这段时间内不会再被打出硬直。太短的话连射能把狗定在原地，一只都跑不到跟前")]
+        public float staggerImmunity = 2.5f;
         public float knockdownTime = 1.5f;
         public float assassinMultiplier = 3f;
         public float knockdownMultiplier = 1.5f;
@@ -172,9 +172,9 @@ namespace FPSGan.Core
         public float flankMaxDist = 14f;
         public float flankAngle = 60f;
         [Tooltip("追击时左右穿插的幅度（米）；0 = 直线冲")]
-        public float weaveAmplitude = 2.5f;
+        public float weaveAmplitude = 3.5f;
         [Tooltip("每秒穿插几个来回")]
-        public float weaveFrequency = 0.9f;
+        public float weaveFrequency = 1.1f;
         [Tooltip("离目标这么近之后不再穿插，直线扑上来")]
         public float weaveMinDist = 6f;
     }
@@ -188,11 +188,18 @@ namespace FPSGan.Core
         public float maxHP = 120f;
         public float damage = 16f;
         public float roundsPerMinute = 500f;
+        [Tooltip("点射：连开这么多枪就停一下。全自动泼水的话队友的输出会超过玩家，抢走击杀感（SPEC §5.2）")]
+        public int burstLength = 4;
+        public float burstPause = 0.5f;
         public float aimErrorDeg = 3.5f;
         public float reactionDelay = 0.35f;
         public float engageRange = 25f;
         public float followMax = 8f;
         public float moveSpeed = 5.5f;
+        [Tooltip("阵亡的队友在下一次切断 relay 时重新部署，血量为上限的这个比例（SPEC §5.4）")]
+        [Range(0.1f, 1f)] public float redeployHealthFraction = 0.5f;
+        [Tooltip("玩家打开补给箱时，活着的队友回这么多血（M2b 做出队友自己的治疗针之前的占位）")]
+        public float supplyHeal = 50f;
     }
 
     /// <summary>relay 读条（SPEC §4.1）。</summary>
@@ -221,9 +228,11 @@ namespace FPSGan.Core
         [Tooltip("预兆时长（SPEC §6.4：每次 peak 前 3 s）")]
         public float tellSeconds = 3f;
         [Tooltip("按\"已切断的 relay 数\"取：第 1 / 2 / 3 个 relay 的波次有几只狗")]
-        public int[] dogsByRelaysCut = { 4, 5, 6 };
+        public int[] dogsByRelaysCut = { 6, 8, 10 };
         [Tooltip("场上存活的狗的硬上限（SPEC §6.3：14 威胁点 ÷ 每只 2 点）")]
         public int maxAliveDogs = 7;
+        [Tooltip("安全阀（SPEC §6.3：小队太狼狈时暂停刷怪）：玩家血量低于这个比例、或有队友倒下时，排队的增援先不刷")]
+        [Range(0f, 1f)] public float holdReinforcementsBelowHP = 0.4f;
         [Tooltip("不在任何小队成员这个距离内刷怪（SPEC §6.4）")]
         public float spawnMinDistance = 15f;
         [Tooltip("只用离 relay 这么近的刷怪点")]

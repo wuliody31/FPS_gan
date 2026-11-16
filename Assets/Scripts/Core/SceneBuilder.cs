@@ -217,6 +217,16 @@ namespace FPSGan.Core
             moonlight.intensity = 0.6f;
             moonlight.color = new Color(0.65f, 0.75f, 1f);
             moonlight.shadows = LightShadows.None; // 核显基线：阴影留给 LOOKDEV 阶段
+
+            // 补光：从月光的反方向（西北）打过来。场景还没有环境光，没有它的话背光面是纯黑的，掩体只剩剪影
+            var fillGo = new GameObject("Fill_Baseline");
+            fillGo.transform.SetParent(root, false);
+            fillGo.transform.rotation = Quaternion.Euler(35f, 140f, 0f);
+            var fill = fillGo.AddComponent<Light>();
+            fill.type = LightType.Directional;
+            fill.intensity = 0.25f;
+            fill.color = new Color(0.55f, 0.62f, 0.8f);
+            fill.shadows = LightShadows.None;
         }
 
         void BuildLights(Transform root)
@@ -317,20 +327,21 @@ namespace FPSGan.Core
             motor.config = combat;
             motor.cameraPivot = eye;
 
-            // 枪模占位：几个盒子。Weapon 在开镜 / 开火 / 换弹时移动它
+            // 枪模占位：几个盒子。Weapon 在开镜 / 开火 / 换弹时移动它。
+            // 所有零件离相机都要 ≥ 0.2 m：太近的话透视会把它放大到占掉半个屏幕
             var view = new GameObject("ViewModel").transform;
             view.SetParent(camGo.transform, false);
-            view.localPosition = new Vector3(0.2f, -0.19f, 0.42f);
-            var gunMetal = Mat(new Color(0.12f, 0.12f, 0.13f), 0f, 0.45f);
-            ViewPart(view, "Body", new Vector3(0f, 0f, 0f), new Vector3(0.055f, 0.085f, 0.42f), gunMetal);
-            ViewPart(view, "Barrel", new Vector3(0f, 0.012f, 0.3f), new Vector3(0.028f, 0.028f, 0.22f), gunMetal);
-            ViewPart(view, "Sight", new Vector3(0f, 0.06f, 0.02f), new Vector3(0.022f, 0.035f, 0.07f), gunMetal);
-            ViewPart(view, "Magazine", new Vector3(0f, -0.085f, 0.05f), new Vector3(0.04f, 0.12f, 0.07f), gunMetal);
-            ViewPart(view, "Stock", new Vector3(0f, -0.02f, -0.28f), new Vector3(0.045f, 0.1f, 0.18f), gunMetal);
+            view.localPosition = new Vector3(0.17f, -0.17f, 0.55f);
+            var gunMetal = Mat(new Color(0.2f, 0.2f, 0.22f), 0f, 0.45f);
+            ViewPart(view, "Body", new Vector3(0f, 0f, 0f), new Vector3(0.05f, 0.075f, 0.36f), gunMetal);
+            ViewPart(view, "Barrel", new Vector3(0f, 0.01f, 0.27f), new Vector3(0.024f, 0.024f, 0.2f), gunMetal);
+            ViewPart(view, "Sight", new Vector3(0f, 0.052f, 0f), new Vector3(0.02f, 0.03f, 0.06f), gunMetal);
+            ViewPart(view, "Magazine", new Vector3(0f, -0.08f, 0.04f), new Vector3(0.036f, 0.11f, 0.06f), gunMetal);
+            ViewPart(view, "Stock", new Vector3(0f, -0.015f, -0.23f), new Vector3(0.04f, 0.085f, 0.1f), gunMetal);
 
             var muzzle = new GameObject("Muzzle").transform;
             muzzle.SetParent(view, false);
-            muzzle.localPosition = new Vector3(0f, 0.012f, 0.43f);
+            muzzle.localPosition = new Vector3(0f, 0.01f, 0.38f);
 
             var weapon = playerRoot.AddComponent<Weapon>();
             weapon.config = combat;

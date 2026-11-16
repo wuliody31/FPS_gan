@@ -16,6 +16,8 @@ namespace FPSGan.Director
     ///   1. 预兆（tellSeconds）：HUD 警告 + 警报音；附近还没察觉的巡逻狗转为向 relay 搜索。
     ///   2. 预兆结束：从刷怪点刷出一波已经知道小队位置的狗，数量随已切 relay 数增加。
     ///   3. 场上的狗超过上限时，多出来的排队，等场上有空位再补。
+    ///   4. 安全阀：玩家血量见底或有队友倒下时，排队的增援先不刷（已经刷出来的不会消失）。
+    ///   5. 这个 relay 一切断，还没刷出来的增援全部取消——硬撑着读完是结束这一波的办法。
     ///
     /// 公平规则沿用 SPEC §6.4：不在小队成员 spawnMinDistance 内刷、优先不在玩家视野内刷、
     /// 只刷怪不扣血。这是 M2b 的 AI Director 的前身——那时这里的"固定一波"会换成按压力值抽遭遇卡。
@@ -50,6 +52,8 @@ namespace FPSGan.Director
         float tellEndTime;
         float trickleTimer;
         Vector3 pendingFocus;
+        int maxMembers;
+        bool holding;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
@@ -63,11 +67,13 @@ namespace FPSGan.Director
         {
             Instance = this;
             RelayObjective.AlarmRaised += OnAlarm;
+            RelayObjective.Completed += OnRelayCut;
         }
 
         void OnDisable()
         {
             RelayObjective.AlarmRaised -= OnAlarm;
+            RelayObjective.Completed -= OnRelayCut;
             if (Instance == this) Instance = null;
         }
 
@@ -114,8 +120,26 @@ namespace FPSGan.Director
             WaveSpawned?.Invoke(relay, spawned);
         }
 
+        void OnRelayCut(RelayObjective relay)
+        {
+            if (Pending <= 0) return;
+            Report($"[ALARM] relay {relay.relayId} cut: {Pending} pending reinforcements cancelled");
+            Pending = 0;
+        }
+
+        /// <summary>玩家血量见底，或者小队里有人倒下了。</summary>
+        bool SquadInTrouble()
+        {
+            if (SquadRegistry.Members.Count < maxMembers) return true;
+            foreach (var m in SquadRegistry.Members)
+                if (m != null && m.CompareTag("Player") && m.Normalized < T.holdReinforcementsBelowHP) return true;
+            return false;
+        }
+
         void Update()
         {
+            maxMembers = Mathf.Max(maxMembers, SquadRegistry.Members.Count);
+
             // 排队的增援：每 2 s 看一次场上有没有空位
             if (Pending <= 0) return;
             var gs = GameState.Instance;
@@ -124,6 +148,14 @@ namespace FPSGan.Director
             trickleTimer -= Time.deltaTime;
             if (trickleTimer > 0f) return;
             trickleTimer = 2f;
+
+            if (SquadInTrouble())
+            {
+                if (!holding) Report($"[ALARM] reinforcements held: squad in trouble (pending {Pending})");
+                holding = true;
+                return;
+            }
+            holding = false;
 
             int spawned = SpawnDogs(Pending, pendingFocus, WaveCount);
             if (spawned > 0)

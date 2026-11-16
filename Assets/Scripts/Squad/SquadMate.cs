@@ -8,10 +8,11 @@ namespace FPSGan.Squad
 {
     /// <summary>
     /// 队友「突击位」（SPEC §5.2）。数值来自 CombatConfig.mate。
-    /// 目前两个状态：跟随（离队长超过 followMax 就跟上）+ 交战（射程内打最近的已察觉敌人）。
+    /// 目前两个状态：跟随（离队长超过 followMax 就跟上）+ 交战（射程内点射最近的已察觉敌人）。
+    /// 阵亡后在下一次切断 relay 时重新部署（SPEC §5.4）；玩家开补给箱时回血。
     /// 掩护 / 扶人 / 撤退重整 / 倒地在 M2b 接入。
     ///
-    /// 队友输出刻意低于玩家：名义 DPS 约 63%，再叠加瞄准误差与反应延迟；它的子弹也打不出硬直。
+    /// 队友输出刻意低于玩家：点射、有瞄准误差与反应延迟，子弹也打不出硬直。
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent), typeof(Health))]
     public class SquadMate : MonoBehaviour
@@ -22,6 +23,7 @@ namespace FPSGan.Squad
         public CombatConfig config;
 
         public static event System.Action<SquadMate> Fired;
+        public static event System.Action<SquadMate> Redeployed;
 
         public MateState State { get; private set; } = MateState.Follow;
         public DogAI Target { get; private set; }
@@ -39,11 +41,16 @@ namespace FPSGan.Squad
         float nextShotTime;
         float acquiredAt;
         float scanTimer;
+        int burstShots;
         float sidestepUntil;
         float sidestepSign = 1f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => Fired = null;
+        static void ResetStatics()
+        {
+            Fired = null;
+            Redeployed = null;
+        }
 
         void Awake()
         {
@@ -64,6 +71,49 @@ namespace FPSGan.Squad
             if (p != null) Leader = p.transform;
             agent.speed = T.moveSpeed;
             agent.stoppingDistance = 0.3f;
+
+            // 这两个订阅不随 enabled 开关：阵亡后组件是禁用的，但还要听得到"relay 切断了"
+            if (GameState.Instance != null) GameState.Instance.RelayCut += OnRelayCut;
+            SupplyCrate.Opened += OnSupplyOpened;
+        }
+
+        void OnDestroy()
+        {
+            if (GameState.Instance != null) GameState.Instance.RelayCut -= OnRelayCut;
+            SupplyCrate.Opened -= OnSupplyOpened;
+        }
+
+        /// <summary>SPEC §5.4：阵亡的队友在下一次切断 relay 时，在该 relay 旁重新部署。</summary>
+        void OnRelayCut(string relayId)
+        {
+            if (!health.IsDead) return;
+
+            Vector3 pos = Leader != null ? Leader.position : transform.position;
+            foreach (var r in Objectives.RelayObjective.All)
+                if (r != null && r.relayId == relayId) pos = r.transform.position;
+            if (Leader != null)
+            {
+                // 落在 relay 朝队长方向 2 m 处，别和 relay 的塔身重叠
+                Vector3 toLeader = Leader.position - pos;
+                toLeader.y = 0f;
+                if (toLeader.sqrMagnitude > 0.01f) pos += toLeader.normalized * 2f;
+            }
+            if (NavMesh.SamplePosition(pos, out var hit, 6f, NavMesh.AllAreas)) pos = hit.position;
+
+            transform.rotation = Quaternion.identity;
+            agent.enabled = true;
+            agent.Warp(pos);
+            health.Revive(T.maxHP * T.redeployHealthFraction);
+            Target = null;
+            State = MateState.Follow;
+            enabled = true; // OnEnable 会把它重新登记进小队
+            Debug.Log($"[SQUAD] {name} redeployed at relay {relayId}, hp={health.currentHP:F0}");
+            Redeployed?.Invoke(this);
+        }
+
+        void OnSupplyOpened(SupplyCrate crate)
+        {
+            if (!health.IsDead) health.Heal(T.supplyHeal);
         }
 
         bool OnMesh => agent.enabled && agent.isOnNavMesh;
@@ -180,6 +230,11 @@ namespace FPSGan.Squad
         void Fire()
         {
             ShotsFired++;
+            if (++burstShots >= T.burstLength)
+            {
+                burstShots = 0;
+                nextShotTime = Time.time + T.burstPause;
+            }
             SquadNoise.ReportLoud(transform.position);
             Fired?.Invoke(this);
         }
@@ -224,7 +279,7 @@ namespace FPSGan.Squad
             agent.enabled = false;
             enabled = false;
             transform.rotation *= Quaternion.Euler(90f, 0f, 0f); // 占位：倒下
-            Debug.Log("[SQUAD] 突击位阵亡（倒地 / 扶起 / 重新部署在 M2b 接入）");
+            Debug.Log($"[SQUAD] {name} down — redeploys when the next relay is cut (downed / revive arrive in M2b)");
         }
     }
 }

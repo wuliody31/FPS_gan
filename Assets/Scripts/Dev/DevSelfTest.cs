@@ -83,6 +83,7 @@ namespace FPSGan.Dev
             yield return RelayProbe();
             yield return AlarmProbe();
             yield return SquadProbe();
+            yield return RedeployProbe();
             yield return BarrelProbe();
             yield return SurvivalProbe();
             yield return DeathAndRestartProbe();
@@ -530,6 +531,12 @@ namespace FPSGan.Dev
             var patrol = Spawn(Ground(rp.x + 40f, rp.z), Vector3.right);
             yield return new WaitForSeconds(0.3f);
 
+            // 这一波该刷几只：按"已切断的 relay 数"查表，再受场上存活上限约束
+            var tuning = director.config != null ? director.config.alarm : AlarmTuning.Default;
+            int want = tuning.dogsByRelaysCut[Mathf.Clamp(GameState.Instance.RelaysCut, 0, tuning.dogsByRelaysCut.Length - 1)];
+            int aliveBefore = DogAI.All.Count;
+            int expectSpawn = Mathf.Min(want, tuning.maxAliveDogs - aliveBefore);
+
             int waves0 = director.WaveCount;
             int spawned = -1;
             float minSpawnDist = float.MaxValue;
@@ -566,7 +573,9 @@ namespace FPSGan.Dev
             Log($"alarm A: holding={interacting} alarmRaised={raised} tellRemaining={tell:F1} s patrolDog={patrolState} progress={progress0:F2} " +
                 $"interruptedByDamage={interrupted} (expect True, True, ~2.6, Investigate, ~0.05, True)");
             Log($"alarm B: waves +{director.WaveCount - waves0} spawned={spawned} awareOnSpawn={aware} minSpawnDistance={minSpawnDist:F1} m " +
-                $"aliveDogs={DogAI.All.Count} pending={director.Pending} (expect +1, 5 for the 2nd relay, all aware, >= 15, <= 7)");
+                $"aliveDogs={DogAI.All.Count} pending={director.Pending} " +
+                $"(expect +1, {expectSpawn} = min(table {want}, cap {tuning.maxAliveDogs} - {aliveBefore} alive), all aware, >= {tuning.spawnMinDistance}, " +
+                $"alive <= {tuning.maxAliveDogs}, pending {want - expectSpawn} and held because the mate is benched)");
 
             director.CancelPending(); // 排队的增援不能在后面的探针里冒出来
             ClearDogs();
@@ -608,6 +617,28 @@ namespace FPSGan.Dev
             Log($"squad: followState={followState} dist={followDist:F1} (expect Follow, <=8) combatSeen={combatSeen} " +
                 $"shots +{mate.ShotsFired - shots0} hits +{mate.ShotsHit - hits0} dogHP 60->{dogHP1} (expect True, shots > 0, hits > 0, HP drops)");
             ClearDogs();
+        }
+
+        /// <summary>队友阵亡后退出小队名单；切断下一个 relay 时在那里以半血重新部署。</summary>
+        IEnumerator RedeployProbe()
+        {
+            var c = RelayObjective.All.FirstOrDefault(r => r.relayId == "C");
+            if (mate == null || c == null) { Log($"redeploy: mate={(mate != null)} relayC={(c != null)}"); yield break; }
+
+            ClearDogs();
+            MateActive(true);
+            yield return null;
+            var mh = mate.GetComponent<Health>();
+            mh.TakeDamage(9999f, mate.transform.position, Vector3.up, gameObject);
+            yield return null;
+            bool dead = mh.IsDead;
+            int membersWhileDead = SquadRegistry.Members.Count;
+
+            c.DebugHold(c.Duration);
+            yield return new WaitForSeconds(0.2f);
+            float dist = Vector3.Distance(mate.transform.position, c.transform.position);
+            Log($"redeploy: mateDead={dead} squadMembers={membersWhileDead}; after cutting C: hp={mh.currentHP} squadMembers={SquadRegistry.Members.Count} " +
+                $"distToRelayC={dist:F1} m state={mate.State} (expect True, 1; 60, 2, < 6, Follow)");
         }
 
         // ---------- 9. 爆炸油桶 ----------

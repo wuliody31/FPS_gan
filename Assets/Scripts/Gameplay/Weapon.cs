@@ -131,7 +131,8 @@ namespace FPSGan.Gameplay
 
             if (viewModel == null) return;
             viewKick = Mathf.MoveTowards(viewKick, 0f, dt * 0.6f);
-            Vector3 adsPos = new Vector3(0f, viewHipPos.y + 0.075f, viewHipPos.z - 0.06f);
+            // 开镜：枪移到屏幕正中，照门顶端落在准星下方一点
+            Vector3 adsPos = new Vector3(0f, viewHipPos.y + 0.09f, viewHipPos.z - 0.06f);
             Vector3 pos = Vector3.Lerp(viewHipPos, adsPos, k);
             pos.z -= viewKick;
             // 换弹：枪往下沉再抬起来
@@ -183,12 +184,17 @@ namespace FPSGan.Gameplay
             Shoot(origin, Ballistics.Deviate(dir, CurrentSpreadDeg));
         }
 
-        /// <summary>bot / 测试用：直接朝一个点开一枪。不加散布（bot 自己模拟瞄准误差），其余和真实开火完全一样。</summary>
-        public bool FireAt(Vector3 point)
+        /// <summary>
+        /// bot / 测试用：直接朝一个点开一枪，其余和真实开火完全一样。
+        /// applySpread = false：指哪打哪（自检要精确命中）；true：叠加当前散布（腰射 / 开镜 / 连射扩散），bot 用这个。
+        /// </summary>
+        public bool FireAt(Vector3 point, bool applySpread = false)
         {
             if (Time.time < nextFireTime || MagAmmo <= 0 || IsReloading || Suppressed) return false;
             Vector3 origin = cam != null ? cam.transform.position : transform.position;
-            Shoot(origin, (point - origin).normalized);
+            Vector3 dir = (point - origin).normalized;
+            if (applySpread) dir = Ballistics.Deviate(dir, CurrentSpreadDeg);
+            Shoot(origin, dir);
             return true;
         }
 
