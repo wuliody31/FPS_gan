@@ -4,15 +4,18 @@
 > 每到一个检查点（编译通过 / 场景重建 / 自检全绿 / bot 跑完 / 提交）就更新 §0 和 §3 并提交。
 > 配套文件：`CLAUDE.md`（铁律、场景生成流程、反馈闭环、工具链用法）、`SPEC.md`（设计，当前 v0.5.1）、`立项卡.md`。
 
-## 0. 现状（最后更新：2026-11-16，第 3 次存档）
+## 0. 现状（最后更新：2026-11-16 13:55，第 4 次存档＝API 空响应中断后的现场恢复）
 
 | 项 | 值 |
 |---|---|
 | 当前分支 | `m2a`（从 `main` 的 `3520e46` 切出） |
+| HEAD | `1fd6ede` M2a-1：敌人登记表 + EMP 手雷（13:50 提交，19 文件 / +699 行） |
+| 工作区 | 中断时干净（`git status --short` 无输出），改动已全部落盘、未因 API 报错丢失；**本次现场恢复后仅 `M HANDOFF.md` 待提交，接手先 commit** |
 | 稳定版本 | `main`，标签 `m1.5-accepted`：M1 + 紧张感 / 难度一轮 + 试玩反馈调整，用户已确认 |
-| 正在做 | **M2a**：EMP 手雷、无人机、精英「破城者」、relay 联动、bot 两种顺序。进度见 §3 |
-| Unity 编辑器 | 开着；自检 / bot / 静音三个开关平时都关 |
+| 正在做 | **M2a**：M2a-1 代码已提交，验收闭环未走完（从 §3 第 1b 条做起）。进度见 §3 |
+| Unity 编辑器 | 开着；**中断时 `selfTest=False autoPlay=True mute=False playing=False`，bot 开关未复位**，收工前必须关掉 |
 | 画质档 | Performant |
+| 中断原因 | 会话 `100% context used` → 连续两次 `API Error: empty or malformed response (HTTP 200)`。26 分钟长会话 + 多局 bot 日志撑满上下文，**非代理 / 网关拦截**。CLI 另报 `Auto-update failed · Run claude doctor` |
 
 用户 2026-11-16 的两条指示：① 试玩反馈（狗伤害偏高、开镜和后坐力不明显、弹反来不及）→ 已改，用户答复"可以接受，保留改动"；② "继续做下一步" → 即 M2a，范围按 SPEC §13，没有另外约定。
 
@@ -64,7 +67,8 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
 
 ## 3. 下一步
 
-- [ ] 1. **M2a-1**：`IEnemy` / `EnemyRegistry` 改造 + EMP 手雷 + 狗的瘫痪 + 拾取点 + HUD。编译、重建场景、自检加探针、提交。
+- [x] 1. **M2a-1 代码落地**（已提交 `1fd6ede`）：新建 `EnemyRegistry` / `EmpGrenade`，`DogAI` / `SquadMate` / `AutoPlayBot` / `GameHud` / `GameAudio` / `ExplosiveBarrel` / `SceneBuilder` / `CombatConfig` / `LevelConfig` / `DevSelfTest` / `Scaffold` 接入；`Bootstrap.unity` 与 `LevelConfig.asset` 已重建。**不要重做本条。**
+- [ ] 1b. **M2a-1 验收补完**（从这条做起）：① `script recompile` + `console status` 确认 0 error；② 自检跑一次，搜 `[SELFTEST] DONE`，确认新增 EMP / 登记表探针全绿；③ bot 跑 1 局，只回传 `botsum.sh` 摘要；④ `DevSwitch.Set '[false, false]'` 复位 bot / 自检，`Mute '[false]'`；⑤ 更新 §0 / §3 并提交。
 - [ ] 2. **M2a-2**：无人机 + 子弹 + 警报波次按威胁点混编 + 队友 / bot 打无人机 + 巡逻变搜索 + 新的巡逻数据。自检、bot 3 局、提交。
 - [ ] 3. **M2a-3**：精英 + 迫击炮 + 散热口 + 召唤 + 狂暴 + 退场 + 战利品 + Boss 血条 + 队友 / bot 躲炮 + bot 顺序开关。自检；bot 的 BC、CB 两种顺序各跑到通关；提交。
 - [ ] 4. SPEC 升 v0.6（把 §1 里我自己定的细节写进去并标"待确认"）、更新 CLAUDE.md / 本文件 / 记忆；自检和 bot 开关都关掉；向用户报告并请他试玩。**不要自行合并进 `main`。**
@@ -77,6 +81,7 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
 - HUD 是 IMGUI 占位；中文日志在 `console get` 里是乱码，给机器读的日志行都用英文。
 - `Assets/_Recovery/0.unity` 是早先编辑器崩溃留下的恢复副本，已从 git 排除，可提醒用户删掉。
 - 游戏名和命名空间 `FPSGan` 仍是暂定。
+- 2026-11-16 13:55 中断遗留：CLI 报 `Auto-update failed`（需跑 `claude doctor`）；`autoPlay=True` 未复位，用户手动试玩前不会读真实键鼠。
 
 ## 5. 操作须知（完整版在 CLAUDE.md）
 
@@ -86,7 +91,8 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
 - 调数值：`... --file AgentScripts/Tune.cs --entry Tune.Set --args '["dog.chaseSpeed", 9.5]'`，改完同步 `CombatConfig.cs` 里的初始值。
 - 自检约 2 分钟，Console 搜 `[SELFTEST]`，另存几张带 HUD 的截图到 `Screenshots/selftest_*.png`；bot 一局约 2 分钟，日志在 `Autoplay/run_*.log`。
 - **Play Mode 运行期间不要改 `Assets/` 下的文件**（会触发重编译，把 Play Mode 踢掉）；文档和 `AgentScripts/` 可以改。
-- `/tmp` 下的辅助脚本（会丢，丢了重写）：`readlog.py`、`rstatus.py`、`botrun.sh`、`botline.sh`。
+- `/tmp` 下的辅助脚本（会丢，丢了重写）：`readlog.py`、`rstatus.py`、`botrun.sh`（全量日志，**别直接输出**）、`botline.sh`（摘要）、`botsum.sh`（最省，优先用）。
 - 编辑器不在了：`unity open "C:/Users/Lenovo/FPS_gan"`，就绪后 `unity command "editor set_auto_tick" --enabled true`。
 - 一条 Bash 命令别太长（多个大 heredoc 会被截断、整条失败）；C# 文件用 Write / Edit 工具写。
 - auto 模式的安全判定服务偶尔不可用（Bash / Edit / Write 全被拦，只有读操作能用）。遇到时不要空转，告诉用户并等恢复。
+- **上下文预算（2026-11-16 事故后新增）**：`100% context used` 时出现的 `API Error: empty or malformed response (HTTP 200)` 是超长请求 / 自动压缩失败，**不是代理或网关拦截**，改代理配置无效。纪律：① 单轮任务 ≤ 10 分钟，一个功能一个 commit；② 一局 bot 约 2 分钟，只回传 `botsum.sh` / `botline.sh` 的摘要行，不要把 `botrun.sh` 全量日志灌进上下文；③ 上下文接近 80% 或连续两次空响应时**停止重试**，先更新本文件并提交，再 `/compact` 或开新会话；④ 长任务跑完先落盘现场（HANDOFF + commit）再做下一项，避免结果随空响应丢失。
