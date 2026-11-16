@@ -4,18 +4,17 @@
 > 每到一个检查点（编译通过 / 场景重建 / 自检全绿 / bot 跑完 / 提交）就更新 §0 和 §3 并提交。
 > 配套文件：`CLAUDE.md`（铁律、场景生成流程、反馈闭环、工具链用法）、`SPEC.md`（设计，当前 v0.5.1）、`立项卡.md`。
 
-## 0. 现状（最后更新：2026-11-16 13:55，第 4 次存档＝API 空响应中断后的现场恢复）
+## 0. 现状（最后更新：2026-11-16 14:30，第 5 次存档＝M2a-1 验收补完）
 
 | 项 | 值 |
 |---|---|
 | 当前分支 | `m2a`（从 `main` 的 `3520e46` 切出） |
-| HEAD | `1fd6ede` M2a-1：敌人登记表 + EMP 手雷（13:50 提交，19 文件 / +699 行） |
-| 工作区 | 中断时干净（`git status --short` 无输出），改动已全部落盘、未因 API 报错丢失；**本次现场恢复后仅 `M HANDOFF.md` 待提交，接手先 commit** |
+| HEAD | 本次提交：M2a-1 验收补完（代码在 `1fd6ede`） |
+| 工作区 | 干净 |
 | 稳定版本 | `main`，标签 `m1.5-accepted`：M1 + 紧张感 / 难度一轮 + 试玩反馈调整，用户已确认 |
-| 正在做 | **M2a**：M2a-1 代码已提交，验收闭环未走完（从 §3 第 1b 条做起）。进度见 §3 |
-| Unity 编辑器 | 开着；**中断时 `selfTest=False autoPlay=True mute=False playing=False`，bot 开关未复位**，收工前必须关掉 |
+| 正在做 | **M2a**：M2a-1 已验收（编译 0 error、自检 33 行全绿、bot 1 局 113 s 无伤通关）。下一条是 §3 第 2 条 M2a-2 |
+| Unity 编辑器 | 开着；`selfTest=False autoPlay=False mute=False playing=False` |
 | 画质档 | Performant |
-| 中断原因 | 会话 `100% context used` → 连续两次 `API Error: empty or malformed response (HTTP 200)`。26 分钟长会话 + 多局 bot 日志撑满上下文，**非代理 / 网关拦截**。CLI 另报 `Auto-update failed · Run claude doctor` |
 
 用户 2026-11-16 的两条指示：① 试玩反馈（狗伤害偏高、开镜和后坐力不明显、弹反来不及）→ 已改，用户答复"可以接受，保留改动"；② "继续做下一步" → 即 M2a，范围按 SPEC §13，没有另外约定。
 
@@ -68,7 +67,7 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
 ## 3. 下一步
 
 - [x] 1. **M2a-1 代码落地**（已提交 `1fd6ede`）：新建 `EnemyRegistry` / `EmpGrenade`，`DogAI` / `SquadMate` / `AutoPlayBot` / `GameHud` / `GameAudio` / `ExplosiveBarrel` / `SceneBuilder` / `CombatConfig` / `LevelConfig` / `DevSelfTest` / `Scaffold` 接入；`Bootstrap.unity` 与 `LevelConfig.asset` 已重建。**不要重做本条。**
-- [ ] 1b. **M2a-1 验收补完**（从这条做起）：① `script recompile` + `console status` 确认 0 error；② 自检跑一次，搜 `[SELFTEST] DONE`，确认新增 EMP / 登记表探针全绿；③ bot 跑 1 局，只回传 `botsum.sh` 摘要；④ `DevSwitch.Set '[false, false]'` 复位 bot / 自检，`Mute '[false]'`；⑤ 更新 §0 / §3 并提交。
+- [x] 1b. **M2a-1 验收补完**（2026-11-16 14:25 完成：自检 33 行全绿含 emp A / B / C；bot `run_20261116_142310.log` 113 s `ALL_RELAYS_CUT` hp=100）：① `script recompile` + `console status` 确认 0 error；② 自检跑一次，搜 `[SELFTEST] DONE`，确认新增 EMP / 登记表探针全绿；③ bot 跑 1 局，只回传 `botsum.sh` 摘要；④ `DevSwitch.Set '[false, false]'` 复位 bot / 自检，`Mute '[false]'`；⑤ 更新 §0 / §3 并提交。
 - [ ] 2. **M2a-2**：无人机 + 子弹 + 警报波次按威胁点混编 + 队友 / bot 打无人机 + 巡逻变搜索 + 新的巡逻数据。自检、bot 3 局、提交。
 - [ ] 3. **M2a-3**：精英 + 迫击炮 + 散热口 + 召唤 + 狂暴 + 退场 + 战利品 + Boss 血条 + 队友 / bot 躲炮 + bot 顺序开关。自检；bot 的 BC、CB 两种顺序各跑到通关；提交。
 - [ ] 4. SPEC 升 v0.6（把 §1 里我自己定的细节写进去并标"待确认"）、更新 CLAUDE.md / 本文件 / 记忆；自检和 bot 开关都关掉；向用户报告并请他试玩。**不要自行合并进 `main`。**
