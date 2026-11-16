@@ -310,10 +310,14 @@ namespace FPSGan.UI
                     x = p.x; y = p.y;
                 }
 
-                var col = new Color(1f, 0.65f, 0.15f, off ? 0.75f : 0.95f);
+                // 画面内的标记抬高一截、文字放在菱形上方：正对着 relay 瞄准时不能盖住准星
+                if (!off) y -= 46f;
+                float fromCenter = Vector2.Distance(new Vector2(x, y), new Vector2(vw * 0.5f, VH * 0.5f));
+                float alpha = off ? 0.75f : Mathf.Lerp(0.3f, 0.95f, Mathf.InverseLerp(40f, 130f, fromCenter));
+                var col = new Color(1f, 0.65f, 0.15f, alpha);
                 Rotated(new Rect(x - 9f, y - 9f, 18f, 18f), 45f, new Vector2(x, y), col);
                 float dist = Vector3.Distance(player.transform.position, r.transform.position);
-                Label(new Rect(x - 80f, y + 14f, 160f, 24f), $"{r.relayId}  {dist:F0} m", 18, col, TextAnchor.UpperCenter);
+                Label(new Rect(x - 80f, y - 40f, 160f, 24f), $"{r.relayId}  {dist:F0} m", 18, col, TextAnchor.LowerCenter);
             }
         }
 

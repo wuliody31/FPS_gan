@@ -384,7 +384,8 @@ namespace FPSGan.Core
             var go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             go.name = "SquadMate_Assault";
             go.transform.SetParent(squadRoot, false);
-            Vector3 pos = OnNavMesh(config.playerSpawn + new Vector3(-2.5f, 0f, 3f));
+            // 站在玩家左后方：开局不挡视线，也不压在左下角的血条上
+            Vector3 pos = OnNavMesh(config.playerSpawn + new Vector3(-2.5f, 0f, -2f));
             go.transform.position = pos + Vector3.up * 0.9f; // 与 SquadMate 的 baseOffset 一致
             go.transform.localScale = new Vector3(0.65f, 0.9f, 0.65f);
             go.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.35f, 0.7f, 0.45f), 0.1f);
