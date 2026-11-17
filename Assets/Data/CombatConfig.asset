@@ -158,13 +158,13 @@ MonoBehaviour:
     crashDamage: 20
     crashRadius: 3
   elite:
-    maxHP: 1200
+    maxHP: 1400
     moveSpeed: 3
     turnRate: 40
     wakeRadius: 30
     holdDistance: 18
     leashRadius: 35
-    armorMultiplier: 0.5
+    armorMultiplier: 0.3
     ventMultiplier: 2
     ventWindow: 1.5
     ventWindowEnraged: 2
@@ -180,6 +180,43 @@ MonoBehaviour:
     summonCooldown: 20
     summonCooldownEnraged: 12
     summonFirstDelay: 8
+    actionGap: 0.8
+    actionGapEnraged: 0.5
+    chargeMinRange: 7
+    chargeMaxRange: 24
+    chargeArcDeg: 25
+    chargeWindup: 1.1
+    chargeLockLast: 0.4
+    chargeTurnRate: 120
+    chargeSpeed: 16
+    chargeDistance: 20
+    chargeHitRadius: 1.6
+    chargeDamage: 35
+    chargeOverheat: 1.6
+    chargeCrashStun: 2.5
+    chargeCooldown: 11
+    chargeCooldownEnraged: 7
+    chargeFirstDelay: 6
+    cannonRange: 40
+    cannonArcDeg: 75
+    cannonAimTime: 0.7
+    cannonShots: 8
+    cannonInterval: 0.12
+    cannonDamage: 5
+    cannonBulletSpeed: 55
+    cannonErrorDeg: 0.6
+    cannonTrackSpeed: 3.5
+    cannonCooldown: 8
+    cannonCooldownEnraged: 5.5
+    cannonFirstDelay: 4
+    stompTriggerRadius: 5
+    stompLinger: 0.8
+    stompWarning: 0.7
+    stompRadius: 7
+    stompDamage: 30
+    stompCooldown: 6
+    salvoSpread: 6
+    salvoStagger: 0.3
     enrageBelow: 0.5
     retreatDelay: 5
     perceiveRadius: 45

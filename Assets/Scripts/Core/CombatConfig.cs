@@ -303,8 +303,8 @@ namespace FPSGan.Core
         public static readonly EliteTuning Default = new EliteTuning();
 
         [Header("基础")]
-        [Tooltip("步枪打护甲要 120 发（正好是全部弹药），打散热口只要 30 发：硬耗耗不死，得打散热口")]
-        public float maxHP = 1200f;
+        [Tooltip("试玩反馈（2026-11-17）：精英强度不足。1200 -> 1400。打暴露的散热口每发 40，要 35 发")]
+        public float maxHP = 1400f;
         public float moveSpeed = 3f;
         [Tooltip("转身速度（度 / 秒）。很慢：贴到 5 m 内绕着跑就能绕到背后")]
         public float turnRate = 40f;
@@ -316,8 +316,8 @@ namespace FPSGan.Core
         public float leashRadius = 35f;
 
         [Header("护甲与散热口")]
-        [Tooltip("散热口以外的部位（以及没暴露时的散热口）受到的伤害倍率")]
-        public float armorMultiplier = 0.5f;
+        [Tooltip("散热口以外的部位（以及没暴露时的散热口）受到的伤害倍率。0.5 时队友一个人就能隔着护甲把它磨死（v0.6 的 bot 5 局都是这样）。0.3：玩家每发 6 点、队友每发 3.6 点，全部弹药打光也打不死，必须打散热口")]
+        public float armorMultiplier = 0.3f;
         [Tooltip("暴露的散热口受到的伤害倍率")]
         public float ventMultiplier = 2f;
         [Tooltip("开炮时散热口暴露多久（从发射前 ventLead 秒算起）。这段时间它站住不动、不转身")]
@@ -344,6 +344,75 @@ namespace FPSGan.Core
         public float summonCooldownEnraged = 12f;
         [Tooltip("启动后多久第一次召唤")]
         public float summonFirstDelay = 8f;
+
+        [Header("出招节奏（v0.7）")]
+        [Tooltip("一次只做一个动作；两个动作之间至少隔这么久。太短的话招式连成一片，看不清、也没有还手的空档")]
+        public float actionGap = 0.8f;
+        public float actionGapEnraged = 0.5f;
+
+        [Header("冲撞（v0.7）：横着闪开，它就冲到你身后、背对着你")]
+        [Tooltip("目标在正前方这个距离范围内才会冲")]
+        public float chargeMinRange = 7f;
+        public float chargeMaxRange = 24f;
+        [Tooltip("目标要在正前方这个半角以内。它转身慢，所以绕到侧后就不会被冲")]
+        public float chargeArcDeg = 25f;
+        [Tooltip("蓄力总时长：头灯白热，地上出现一条红色通道")]
+        public float chargeWindup = 1.1f;
+        [Tooltip("蓄力的最后这段时间锁死方向。之前通道还在跟着目标转")]
+        public float chargeLockLast = 0.4f;
+        [Tooltip("蓄力时对准目标的转身速度（度 / 秒），比平时快得多")]
+        public float chargeTurnRate = 120f;
+        [Tooltip("比玩家冲刺（7）快一倍多：通道里的人靠直线跑是跑不掉的，得横着出去")]
+        public float chargeSpeed = 16f;
+        public float chargeDistance = 20f;
+        [Tooltip("离它中心这么近就算被撞到；通道画成两倍这么宽")]
+        public float chargeHitRadius = 1.6f;
+        public float chargeDamage = 35f;
+        [Tooltip("冲完之后过热多久：站着不动、不转身，散热口暴露")]
+        public float chargeOverheat = 1.6f;
+        [Tooltip("撞上墙 / 掩体 / relay 的塔身 / 油桶之后眩晕多久，散热口暴露")]
+        public float chargeCrashStun = 2.5f;
+        public float chargeCooldown = 11f;
+        public float chargeCooldownEnraged = 7f;
+        [Tooltip("启动后多久才会第一次冲")]
+        public float chargeFirstDelay = 6f;
+        [Tooltip("蓄力途中目标躲到掩体后面，冲撞取消；过这么久再找机会")]
+        public float chargeRetryDelay = 3f;
+
+        [Header("机炮（v0.7）：走着就甩得掉，站着读条的人全吃；掩体挡得住")]
+        public float cannonRange = 40f;
+        [Tooltip("目标要在正面这个半角以内。绕到它侧后就不在机炮的扇区里")]
+        public float cannonArcDeg = 75f;
+        [Tooltip("激光瞄准多久才开火")]
+        public float cannonAimTime = 0.7f;
+        public int cannonShots = 8;
+        public float cannonInterval = 0.12f;
+        public float cannonDamage = 5f;
+        public float cannonBulletSpeed = 55f;
+        public float cannonErrorDeg = 0.6f;
+        [Tooltip("瞄准点追人的速度（m/s）。要低于玩家走路的速度（5），否则横移躲不掉")]
+        public float cannonTrackSpeed = 3.5f;
+        public float cannonCooldown = 8f;
+        public float cannonCooldownEnraged = 5.5f;
+        [Tooltip("启动后多久才会第一次开机炮")]
+        public float cannonFirstDelay = 4f;
+
+        [Header("震地（v0.7）：不让人贴着它的后背一直打")]
+        [Tooltip("有小队成员在它身边这个距离内……")]
+        public float stompTriggerRadius = 5f;
+        [Tooltip("……连续待了这么久，就震地")]
+        public float stompLinger = 0.8f;
+        [Tooltip("预警圈出现到落地的秒数。从 5 m 处要跑到 7 m 外：走着刚好，冲刺有余，贴着后背的来不及")]
+        public float stompWarning = 0.7f;
+        public float stompRadius = 7f;
+        public float stompDamage = 30f;
+        public float stompCooldown = 6f;
+
+        [Header("狂暴三连炮（v0.7）")]
+        [Tooltip("第二、第三发离第一发的落点多远。要大于迫击炮的半径，否则站着不动的人会连吃三发")]
+        public float salvoSpread = 6f;
+        [Tooltip("三发依次落地的间隔")]
+        public float salvoStagger = 0.3f;
 
         [Header("狂暴与退场")]
         [Tooltip("血量低于这个比例进入狂暴：开炮和召唤更频繁，散热口暴露更久")]

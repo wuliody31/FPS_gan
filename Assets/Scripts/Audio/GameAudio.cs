@@ -87,6 +87,11 @@ namespace FPSGan.Audio
             EliteAI.Woke += OnEliteWoke;
             EliteAI.Enraged += OnEliteWoke;
             EliteAI.MortarFired += OnMortarFired;
+            EliteAI.ChargeStarted += OnEliteCharge;
+            EliteAI.ChargeEnded += OnEliteChargeEnd;
+            EliteAI.CannonStarted += OnEliteCannonAim;
+            EliteAI.CannonFired += OnEliteCannonShot;
+            EliteAI.Stomped += OnEliteStomp;
             MortarShell.Exploded += OnMortarExploded;
             LootCrate.Taken += OnLoot;
             SquadMate.Fired += OnMateFired;
@@ -113,6 +118,11 @@ namespace FPSGan.Audio
             EliteAI.Woke -= OnEliteWoke;
             EliteAI.Enraged -= OnEliteWoke;
             EliteAI.MortarFired -= OnMortarFired;
+            EliteAI.ChargeStarted -= OnEliteCharge;
+            EliteAI.ChargeEnded -= OnEliteChargeEnd;
+            EliteAI.CannonStarted -= OnEliteCannonAim;
+            EliteAI.CannonFired -= OnEliteCannonShot;
+            EliteAI.Stomped -= OnEliteStomp;
             MortarShell.Exploded -= OnMortarExploded;
             LootCrate.Taken -= OnLoot;
             SquadMate.Fired -= OnMateFired;
@@ -278,6 +288,16 @@ namespace FPSGan.Audio
         }
         void OnMortarExploded(Vector3 at, int victims) => PlayAt(explosion, at, 1f, 0.8f, 10f, 120f);
         void OnLoot(LootCrate c) => Play(supply, 0.7f, 0.8f);
+
+        // 精英的新招式（v0.7）：蓄力是一声升调的号角（盖住 1.1 s 的蓄力）；撞墙是一声闷爆；机炮瞄准借用无人机的预警音压低，开火比枪兵更沉；震地是出膛的闷响
+        void OnEliteCharge(EliteAI e) => PlayAt(eliteHorn, e.transform.position, 1f, 1.7f, 15f, 120f);
+        void OnEliteChargeEnd(EliteAI e, bool crashed)
+        {
+            if (crashed) PlayAt(explosion, e.transform.position, 0.9f, 1.3f, 10f, 120f);
+        }
+        void OnEliteCannonAim(EliteAI e) => PlayAt(droneWarn, e.transform.position, 0.9f, 0.45f, 15f, 120f);
+        void OnEliteCannonShot(EliteAI e) => PlayAt(droneShot, e.transform.position, 0.9f, Random.Range(0.42f, 0.48f), 12f, 120f);
+        void OnEliteStomp(EliteAI e) => PlayAt(mortarThump, e.transform.position, 1f, 0.7f, 15f, 120f);
 
         /// <summary>弹反窗口打开：一声短促的高音。只在这只狗是冲着玩家来的时候响，免得误导。</summary>
         void OnParryWindow(DogAI dog)

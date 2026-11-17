@@ -59,6 +59,8 @@ namespace FPSGan
         [Range(0f, 1f)] public float parrySkill = 0.5f;
         [Tooltip("看到狗头闪白到按下 V 的反应时间（普通人约 0.25 s）")]
         public float parryReaction = 0.25f;
+        [Tooltip("看到红圈 / 冲撞通道 / 机炮激光到开始跑的反应时间。没有它的话 bot 在预警出现的同一帧就起跑，精英的招式一次都打不中，量出来的难度偏低")]
+        public float evadeReaction = 0.35f;
         public float stimBelowHP = 50f;
         public int resupplyBelowAmmo = 45;
 
@@ -114,10 +116,17 @@ namespace FPSGan
         float burstPauseUntil;
         Vector3 dodge;
         float dodgeSign = 1f;
-        bool escaping;
+        string evading;      // 正在躲什么：ring / charge / cannon；没在躲是 null
         Vector3 escapeDir;
         int mortarsDodged;
-        float dodgeCountedUntil;
+        int chargesDodged;
+        float evadeSince;
+        string lastEvadeKind;
+        float lastEvadeEnd = -99f;
+        float ventSince = -1f;
+        EliteAI ventOf;
+        Transform vent;
+        int ventShots;
         string eliteOutcome = "not met";
         int shotsHit;
 
@@ -243,7 +252,7 @@ namespace FPSGan
             if (Time.time - startTime > timeoutSeconds) { Finish("TIMEOUT", $"{timeoutSeconds:F0} s"); return; }
 
             TickParry();
-            if (EscapeMortar()) return;
+            if (Evade()) return;
 
             scanTimer -= Time.deltaTime;
             if (scanTimer <= 0f || Gone(threat))
@@ -254,6 +263,7 @@ namespace FPSGan
             }
             TryEmp();
             UpdateDodge();
+            if (TryVentShot()) return;
 
             bool canShoot = (weapon.MagAmmo > 0 || weapon.Reserve > 0) && !weapon.Suppressed;
             if (threat != null && weapon.MagAmmo <= 0 && weapon.Reserve <= 0 && !outOfAmmoLogged)
@@ -294,34 +304,117 @@ namespace FPSGan
         static bool Gone(IEnemy e) => e == null || (e as Object) == null || !e.IsAlive;
 
         /// <summary>
-        /// 站在迫击炮预警圈里：放下手里的事，冲刺跑出去。返回 true 表示这一帧在躲炮。
-        /// 圈是照着自己脚下打的，所以"背离圆心"的方向往往不存在——那就背离正在读的 relay（那边是空地，relay 的塔身不会挡路）。
+        /// 脚下有危险就先躲：迫击炮 / 震地的红圈、精英的冲撞通道、精英的机炮。放下手里的事，冲刺着出去。
+        /// 返回 true 表示这一帧在躲。
         /// </summary>
-        bool EscapeMortar()
+        bool Evade()
         {
-            if (!MortarShell.Threatens(player.transform.position, 1f, out var center, out _))
+            Vector3 pos = player.transform.position;
+            Vector3 center = default, laneAway = default, muzzle = default;
+            string kind;
+            if (MortarShell.Threatens(pos, 1f, out center, out _)) kind = "ring";
+            else if (EliteAI.ChargeThreatens(pos, 1.5f, out laneAway)) kind = "charge";
+            else if (EliteAI.CannonAimingAt(playerHP, out muzzle)) kind = "cannon";
+            else
             {
-                if (escaping) { escaping = false; motor.ExternalSprint = false; }
+                if (evading != null)
+                {
+                    lastEvadeKind = evading;
+                    lastEvadeEnd = Time.time;
+                    evading = null;
+                    motor.ExternalSprint = false;
+                }
                 return false;
             }
 
-            if (!escaping)
+            if (kind != evading)
             {
-                escaping = true;
-                // 圈边上会进进出出好几次（出了圈想回去读条，又被赶出来）：同一发炮只记一次
-                if (Time.time > dodgeCountedUntil) mortarsDodged++;
-                dodgeCountedUntil = Time.time + 3f;
-                Vector3 away = player.transform.position - center;
-                away.y = 0f;
-                if (away.magnitude < 0.5f && current != null) away = player.transform.position - current.transform.position;
-                away.y = 0f;
-                escapeDir = away.sqrMagnitude > 0.01f ? away.normalized : -player.transform.forward;
+                // 同一个威胁的边上会进进出出好几次（出了圈想回去读条，又被赶出来）：只算一次，也不用再反应一次
+                bool again = kind == lastEvadeKind && Time.time - lastEvadeEnd < 3f;
+                evading = kind;
+                if (!again)
+                {
+                    evadeSince = Time.time;
+                    if (kind == "ring") mortarsDodged++;
+                    else if (kind == "charge") chargesDodged++;
+                }
+                if (kind == "ring")
+                {
+                    // 圈是照着自己脚下打的，"背离圆心"的方向往往不存在——那就背离正在读的 relay（那边是空地，塔身不会挡路）
+                    Vector3 away = pos - center;
+                    away.y = 0f;
+                    if (away.magnitude < 0.5f && current != null) away = pos - current.transform.position;
+                    away.y = 0f;
+                    escapeDir = away.sqrMagnitude > 0.01f ? away.normalized : -player.transform.forward;
+                }
+                else if (kind == "cannon") dodgeSign = Random.value < 0.5f ? -1f : 1f;
             }
+
+            // 从看到预警到迈开腿的反应时间：这段时间里手上的事照做
+            if (Time.time - evadeSince < evadeReaction) return false;
+
+            Vector3 dir;
+            if (kind == "ring") dir = escapeDir;
+            else if (kind == "charge") dir = laneAway; // 垂直于冲撞方向，往离通道近的那一侧出去
+            else
+            {
+                Vector3 to = muzzle - pos;
+                to.y = 0f;
+                dir = to.sqrMagnitude > 0.01f ? Vector3.Cross(Vector3.up, to.normalized) * dodgeSign : player.transform.right;
+            }
+
             if (current != null) current.ExternalHold = false;
             weapon.ExternalAim = false;
             motor.ExternalSprint = true;
-            motor.ExternalMove = escapeDir;
-            lastProgressTime = Time.time; // 躲炮不算卡死
+            motor.ExternalMove = dir;
+            lastProgressTime = Time.time; // 躲招不算卡死
+            return true;
+        }
+
+        /// <summary>
+        /// 精英的散热口开着，而且自己在它身后、看得见散热口：站住打。这是 bot 唯一打得动精英的办法
+        /// （护甲上每发只有 6 点）。典型的机会是它冲撞落空之后：它停在身后几米处，过热、背对着自己。
+        /// 返回 true 表示这一帧在打散热口。
+        /// </summary>
+        bool TryVentShot()
+        {
+            var elite = EliteAI.Engaged;
+            if (elite == null || !elite.VentExposed) { ventSince = -1f; return false; }
+            if (ventOf != elite) { ventOf = elite; vent = elite.transform.Find("Vent"); }
+            if (vent == null) return false;
+
+            Vector3 toBot = player.transform.position - elite.transform.position;
+            toBot.y = 0f;
+            if (toBot.magnitude > 30f || Vector3.Angle(-elite.transform.forward, toBot) > 65f) { ventSince = -1f; return false; }
+
+            Vector3 eye = weapon.cam != null ? weapon.cam.transform.position : player.transform.position + Vector3.up * 1.6f;
+            Vector3 aim = vent.position;
+            if (Physics.Linecast(eye, aim, out var hit, ~0, QueryTriggerInteraction.Ignore) && !hit.collider.transform.IsChildOf(elite.transform))
+            {
+                ventSince = -1f; // 被场景或者别的敌人挡住了
+                return false;
+            }
+
+            if (ventSince < 0f) ventSince = Time.time;
+            if (current != null) current.ExternalHold = false;
+            motor.ExternalMove = Vector3.zero;
+            Face(aim);
+            weapon.ExternalAim = toBot.magnitude > 8f;
+            lastProgressTime = Time.time;
+
+            if (weapon.MagAmmo <= 0) { weapon.StartReload(); return true; }
+            if (Time.time - ventSince < reactionDelay) return true;
+            if (Time.time < burstPauseUntil) return true;
+
+            // 它这时候站着不动，比打跑动的狗好瞄：瞄准误差减半
+            Vector3 dir = Ballistics.Deviate(aim - eye, aimErrorDeg * 0.5f);
+            if (!weapon.FireAt(eye + dir * Vector3.Distance(eye, aim), applySpread: true)) return true;
+            ventShots++;
+            if (++burstShots >= burstLength)
+            {
+                burstShots = 0;
+                burstPauseUntil = Time.time + burstPause;
+            }
             return true;
         }
 
@@ -669,7 +762,9 @@ namespace FPSGan
                     $"empThrown={(grenades != null ? grenades.Thrown : 0)} enemyBullets={EnemyBullet.HitCount}/{EnemyBullet.FiredCount} hit " +
                     $"waves={(director != null ? director.WaveCount : 0)} waveDogs={(director != null ? director.DogsSpawned : 0)} " +
                     $"waveDrones={(director != null ? director.DronesSpawned : 0)} waveGunners={(director != null ? director.GunnersSpawned : 0)} " +
-                    $"elite={eliteOutcome} mortars={MortarShell.HitCount} hit / {MortarShell.FiredCount} fired, dodged {mortarsDodged} " +
+                    $"elite={eliteOutcome} shells={MortarShell.HitCount} hit / {MortarShell.FiredCount} fired (mortar + stomp), rings dodged {mortarsDodged} " +
+                    $"charges={EliteAI.ChargeHitsTotal} hit / {EliteAI.ChargesTotal}, dodged {chargesDodged}, crashes {EliteAI.CrashesTotal} " +
+                    $"cannonBursts={EliteAI.CannonBurstsTotal} stomps={EliteAI.StompsTotal} ventShots={ventShots} " +
                     $"elapsed={Time.time - startTime:F0} s");
             }
             Log($"[RESULT] {result} {detail}".TrimEnd());

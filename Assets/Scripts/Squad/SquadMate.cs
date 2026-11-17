@@ -144,6 +144,14 @@ namespace FPSGan.Squad
                 return;
             }
 
+            // 站在精英的冲撞通道里：横着让开
+            if (EliteAI.ChargeThreatens(transform.position, 1.5f, out var laneAway))
+            {
+                agent.isStopped = false;
+                agent.SetDestination(transform.position + laneAway * 4f);
+                return;
+            }
+
             if (!Gone(Target))
             {
                 State = MateState.Combat;

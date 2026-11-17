@@ -454,10 +454,15 @@ namespace FPSGan.UI
         /// </summary>
         void DrawElite()
         {
-            if (MortarShell.Threatens(player.transform.position, 0f, out _, out _))
+            // 最要命的那一样说一句就够了：冲撞通道 > 红圈（迫击炮 / 震地）> 机炮
+            string danger = null;
+            if (EliteAI.ChargeThreatens(player.transform.position, 0.3f, out _)) danger = "冲撞 — 横向闪开！";
+            else if (MortarShell.Threatens(player.transform.position, 0f, out _, out _)) danger = "离开红圈！";
+            else if (EliteAI.CannonAimingAt(hp, out _)) danger = "机炮瞄准 — 横向移动，或者躲到掩体后！";
+            if (danger != null)
             {
                 var col = new Color(1f, 0.4f, 0.2f, 0.85f + 0.15f * Mathf.Sin(Time.time * 30f));
-                Label(new Rect(0f, VH * 0.36f, vw, 44f), "迫击炮 — 离开红圈！", 34, col, TextAnchor.UpperCenter);
+                Label(new Rect(0f, VH * 0.36f, vw, 44f), danger, 34, col, TextAnchor.UpperCenter);
             }
 
             var elite = EliteAI.Engaged;
@@ -476,12 +481,19 @@ namespace FPSGan.UI
 
             if (elite.VentExposed)
             {
-                bool stunned = elite.State == EliteAI.EliteState.Stunned;
+                string why;
+                switch (elite.VentReason)
+                {
+                    case "emp": why = "已瘫痪"; break;
+                    case "overheat": why = "冲撞后过热"; break;
+                    case "crash": why = "撞墙眩晕"; break;
+                    default: why = "正在开炮"; break;
+                }
                 var col = new Color(1f, 0.7f, 0.15f, 0.7f + 0.3f * Mathf.Sin(Time.time * 22f));
-                Label(new Rect(0f, y + 22f, vw, 26f), stunned ? "已瘫痪 — 散热口暴露，打背后！" : "正在开炮 — 散热口暴露，打背后！", 20, col, TextAnchor.UpperCenter);
+                Label(new Rect(0f, y + 22f, vw, 26f), $"{why} — 散热口暴露，打背后！", 20, col, TextAnchor.UpperCenter);
             }
             else
-                Label(new Rect(0f, y + 22f, vw, 26f), "护甲：伤害减半。等它开炮，或者用 EMP [G] 打开散热口", 18, new Color(1f, 1f, 1f, 0.6f), TextAnchor.UpperCenter);
+                Label(new Rect(0f, y + 22f, vw, 26f), "护甲：子弹几乎打不动。闪开它的冲撞、等它开炮，或者用 EMP [G]，然后打背后的散热口", 18, new Color(1f, 1f, 1f, 0.6f), TextAnchor.UpperCenter);
         }
 
         void DrawPrompts(GameState gs)

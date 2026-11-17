@@ -106,6 +106,7 @@ namespace FPSGan.Dev
             yield return DroneProbe();
             yield return GunnerProbe();
             yield return EliteProbe();
+            yield return EliteMovesProbe();
             yield return SurvivalProbe();
             yield return DeathAndRestartProbe();
 
@@ -1274,6 +1275,7 @@ namespace FPSGan.Dev
             Vector3 ep = Ground(100f, -70f);
             PlacePlayer(Ground(100f, -106f), ep);                 // 36 m：圈外
             var elite = SpawnElite(ep, Vector3.back, ep);
+            elite.DebugAbilities(false, false, false, false); // 这个探针只看 v0.6 的那几样；新招式在 EliteMovesProbe 里一样一样看
             var eliteHP = elite.Health;
             yield return new WaitForSeconds(0.5f);
             bool dormant = elite.State == EliteAI.EliteState.Dormant && elite.IsUnaware;
@@ -1424,6 +1426,7 @@ namespace FPSGan.Dev
 
             // H：守卫点很远、所以靠近叫不醒的一只：打它一下就启动；击杀掉战利品箱，走过去拿
             var e2 = SpawnElite(ep, Vector3.back, Ground(-110f, 110f));
+            e2.DebugAbilities(false, false, false, false);
             yield return new WaitForSeconds(0.3f);
             var stateNear = e2.State;
             e2.Health.TakeDamage(10f, e2.AimPoint, Vector3.up, gameObject);
@@ -1443,6 +1446,289 @@ namespace FPSGan.Dev
             MortarShell.Launched -= onLaunch;
             MortarShell.Exploded -= onBoom;
             EnemyRegistry.Killed -= onKill;
+            ClearEnemies();
+            playerHP.ResetHP();
+        }
+
+        // ---------- 精英的新招式（v0.7）：冲撞 / 机炮 / 震地 / 狂暴三连炮 ----------
+
+        IEnumerator EliteMovesProbe()
+        {
+            var director = AlarmDirector.Instance;
+            if (director == null || director.eliteTemplate == null) { Log("elite moves: no elite template"); yield break; }
+
+            ClearEnemies();
+            MateActive(false);
+            playerHP.ResetHP();
+            motor.ExternalCrouch = false;
+            weapon.RefillAll();
+            yield return new WaitForSeconds(1.6f); // 等上一个探针的连射扩散恢复
+
+            // 这时候已经断电了：精英的感知距离只有 blackoutPerceiveRadius，所以玩家都放在 12 m 处
+            Vector3 ep = Ground(100f, -60f);
+            Vector3 pp = Ground(100f, -72f);
+            const EliteAI.EliteAction Windup = EliteAI.EliteAction.ChargeWindup, Charging = EliteAI.EliteAction.Charging,
+                Overheat = EliteAI.EliteAction.Overheat, Cannon = EliteAI.EliteAction.Cannon;
+
+            // I：冲撞。精英面朝南，玩家在正前方 12 m。通道一出现就横着走：撞不到；它冲过头、过热，这时从背后打散热口是 ×2
+            PlacePlayer(pp, ep);
+            var elite = SpawnElite(ep, Vector3.back, ep);
+            elite.DebugAbilities(true, false, false, false);
+            yield return new WaitForSeconds(0.3f);
+            elite.DebugDelaySummon(999f);
+            elite.DebugChargeNow();
+
+            float windupAt = -1f, chargeAt = -1f, overheatAt = -1f, ventOffAt = -1f;
+            bool laneOverPlayer = false;
+            float travelled = -1f, hpAfterCharge = -1f, ventDamage = -1f;
+            string ventReason = "?";
+            Vector3 startPos = elite.transform.position;
+            float deadline = Time.time + 8f;
+            while (Time.time < deadline)
+            {
+                var act = elite.Action;
+                if (act == Windup && windupAt < 0f)
+                {
+                    windupAt = Time.time;
+                    laneOverPlayer = EliteAI.ChargeThreatens(player.transform.position, 0f, out _);
+                    motor.UseExternalMove = true;
+                    motor.ExternalMove = Vector3.right; // 垂直于冲撞方向
+                }
+                if (act == Charging && chargeAt < 0f) chargeAt = Time.time;
+                if (act == Overheat && overheatAt < 0f)
+                {
+                    overheatAt = Time.time;
+                    motor.ExternalMove = Vector3.zero;
+                    motor.UseExternalMove = false;
+                    hpAfterCharge = playerHP.currentHP;
+                    travelled = Vector3.Distance(startPos, elite.transform.position);
+                    ventReason = elite.VentReason;
+                    // 站到它正后方 8 m 打散热口（它冲的是南，背朝北）
+                    Vector3 behind = elite.transform.position - elite.transform.forward * 8f;
+                    PlacePlayer(Ground(behind.x, behind.z), elite.transform.position);
+                    yield return null;
+                    float hp = elite.Health.currentHP;
+                    weapon.FireAt(elite.transform.Find("Vent").position);
+                    yield return new WaitForSeconds(0.15f);
+                    ventDamage = hp - elite.Health.currentHP;
+                }
+                if (overheatAt > 0f && !elite.VentExposed) { ventOffAt = Time.time; break; }
+                yield return null;
+            }
+            motor.ExternalMove = Vector3.zero;
+            motor.UseExternalMove = false;
+            Log($"elite I: charge windup={chargeAt - windupAt:F2} s laneOverPlayer={laneOverPlayer} travelled={travelled:F1} m; walked sideways from the lane: playerHP {hpAfterCharge}; " +
+                $"overheat ({ventReason}): vent open for {ventOffAt - overheatAt:F2} s, vent shot from behind -{ventDamage} " +
+                $"(expect ~{E.chargeWindup:F2}, True, ~{E.chargeDistance:F0}; 100; overheat ~{E.chargeOverheat:F2}, -{P.rifleDamage * E.ventMultiplier})");
+
+            // J1：站着不动：挨一下
+            ClearEnemies();
+            playerHP.ResetHP();
+            yield return null;
+            PlacePlayer(pp, ep);
+            elite = SpawnElite(ep, Vector3.back, ep);
+            elite.DebugAbilities(true, false, false, false);
+            yield return new WaitForSeconds(0.3f);
+            elite.DebugDelaySummon(999f);
+            int chargeHits0 = EliteAI.ChargeHitsTotal;
+            elite.DebugChargeNow();
+            bool charged = false;
+            deadline = Time.time + 6f;
+            while (Time.time < deadline)
+            {
+                if (elite.Action == Charging) charged = true;
+                else if (charged) break;
+                yield return null;
+            }
+            float hpStood = playerHP.currentHP;
+            int chargeHits = EliteAI.ChargeHitsTotal - chargeHits0;
+
+            // J2：墙挡在它和人中间（人在墙后）：它不冲——自己撞墙等于白送一个散热口窗口
+            ClearEnemies();
+            playerHP.ResetHP();
+            yield return null;
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.name = "TestWall";
+            wall.transform.position = new Vector3(100f, 1.5f, -69f);
+            wall.transform.localScale = new Vector3(16f, 3f, 0.5f);
+            Physics.SyncTransforms();
+            PlacePlayer(pp, ep);
+            elite = SpawnElite(ep, Vector3.back, ep);
+            elite.DebugAbilities(true, false, false, false);
+            yield return new WaitForSeconds(0.3f);
+            elite.DebugDelaySummon(999f);
+            elite.DebugChargeNow();
+            bool chargedAtWall = false;
+            deadline = Time.time + 2f;
+            while (Time.time < deadline)
+            {
+                if (elite.Action == Windup || elite.Action == Charging) chargedAtWall = true;
+                yield return null;
+            }
+
+            // J3：把墙挪到人身后 3 m：它冲，人横着走开，它冲过头撞上墙——眩晕，散热口暴露，人没事
+            wall.transform.position = new Vector3(100f, 1.5f, -75f);
+            Physics.SyncTransforms();
+            int crashes0 = EliteAI.CrashesTotal;
+            startPos = elite.transform.position;
+            elite.DebugChargeNow();
+            float stunAt = -1f, stunEnd = -1f, crashTravel = -1f;
+            bool ventAtCrash = false, sidestepping = false;
+            string crashReason = "?";
+            deadline = Time.time + 9f;
+            while (Time.time < deadline)
+            {
+                if (elite.Action == Windup && !sidestepping)
+                {
+                    sidestepping = true;
+                    motor.UseExternalMove = true;
+                    motor.ExternalMove = Vector3.right;
+                }
+                bool stunned = elite.State == EliteAI.EliteState.Stunned;
+                if (stunned && stunAt < 0f)
+                {
+                    stunAt = Time.time;
+                    motor.ExternalMove = Vector3.zero;
+                    motor.UseExternalMove = false;
+                    crashTravel = Vector3.Distance(startPos, elite.transform.position);
+                    ventAtCrash = elite.VentExposed;
+                    crashReason = elite.VentReason;
+                }
+                if (stunAt > 0f && !stunned) { stunEnd = Time.time; break; }
+                yield return null;
+            }
+            motor.ExternalMove = Vector3.zero;
+            motor.UseExternalMove = false;
+            Log($"elite J: stood in the lane: chargeHits={chargeHits} playerHP 100->{hpStood}; wall between it and the player: charged={chargedAtWall}; " +
+                $"wall 3 m behind the player, player sidestepped: crashes +{EliteAI.CrashesTotal - crashes0} after {crashTravel:F1} m " +
+                $"ventExposed={ventAtCrash} ({crashReason}) stunned for {stunEnd - stunAt:F2} s playerHP {playerHP.currentHP} " +
+                $"(expect 1, 100->{100f - E.chargeDamage}; False; +1, ~13-14 m, True crash, ~{E.chargeCrashStun:F2}, 100)");
+            wall.SetActive(false);
+            Destroy(wall);
+
+            // K：机炮。站着不动：基本全中；从激光亮起就横着走：全空；站到它身后：不开炮
+            ClearEnemies();
+            playerHP.ResetHP();
+            yield return null;
+            PlacePlayer(pp, ep);
+            elite = SpawnElite(ep, Vector3.back, ep);
+            elite.DebugAbilities(false, true, false, false);
+            yield return new WaitForSeconds(0.3f);
+            elite.DebugDelaySummon(999f);
+
+            int fired0 = EnemyBullet.FiredCount, hit0 = EnemyBullet.HitCount;
+            float aimAt = -1f, firstShotAt = -1f;
+            bool aimingAtPlayer = false, began = false;
+            elite.DebugCannonNow();
+            deadline = Time.time + 6f;
+            while (Time.time < deadline)
+            {
+                bool cannon = elite.Action == Cannon;
+                if (cannon && aimAt < 0f) aimAt = Time.time;
+                if (cannon && EliteAI.CannonAimingAt(playerHP, out _)) aimingAtPlayer = true;
+                if (firstShotAt < 0f && EnemyBullet.FiredCount > fired0) firstShotAt = Time.time;
+                if (cannon) began = true;
+                else if (began) break;
+                yield return null;
+            }
+            yield return new WaitForSeconds(0.5f); // 等最后一发落地
+            int shotsStanding = EnemyBullet.FiredCount - fired0, hitsStanding = EnemyBullet.HitCount - hit0;
+            float hpStanding = playerHP.currentHP;
+
+            playerHP.ResetHP();
+            fired0 = EnemyBullet.FiredCount;
+            hit0 = EnemyBullet.HitCount;
+            began = false;
+            elite.DebugCannonNow();
+            deadline = Time.time + 6f;
+            while (Time.time < deadline)
+            {
+                bool cannon = elite.Action == Cannon;
+                if (cannon && !began)
+                {
+                    began = true;
+                    motor.UseExternalMove = true;
+                    motor.ExternalMove = Vector3.right;
+                }
+                else if (!cannon && began) break;
+                yield return null;
+            }
+            yield return new WaitForSeconds(0.5f);
+            motor.ExternalMove = Vector3.zero;
+            motor.UseExternalMove = false;
+            int shotsWalking = EnemyBullet.FiredCount - fired0, hitsWalking = EnemyBullet.HitCount - hit0;
+
+            Vector3 back = elite.transform.position - elite.transform.forward * 10f;
+            PlacePlayer(Ground(back.x, back.z), elite.transform.position);
+            fired0 = EnemyBullet.FiredCount;
+            bool cannonFromBehind = false;
+            elite.DebugCannonNow();
+            deadline = Time.time + 0.8f; // 再久它就转过来了
+            while (Time.time < deadline)
+            {
+                if (elite.Action == Cannon) cannonFromBehind = true;
+                yield return null;
+            }
+            Log($"elite K: cannon aim={firstShotAt - aimAt:F2} s aimingAtPlayer={aimingAtPlayer}; standing: shots={shotsStanding} hits={hitsStanding} playerHP 100->{hpStanding}; " +
+                $"walking sideways from the laser: shots={shotsWalking} hits={hitsWalking}; standing behind it: cannon={cannonFromBehind} shots={EnemyBullet.FiredCount - fired0} " +
+                $"(expect ~{E.cannonAimTime:F2}, True; {E.cannonShots}, {E.cannonShots - 1}-{E.cannonShots}, -{E.cannonDamage} per hit; {E.cannonShots}, 0-1; False, 0)");
+
+            // L1：震地。贴在它身后 3 m 不走：stompLinger 秒后出预警圈，再过 stompWarning 秒落地
+            ClearEnemies();
+            playerHP.ResetHP();
+            yield return null;
+            float ringAt = -1f, boomAt = -1f, ringRadius = -1f;
+            int victims = 0, booms = 0;
+            var boomTimes = new List<float>();
+            System.Action<Vector3> onRing = c =>
+            {
+                if (ringAt < 0f) ringAt = Time.time;
+                foreach (var s in MortarShell.Active) if (s != null) ringRadius = s.Radius;
+            };
+            System.Action<Vector3, int> onBoom = (c, n) => { boomAt = Time.time; boomTimes.Add(Time.time); victims += n; booms++; };
+            MortarShell.Launched += onRing;
+            MortarShell.Exploded += onBoom;
+
+            elite = SpawnElite(ep, Vector3.back, ep);
+            elite.DebugAbilities(false, false, true, false);
+            PlacePlayer(Ground(100f, -57f), ep);
+            float placedAt = Time.time;
+            yield return new WaitForSeconds(0.2f);
+            elite.DebugDelaySummon(999f);
+            elite.DebugDelayMortar(999f);
+            deadline = Time.time + 5f;
+            while (boomAt < 0f && Time.time < deadline) yield return null;
+            yield return null;
+            Log($"elite L: player 3 m behind it: stomp ring after {ringAt - placedAt:F2} s radius={ringRadius:F0} m, lands {boomAt - ringAt:F2} s later; stayed put: hit={victims} playerHP 100->{playerHP.currentHP} " +
+                $"(expect ~{E.stompLinger:F2}, {E.stompRadius:F0}, ~{E.stompWarning:F2}; 1, 100->{100f - E.stompDamage})");
+
+            // L2：狂暴之后一次三发，依次落地。站着不动的人只挨脚下那一发
+            ClearEnemies();
+            playerHP.ResetHP();
+            yield return null;
+            PlacePlayer(pp, ep);
+            elite = SpawnElite(ep, Vector3.back, ep);
+            elite.DebugAbilities(false, false, false, true);
+            yield return new WaitForSeconds(0.3f);
+            elite.DebugDelaySummon(999f);
+            elite.Health.TakeDamage(elite.Health.currentHP - E.maxHP * (E.enrageBelow - 0.05f), elite.AimPoint, Vector3.up, gameObject);
+            yield return null;
+            ringAt = -1f;
+            victims = 0;
+            booms = 0;
+            boomTimes.Clear();
+            int shells0 = MortarShell.FiredCount;
+            elite.DebugMortarNow();
+            deadline = Time.time + 6f;
+            while (booms < 3 && Time.time < deadline) yield return null;
+            yield return null;
+            string impacts = string.Join(" / ", boomTimes.Select(t => (t - ringAt).ToString("F2")));
+            Log($"elite M: enraged={elite.IsEnraged} one volley: shells={MortarShell.FiredCount - shells0} landing {impacts} s after launch; " +
+                $"standing player hit={victims} playerHP 100->{playerHP.currentHP} " +
+                $"(expect True, 3, ~{E.mortarWarning:F2} / {E.mortarWarning + E.salvoStagger:F2} / {E.mortarWarning + 2f * E.salvoStagger:F2}; 1, 100->{100f - E.mortarDamage})");
+
+            MortarShell.Launched -= onRing;
+            MortarShell.Exploded -= onBoom;
             ClearEnemies();
             playerHP.ResetHP();
         }
