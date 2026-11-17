@@ -30,7 +30,7 @@ public static class LevelData
         Apply(cfg);
         EditorUtility.SetDirty(cfg);
         AssetDatabase.SaveAssets();
-        return $"OK relays={cfg.relays.Length} obstacles={cfg.obstacles.Length} patrols={cfg.patrolRoutes.Length} dronePatrols={cfg.dronePatrols.Length} elites={cfg.elitePosts.Length} " +
+        return $"OK relays={cfg.relays.Length} obstacles={cfg.obstacles.Length} patrols={cfg.patrolRoutes.Length} dronePatrols={cfg.dronePatrols.Length} gunnerPatrols={cfg.gunnerPatrols.Length} elites={cfg.elitePosts.Length} " +
                $"spawnPoints={cfg.enemySpawnPoints.Length} supplies={cfg.supplyPoints.Length} barrels={cfg.barrelPoints.Length} lights={cfg.lights.Length}";
     }
 
@@ -97,6 +97,16 @@ public static class LevelData
             Route("BWest", V(47, -27), V(47, -12)),         // 配电室西墙外，正对从 A 过来的方向
             Route("BNorth", V(56, -9), V(66, -9)),          // 配电室北墙外
             Route("CSouth", V(-8, 50), V(8, 50)),           // C 区南入口内侧
+            // v0.7 试玩反馈"增加怪物数量"：加一条（第一版加了两条，连同别的一起太多，调回"适中"）
+            Route("CEast", V(11, 52), V(11, 66)),           // C 区东侧，集装箱内侧
+        };
+
+        // 枪兵（v0.7）：一条路线一名，每个 relay 一名。都不在开场的潜行路线上——离出生点最近的那名在 A 院内北侧（77 m 外）
+        cfg.gunnerPatrols = new[]
+        {
+            Route("AYardNorth", V(-5, -3), V(6, -3)),       // A 院内北侧，背靠北墙来回走
+            Route("BInside", V(66, -15.5f), V(66, -25.5f)), // 配电室里，贴着东墙
+            Route("CWest", V(-11, 53), V(-11, 65)),         // C 区西侧，集装箱内侧
         };
 
         // 悬停巡逻的无人机：一条路线一架（高度取 CombatConfig.drone.patrolHeight）。

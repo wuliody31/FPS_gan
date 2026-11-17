@@ -83,10 +83,11 @@ namespace FPSGan.Core
             BuildSquad(root);
             BuildDogs(root);
             BuildDrones(root);
+            BuildGunners(root);
             BuildDirector(root);
 
             Debug.Log($"[SceneBuilder] built: relays={config.relays.Length} obstacles={config.obstacles.Length} " +
-                      $"patrols={config.patrolRoutes.Length} dronePatrols={config.dronePatrols.Length} elites={config.elitePosts.Length} spawnPoints={config.enemySpawnPoints.Length} lights={config.lights.Length}");
+                      $"patrols={config.patrolRoutes.Length} dronePatrols={config.dronePatrols.Length} gunnerPatrols={config.gunnerPatrols.Length} elites={config.elitePosts.Length} spawnPoints={config.enemySpawnPoints.Length} lights={config.lights.Length}");
         }
 
         // ---------- 静态几何 ----------
@@ -512,7 +513,63 @@ namespace FPSGan.Core
             eliteTemplate.SetActive(false);
             alarm.eliteTemplate = eliteTemplate;
 
+            var gunnerTemplate = CreateGunner(go.transform, Vector3.zero, "GunnerTemplate");
+            gunnerTemplate.SetActive(false);
+            alarm.gunnerTemplate = gunnerTemplate;
+
             BuildElites(root, template);
+        }
+
+        /// <summary>巡逻的枪兵：一条路线一名，出生在路线的第一个点、面朝第二个点。</summary>
+        void BuildGunners(Transform root)
+        {
+            var gunnersRoot = new GameObject("Gunners").transform;
+            gunnersRoot.SetParent(root, false);
+
+            var routes = config.gunnerPatrols;
+            for (int i = 0; i < routes.Length; i++)
+            {
+                var waypoints = routes[i].waypoints;
+                if (waypoints == null || waypoints.Length == 0) continue;
+
+                var gunner = CreateGunner(gunnersRoot, OnNavMesh(waypoints[0]), $"Gunner_{i}");
+                gunner.GetComponent<AI.GunnerAI>().patrolWaypoints = waypoints;
+
+                if (waypoints.Length > 1)
+                {
+                    Vector3 facing = waypoints[1] - waypoints[0];
+                    facing.y = 0f;
+                    if (facing.sqrMagnitude > 0.001f) gunner.transform.rotation = Quaternion.LookRotation(facing);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 枪兵占位：空的根物体（胶囊碰撞体 / NavMeshAgent / Health / GunnerAI）+ 身体胶囊 + 头（面罩灯，亮度和颜色由 GunnerAI 按状态驱动）+ 一根当枪的盒子。
+        /// 一眼能和狗（趴着的胶囊）、队友（绿色）分开：站着的、暗橄榄色、端着枪。
+        /// </summary>
+        GameObject CreateGunner(Transform parent, Vector3 groundPos, string name)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = groundPos;
+
+            var col = go.AddComponent<CapsuleCollider>();
+            col.center = new Vector3(0f, 0.9f, 0f);
+            col.radius = 0.35f;
+            col.height = 1.8f;
+
+            BodyPart(go.transform, PrimitiveType.Capsule, "Body", new Vector3(0f, 0.9f, 0f), new Vector3(0.6f, 0.9f, 0.6f),
+                Mat(new Color(0.3f, 0.33f, 0.2f), 0.02f, 0.3f), false);
+            BodyPart(go.transform, PrimitiveType.Sphere, "Head", new Vector3(0f, 1.62f, 0.1f), Vector3.one * 0.34f,
+                Mat(new Color(1f, 0.6f, 0.15f), 0.3f), false);
+            BodyPart(go.transform, PrimitiveType.Cube, "Rifle", new Vector3(0.22f, 1.25f, 0.42f), new Vector3(0.08f, 0.1f, 0.8f),
+                Mat(new Color(0.1f, 0.1f, 0.12f), 0f, 0.4f), false);
+
+            go.AddComponent<UnityEngine.AI.NavMeshAgent>();
+            go.AddComponent<Health>();
+            go.AddComponent<AI.GunnerAI>().config = combat;
+            return go;
         }
 
         /// <summary>精英：一个岗位一只，休眠在岗位上，面朝它守卫的 relay（离岗位最近的那个）。</summary>
@@ -551,12 +608,12 @@ namespace FPSGan.Core
             go.transform.position = groundPos;
 
             var armor = Mat(new Color(0.2f, 0.21f, 0.25f), 0f, 0.55f);
-            ElitePart(go.transform, PrimitiveType.Cube, "Body", new Vector3(0f, 1.3f, 0f), new Vector3(1.8f, 2.6f, 1.4f), armor, true);
-            ElitePart(go.transform, PrimitiveType.Cube, "Cannon", new Vector3(0.55f, 2.85f, 0.3f), new Vector3(0.45f, 0.45f, 1.7f),
+            BodyPart(go.transform, PrimitiveType.Cube, "Body", new Vector3(0f, 1.3f, 0f), new Vector3(1.8f, 2.6f, 1.4f), armor, true);
+            BodyPart(go.transform, PrimitiveType.Cube, "Cannon", new Vector3(0.55f, 2.85f, 0.3f), new Vector3(0.45f, 0.45f, 1.7f),
                 Mat(new Color(0.12f, 0.12f, 0.14f), 0f, 0.4f), false);
-            ElitePart(go.transform, PrimitiveType.Sphere, "Eye", new Vector3(0f, 2.1f, 0.7f), Vector3.one * 0.45f,
+            BodyPart(go.transform, PrimitiveType.Sphere, "Eye", new Vector3(0f, 2.1f, 0.7f), Vector3.one * 0.45f,
                 Mat(new Color(0.9f, 0.3f, 0.1f), 0.3f), false);
-            var vent = ElitePart(go.transform, PrimitiveType.Cube, "Vent", new Vector3(0f, 1.5f, -0.8f), new Vector3(1.1f, 1f, 0.3f),
+            var vent = BodyPart(go.transform, PrimitiveType.Cube, "Vent", new Vector3(0f, 1.5f, -0.8f), new Vector3(1.1f, 1f, 0.3f),
                 Mat(new Color(0.35f, 0.2f, 0.08f), 0f, 0.3f), true);
             vent.AddComponent<AI.EliteVent>();
 
@@ -569,7 +626,7 @@ namespace FPSGan.Core
             return go;
         }
 
-        static GameObject ElitePart(Transform parent, PrimitiveType type, string name, Vector3 localPos, Vector3 size, Material mat, bool keepCollider)
+        static GameObject BodyPart(Transform parent, PrimitiveType type, string name, Vector3 localPos, Vector3 size, Material mat, bool keepCollider)
         {
             var part = GameObject.CreatePrimitive(type);
             part.name = name;

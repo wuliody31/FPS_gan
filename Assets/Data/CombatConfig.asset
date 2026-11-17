@@ -187,13 +187,54 @@ MonoBehaviour:
     loudMemory: 3
     lootEmp: 2
     lootStims: 1
+  gunner:
+    maxHP: 60
+    patrolSpeed: 1.6
+    patrolPause: 3
+    moveSpeed: 4.2
+    acceleration: 20
+    angularSpeed: 360
+    engageRange: 20
+    retreatDistance: 6
+    sidestepDistance: 4
+    repositionTime: 1.4
+    aimTime: 0.6
+    burstShots: 4
+    burstInterval: 0.12
+    bulletDamage: 6
+    bulletSpeed: 50
+    bulletLead: 0.4
+    aimErrorDeg: 1.5
+    burstCooldown: 1.6
+    staggerDamage: 18
+    staggerTime: 0.35
+    staggerImmunity: 2
+    empParalysis: 3
+    assassinMultiplier: 3
+    visionRadius: 30
+    blackoutVisionRadius: 12
+    visionHalfAngle: 55
+    hearWalk: 5
+    hearCrouch: 1.5
+    hearSprint: 10
+    loudRadius: 30
+    loudMemory: 3
+    sightNearDistance: 6
+    sightConfirmNear: 0.2
+    sightConfirmFar: 1.6
+    crouchSightMultiplier: 1.6
+    stareThreshold: 0.5
+    suspicionDecay: 2
+    callRadius: 20
+    callDelay: 0.6
+    searchSpeedMultiplier: 2
   mate:
-    maxHP: 120
-    damage: 16
+    maxHP: 100
+    damage: 12
     roundsPerMinute: 500
     burstLength: 4
-    burstPause: 0.5
-    aimErrorDeg: 3.5
+    burstPause: 0.8
+    aimErrorDeg: 4.5
     reactionDelay: 0.35
     engageRange: 25
     followMax: 8
@@ -209,13 +250,15 @@ MonoBehaviour:
     interruptSeconds: 1
   alarm:
     tellSeconds: 3
-    dogsByRelaysCut: 060000000500000007000000
+    dogsByRelaysCut: 060000000500000006000000
     dronesByRelaysCut: 000000000200000002000000
+    gunnersByRelaysCut: 010000000100000002000000
     dogThreat: 2
     droneThreat: 3
-    maxAwareThreat: 14
+    gunnerThreat: 3
+    maxAwareThreat: 16
     eliteCapMultiplier: 0.3
     holdReinforcementsBelowHP: 0.4
     spawnMinDistance: 15
     spawnMaxDistanceFromRelay: 60
-    investigateRadius: 70
+    investigateRadius: 40

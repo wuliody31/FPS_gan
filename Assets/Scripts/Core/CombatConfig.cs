@@ -15,6 +15,7 @@ namespace FPSGan.Core
         public DogTuning dog = new DogTuning();
         public DroneTuning drone = new DroneTuning();
         public EliteTuning elite = new EliteTuning();
+        public GunnerTuning gunner = new GunnerTuning();
         public MateTuning mate = new MateTuning();
         public RelayTuning relay = new RelayTuning();
         public AlarmTuning alarm = new AlarmTuning();
@@ -363,19 +364,96 @@ namespace FPSGan.Core
         public int lootStims = 1;
     }
 
+    /// <summary>枪兵：持枪的人形机器人（v0.7 按试玩反馈新增）。让掩体和走位有用：子弹可见、会被掩体挡住。</summary>
+    [Serializable]
+    public class GunnerTuning
+    {
+        public static readonly GunnerTuning Default = new GunnerTuning();
+
+        [Header("基础")]
+        [Tooltip("和狗一样 60：步枪 3 发；未察觉时 ×3 一枪暗杀")]
+        public float maxHP = 60f;
+        public float patrolSpeed = 1.6f;
+        [Tooltip("到路点后原地站多久再折返")]
+        public float patrolPause = 3f;
+        [Tooltip("交战时的移动速度。比玩家走路（5）慢：它靠枪，不靠追")]
+        public float moveSpeed = 4.2f;
+        public float acceleration = 20f;
+        public float angularSpeed = 360f;
+
+        [Header("站位")]
+        [Tooltip("离目标这个距离以内、而且看得见，就站住开火；更远或看不见就继续推进")]
+        public float engageRange = 20f;
+        [Tooltip("目标贴到这个距离以内就边打边退")]
+        public float retreatDistance = 6f;
+        [Tooltip("每打完一轮横向换位这么远")]
+        public float sidestepDistance = 4f;
+        [Tooltip("换位最多走这么久，然后进入下一轮瞄准")]
+        public float repositionTime = 1.4f;
+
+        [Header("点射")]
+        [Tooltip("开火前的瞄准时间：面罩变亮 + 一条红色激光指着目标（SPEC §6.4：攻击都有预警）")]
+        public float aimTime = 0.6f;
+        public int burstShots = 4;
+        public float burstInterval = 0.12f;
+        public float bulletDamage = 6f;
+        [Tooltip("比无人机的 60 慢一点：从 20 m 外打来要飞 0.4 s，横移躲得掉")]
+        public float bulletSpeed = 50f;
+        [Tooltip("对移动目标的预判程度。比无人机（0.3）高：它是平射，站在地面上瞄得更准")]
+        [Range(0f, 1f)] public float bulletLead = 0.4f;
+        public float aimErrorDeg = 1.5f;
+        [Tooltip("一轮点射打完到下一次开始瞄准的间隔（含换位）")]
+        public float burstCooldown = 1.6f;
+
+        [Header("受击")]
+        [Tooltip("单次伤害达到这个值会打断瞄准 / 点射。玩家步枪 20 能打断，队友步枪 12 不能")]
+        public float staggerDamage = 18f;
+        public float staggerTime = 0.35f;
+        public float staggerImmunity = 2f;
+        [Tooltip("被 EMP 命中后瘫痪多久，期间可处决")]
+        public float empParalysis = 3f;
+        public float assassinMultiplier = 3f;
+
+        [Header("侦测（SPEC §7.4，规则和狗相同）")]
+        public float visionRadius = 30f;
+        [Tooltip("断电且目标无光时的视觉距离")]
+        public float blackoutVisionRadius = 12f;
+        public float visionHalfAngle = 55f;
+        public float hearWalk = 5f;
+        public float hearCrouch = 1.5f;
+        public float hearSprint = 10f;
+        public float loudRadius = 30f;
+        public float loudMemory = 3f;
+        public float sightNearDistance = 6f;
+        public float sightConfirmNear = 0.2f;
+        public float sightConfirmFar = 1.6f;
+        public float crouchSightMultiplier = 1.6f;
+        [Tooltip("警觉度到这个值时停下来盯着看")]
+        public float stareThreshold = 0.5f;
+        public float suspicionDecay = 2f;
+        [Tooltip("自己发现目标后呼叫这个半径内还没察觉的同伴")]
+        public float callRadius = 20f;
+        public float callDelay = 0.6f;
+        [Tooltip("收到警报去搜索时，相对巡逻速度的倍率")]
+        public float searchSpeedMultiplier = 2f;
+    }
+
     /// <summary>队友「突击位」（SPEC §5.2）。</summary>
     [Serializable]
     public class MateTuning
     {
         public static readonly MateTuning Default = new MateTuning();
 
-        public float maxHP = 120f;
-        public float damage = 16f;
+        [Tooltip("试玩反馈（2026-11-17）：队友太强。120 → 100")]
+        public float maxHP = 100f;
+        [Tooltip("16 时队友一个人就能把精英隔着护甲磨死（bot 5 局都是这样）。16 → 12")]
+        public float damage = 12f;
         public float roundsPerMinute = 500f;
         [Tooltip("点射：连开这么多枪就停一下。全自动泼水的话队友的输出会超过玩家，抢走击杀感（SPEC §5.2）")]
         public int burstLength = 4;
-        public float burstPause = 0.5f;
-        public float aimErrorDeg = 3.5f;
+        [Tooltip("0.5 → 0.8：名义输出从约 74 降到约 41 伤害 / 秒（玩家步枪是 200）")]
+        public float burstPause = 0.8f;
+        public float aimErrorDeg = 4.5f;
         public float reactionDelay = 0.35f;
         public float engageRange = 25f;
         public float followMax = 8f;
@@ -411,17 +489,21 @@ namespace FPSGan.Core
 
         [Tooltip("预兆时长（SPEC §6.4：每次 peak 前 3 s）")]
         public float tellSeconds = 3f;
-        [Tooltip("按\"已切断的 relay 数\"取：第 1 / 2 / 3 个 relay 的波次有几只狗")]
-        public int[] dogsByRelaysCut = { 6, 5, 7 };
-        [Tooltip("同上，这一波有几架无人机。A 之后才有（alert：无人机上限 +50%）。6 / 5+2 / 7+2 的总威胁点和原来纯狗的 6 / 8 / 10 只相同")]
+        [Tooltip("按\"已切断的 relay 数\"取：第 1 / 2 / 3 个 relay 的波次有几只狗。v0.6 是 6 / 5 / 7；v0.7 加入枪兵后狗略减，整波的总数是增加的")]
+        public int[] dogsByRelaysCut = { 6, 5, 6 };
+        [Tooltip("同上，这一波有几架无人机。A 之后才有（alert：无人机上限 +50%）")]
         public int[] dronesByRelaysCut = { 0, 2, 2 };
+        [Tooltip("同上，这一波有几名枪兵。整波合计 7 / 8 / 10 个敌人（v0.6 是 6 / 7 / 9）。试过 8 / 10 / 13：bot 3 局全部在第一波阵亡，用户要求调回适中")]
+        public int[] gunnersByRelaysCut = { 1, 1, 2 };
         [Tooltip("威胁点（SPEC §6.3）：一只狗占几点")]
         public int dogThreat = 2;
         [Tooltip("一架无人机占几点")]
         public int droneThreat = 3;
-        [Tooltip("已察觉的敌人合计威胁点的硬上限（SPEC §6.3）；超出的增援排队")]
-        public int maxAwareThreat = 14;
-        [Tooltip("精英在场（已启动、还没退场）时，上限乘以这个倍率（SPEC §6.2）：14 × 0.3 ≈ 4 点，同时最多两只狗或一架无人机")]
+        [Tooltip("一名枪兵占几点。远程敌人和无人机同价")]
+        public int gunnerThreat = 3;
+        [Tooltip("已察觉的敌人合计威胁点的硬上限（SPEC §6.3）；超出的增援排队。v0.6 是 14，试过 18，定在 16")]
+        public int maxAwareThreat = 16;
+        [Tooltip("精英在场（已启动、还没退场）时，上限乘以这个倍率（SPEC §6.2）：16 × 0.3 ≈ 5 点，同时最多两只狗，或一只狗加一个远程")]
         [Range(0f, 1f)] public float eliteCapMultiplier = 0.3f;
         [Tooltip("安全阀（SPEC §6.3：小队太狼狈时暂停刷怪）：玩家血量低于这个比例、或有队友倒下时，排队的增援先不刷")]
         [Range(0f, 1f)] public float holdReinforcementsBelowHP = 0.4f;
@@ -429,7 +511,7 @@ namespace FPSGan.Core
         public float spawnMinDistance = 15f;
         [Tooltip("只用离 relay 这么近的刷怪点")]
         public float spawnMaxDistanceFromRelay = 60f;
-        [Tooltip("警报响起时，这个距离内还没察觉的巡逻狗转为向 relay 搜索（alert：巡逻变搜索）")]
-        public float investigateRadius = 70f;
+        [Tooltip("警报响起时，这个距离内还没察觉的巡逻单位赶往这个 relay 搜索。70 时在 A 读条会把 B、C 区的巡逻单位全部引过来（各区离 A 都在 70 m 内）：A 点一次要打全图的巡逻兵，B、C 反倒空了。40 = 只惊动本区的")]
+        public float investigateRadius = 40f;
     }
 }

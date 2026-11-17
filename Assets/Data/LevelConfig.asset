@@ -93,6 +93,10 @@ MonoBehaviour:
     waypoints:
     - {x: -8, y: 0, z: 50}
     - {x: 8, y: 0, z: 50}
+  - label: CEast
+    waypoints:
+    - {x: 11, y: 0, z: 52}
+    - {x: 11, y: 0, z: 66}
   dronePatrols:
   - label: YardEastAir
     waypoints:
@@ -102,6 +106,19 @@ MonoBehaviour:
     waypoints:
     - {x: -14, y: 0, z: 56}
     - {x: 14, y: 0, z: 56}
+  gunnerPatrols:
+  - label: AYardNorth
+    waypoints:
+    - {x: -5, y: 0, z: -3}
+    - {x: 6, y: 0, z: -3}
+  - label: BInside
+    waypoints:
+    - {x: 66, y: 0, z: -15.5}
+    - {x: 66, y: 0, z: -25.5}
+  - label: CWest
+    waypoints:
+    - {x: -11, y: 0, z: 53}
+    - {x: -11, y: 0, z: 65}
   elitePosts:
   - label: C
     position: {x: 0, y: 0, z: 72}

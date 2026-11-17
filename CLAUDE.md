@@ -31,17 +31,18 @@
 ```
 Assets/
   Scenes/Bootstrap.unity           ← 唯一的游戏场景：一个 SceneBuilder 物体 + 它生成的 Generated 子树
-  Data/LevelConfig.asset           ← 布局数据（relay / 障碍物 / 巡逻路线 / 无人机路线 / 精英岗位 / 刷怪点 / 补给点 / EMP 拾取点 / 油桶 / 灯）
-  Data/CombatConfig.asset          ← 战斗数值（玩家 / 狗 / 无人机 / 精英 / 队友 / relay / 警报）
+  Data/LevelConfig.asset           ← 布局数据（relay / 障碍物 / 巡逻路线 / 无人机路线 / 枪兵路线 / 精英岗位 / 刷怪点 / 补给点 / EMP 拾取点 / 油桶 / 灯）
+  Data/CombatConfig.asset          ← 战斗数值（玩家 / 狗 / 无人机 / 枪兵 / 精英 / 队友 / relay / 警报）
   Scripts/Core/                    ← SceneBuilder、LevelConfig、CombatConfig、GameState（阶段 / flags / 失败与重开）、
                                      BlackoutController、DevFlags（开发开关）、AssetRefs
   Scripts/Gameplay/                ← PlayerMotor、Weapon、MeleeSlam、StimPack、SupplyCrate、Health（含 SquadRegistry）、
                                      ExplosiveBarrel、SquadNoise、Ballistics、CombatFeedback（曳光 / 弹孔 / 闪白）、
                                      EnemyRegistry（IEnemy / IEmpTarget：所有敌人的登记表）、GrenadeThrower / EmpGrenade / EmpPickup、
                                      EnemyBullet（无人机的可见弹道）、MortarShell（迫击炮预警圈）、LootCrate（精英战利品）
-  Scripts/AI/                      ← DogAI（机器狗）、DroneAI（无人机，不走 NavMesh）、EliteAI + EliteVent（精英「破城者」与背部散热口）
+  Scripts/AI/                      ← DogAI（机器狗）、DroneAI（无人机，不走 NavMesh）、GunnerAI（枪兵：持枪人形，隔着十几米点射）、
+                                     EliteAI + EliteVent（精英「破城者」与背部散热口）、EnemySense（三通道侦测的共用实现，枪兵在用）
   Scripts/Squad/SquadMate.cs       ← 队友 AI（指令轮盘 / 掩护位在 M2b）
-  Scripts/Director/AlarmDirector.cs← relay 警报波次：狗 + 无人机按威胁点混编（M2b 换成完整的 Director）
+  Scripts/Director/AlarmDirector.cs← relay 警报波次：狗 + 无人机 + 枪兵按威胁点混编（M2b 换成完整的 Director）
   Scripts/Objectives/RelayObjective.cs
   Scripts/UI/GameHud.cs            ← 占位 HUD（IMGUI）
   Scripts/Audio/GameAudio.cs       ← 代码合成的占位音效

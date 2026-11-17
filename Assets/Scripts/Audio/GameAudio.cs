@@ -82,6 +82,8 @@ namespace FPSGan.Audio
             DroneAI.StateChanged += OnDroneState;
             DroneAI.Fired += OnDroneFired;
             DroneAI.Crashed += OnDroneCrash;
+            GunnerAI.StateChanged += OnGunnerState;
+            GunnerAI.Fired += OnGunnerFired;
             EliteAI.Woke += OnEliteWoke;
             EliteAI.Enraged += OnEliteWoke;
             EliteAI.MortarFired += OnMortarFired;
@@ -106,6 +108,8 @@ namespace FPSGan.Audio
             DroneAI.StateChanged -= OnDroneState;
             DroneAI.Fired -= OnDroneFired;
             DroneAI.Crashed -= OnDroneCrash;
+            GunnerAI.StateChanged -= OnGunnerState;
+            GunnerAI.Fired -= OnGunnerFired;
             EliteAI.Woke -= OnEliteWoke;
             EliteAI.Enraged -= OnEliteWoke;
             EliteAI.MortarFired -= OnMortarFired;
@@ -256,6 +260,14 @@ namespace FPSGan.Audio
 
         void OnDroneFired(DroneAI d) => PlayAt(droneShot, d.transform.position, 0.6f, Random.Range(0.95f, 1.05f), 8f, 70f);
         void OnDroneCrash(Vector3 at) => PlayAt(explosion, at, 0.6f, 1.5f, 8f, 80f);
+
+        // 枪兵：瞄准时一声低一些的提示音（和无人机的区分开），点射声比无人机的沉
+        void OnGunnerState(GunnerAI g, GunnerAI.GunnerState state)
+        {
+            if (state == GunnerAI.GunnerState.Aim) PlayAt(droneWarn, g.transform.position, 0.6f, 0.6f, 10f, 70f);
+        }
+
+        void OnGunnerFired(GunnerAI g) => PlayAt(droneShot, g.transform.position, 0.7f, Random.Range(0.6f, 0.68f), 8f, 80f);
 
         // 精英：启动 / 狂暴时一声低沉的号角；开炮是一声闷响 + 下落的哨音（盖住 1.5 s 的预警），落地是爆炸
         void OnEliteWoke(EliteAI e) => Play(eliteHorn, 0.8f, e.IsEnraged ? 1.25f : 1f);

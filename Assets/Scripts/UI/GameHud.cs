@@ -440,6 +440,13 @@ namespace FPSGan.UI
                 Label(new Rect(0f, VH * 0.3f, vw, 34f), "无人机俯冲 — 横向移动！", 26, col, TextAnchor.UpperCenter);
                 return;
             }
+            foreach (var g in GunnerAI.All)
+            {
+                if (g == null || !g.IsAimingAt(hp)) continue;
+                var col = new Color(1f, 0.38f, 0.25f, 0.85f + 0.15f * Mathf.Sin(Time.time * 30f));
+                Label(new Rect(0f, VH * 0.3f, vw, 34f), "被枪兵瞄准 — 躲到掩体后，或者横向移动！", 26, col, TextAnchor.UpperCenter);
+                return;
+            }
         }
 
         /// <summary>

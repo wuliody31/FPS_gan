@@ -42,6 +42,8 @@ namespace FPSGan
         [Header("bot 水平")]
         [Tooltip("多近才开火。真人不会在 30 m 外点射奔跑的狗")]
         public float engageRange = 20f;
+        [Tooltip("对枪兵的交战距离。它们隔着 20 m 开火，只在 20 m 内还手的话会一直白挨打")]
+        public float rangedEngageRange = 32f;
         [Tooltip("换到新目标后多久才开第一枪（反应时间）")]
         public float reactionDelay = 0.4f;
         [Tooltip("瞄准误差（度）。按\"打快速移动目标命中率 35–45%\"的普通玩家校准；1.5° 时命中率 80%，比真人准太多")]
@@ -89,6 +91,7 @@ namespace FPSGan
         int dogsSeen;
         int dogsKilled;
         int dronesKilled;
+        int gunnersKilled;
         float scanTimer;
         IEnemy threat;
         IEnemy lastThreat;
@@ -192,6 +195,7 @@ namespace FPSGan
                 enemiesKilled++;
                 if (e.Kind == "dog") dogsKilled++;
                 else if (e.Kind == "drone") dronesKilled++;
+                else if (e.Kind == "gunner") gunnersKilled++;
             };
             DogAI.ParryWindowOpened += OnParryWindow;
             EliteAI.Woke += e => eliteOutcome = "fighting";
@@ -423,16 +427,34 @@ namespace FPSGan
         void UpdateDodge()
         {
             Vector3 next = Vector3.zero;
+            Vector3 from = Vector3.zero;
+            bool threatened = false;
             foreach (var d in DroneAI.All)
             {
                 if (d == null || d.Target != playerHP) continue;
                 if (d.State != DroneAI.DroneState.Warn && d.State != DroneAI.DroneState.Strafe) continue;
-                Vector3 to = d.transform.position - player.transform.position;
-                to.y = 0f;
-                if (to.sqrMagnitude < 0.01f) continue;
-                if (dodge == Vector3.zero) dodgeSign = Random.value < 0.5f ? -1f : 1f; // 每次新的俯冲随机选一边
-                next = Vector3.Cross(Vector3.up, to.normalized) * dodgeSign;
+                from = d.transform.position;
+                threatened = true;
                 break;
+            }
+            // 枪兵的激光指着自己：同样横着走
+            if (!threatened)
+                foreach (var g in GunnerAI.All)
+                {
+                    if (g == null || !g.IsAimingAt(playerHP)) continue;
+                    from = g.transform.position;
+                    threatened = true;
+                    break;
+                }
+            if (threatened)
+            {
+                Vector3 to = from - player.transform.position;
+                to.y = 0f;
+                if (to.sqrMagnitude > 0.01f)
+                {
+                    if (dodge == Vector3.zero) dodgeSign = Random.value < 0.5f ? -1f : 1f; // 每次新的威胁随机选一边
+                    next = Vector3.Cross(Vector3.up, to.normalized) * dodgeSign;
+                }
             }
             dodge = next;
         }
@@ -577,7 +599,7 @@ namespace FPSGan
         {
             nearestAny = float.MaxValue;
             IEnemy best = null;
-            float bestD = engageRange;
+            float bestD = Mathf.Max(engageRange, rangedEngageRange);
             Vector3 eye = weapon.cam != null ? weapon.cam.transform.position : player.transform.position + Vector3.up * 1.6f;
             foreach (var dog in EnemyRegistry.All)
             {
@@ -587,6 +609,7 @@ namespace FPSGan
                 float d = FlatDistance(player.transform.position, dog.transform.position);
                 if (d < nearestAny) nearestAny = d;
                 if (d >= bestD) continue;
+                if (d >= (dog.Kind == "gunner" ? rangedEngageRange : engageRange)) continue;
                 if (Physics.Linecast(eye, dog.AimPoint, out var hit, ~0, QueryTriggerInteraction.Ignore) &&
                     hit.collider.GetComponentInParent<Health>() == null) continue; // 被场景挡住了
                 bestD = d;
@@ -642,10 +665,10 @@ namespace FPSGan
                 Log($"[BOT] hp={playerHP.currentHP:F0} damageTaken={damageTaken:F0} hitsTaken={hitsTaken} " +
                     $"stimsUsed={(stim != null ? stim.Used : 0)} cratesOpened={cratesOpened} " +
                     $"parryAttempts={parryAttempts} perfectSlams={(melee != null ? melee.PerfectSlams : 0)}");
-                Log($"[BOT] kills={enemiesKilled} (dogs {dogsKilled}, drones {dronesKilled}) enemiesAlive={EnemyRegistry.All.Count} " +
-                    $"empThrown={(grenades != null ? grenades.Thrown : 0)} droneBullets={EnemyBullet.HitCount}/{EnemyBullet.FiredCount} hit " +
+                Log($"[BOT] kills={enemiesKilled} (dogs {dogsKilled}, drones {dronesKilled}, gunners {gunnersKilled}) enemiesAlive={EnemyRegistry.All.Count} " +
+                    $"empThrown={(grenades != null ? grenades.Thrown : 0)} enemyBullets={EnemyBullet.HitCount}/{EnemyBullet.FiredCount} hit " +
                     $"waves={(director != null ? director.WaveCount : 0)} waveDogs={(director != null ? director.DogsSpawned : 0)} " +
-                    $"waveDrones={(director != null ? director.DronesSpawned : 0)} " +
+                    $"waveDrones={(director != null ? director.DronesSpawned : 0)} waveGunners={(director != null ? director.GunnersSpawned : 0)} " +
                     $"elite={eliteOutcome} mortars={MortarShell.HitCount} hit / {MortarShell.FiredCount} fired, dodged {mortarsDodged} " +
                     $"elapsed={Time.time - startTime:F0} s");
             }

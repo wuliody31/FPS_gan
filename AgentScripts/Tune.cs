@@ -10,8 +10,9 @@ using FPSGan.Core;
 ///   script run --file AgentScripts/Tune.cs --entry Tune.Set --args '["dog.chaseSpeed", 8.5]'
 ///   script run --file AgentScripts/Tune.cs --entry Tune.SetWaves --args '[4, 5, 6]'        # 每波几只狗
 ///   script run --file AgentScripts/Tune.cs --entry Tune.SetDroneWaves --args '[0, 2, 2]'   # 每波几架无人机
+///   script run --file AgentScripts/Tune.cs --entry Tune.SetGunnerWaves --args '[1, 2, 3]'  # 每波几名枪兵
 ///   script run --file AgentScripts/Tune.cs --entry Tune.ResetGroup --args '["dog"]'   # 把一整组恢复成代码里的初始值
-/// 路径是"组.字段"，组为 player / dog / drone / elite / mate / relay / alarm。改完资产后，把 CombatConfig.cs 里的初始值也改成一样的。
+/// 路径是"组.字段"，组为 player / dog / drone / elite / gunner / mate / relay / alarm。改完资产后，把 CombatConfig.cs 里的初始值也改成一样的。
 /// Play 途中改也立即生效（运行中的角色每帧读资产）。
 /// </summary>
 public static class Tune
@@ -80,6 +81,17 @@ public static class Tune
         EditorUtility.SetDirty(cfg);
         AssetDatabase.SaveAssets();
         return $"alarm.dronesByRelaysCut: [{before}] -> [{first}, {second}, {third}]";
+    }
+
+    public static string SetGunnerWaves(int first, int second, int third)
+    {
+        var cfg = Load();
+        if (cfg == null) return "FAIL: CombatConfig.asset not found";
+        string before = string.Join(", ", cfg.alarm.gunnersByRelaysCut);
+        cfg.alarm.gunnersByRelaysCut = new[] { first, second, third };
+        EditorUtility.SetDirty(cfg);
+        AssetDatabase.SaveAssets();
+        return $"alarm.gunnersByRelaysCut: [{before}] -> [{first}, {second}, {third}]";
     }
 
     public static string ResetGroup(string group)

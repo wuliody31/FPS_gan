@@ -34,6 +34,8 @@ namespace FPSGan.Director
         public GameObject droneTemplate;
         [Tooltip("未激活的精英模板。警报波次不刷精英（它是岗位上的脚本事件）；模板放在这里和另外两个一起管，自检从这里克隆")]
         public GameObject eliteTemplate;
+        [Tooltip("未激活的枪兵模板")]
+        public GameObject gunnerTemplate;
 
         public static AlarmDirector Instance { get; private set; }
         /// <summary>(relay, 预兆秒数)</summary>
@@ -44,8 +46,9 @@ namespace FPSGan.Director
         public int WaveCount { get; private set; }
         public int DogsSpawned { get; private set; }
         public int DronesSpawned { get; private set; }
-        /// <summary>还在排队的增援数量（狗 + 无人机）。</summary>
-        public int Pending => pendingDogs + pendingDrones;
+        public int GunnersSpawned { get; private set; }
+        /// <summary>还在排队的增援数量（狗 + 无人机 + 枪兵）。</summary>
+        public int Pending => pending[Dog] + pending[Drone] + pending[Gunner];
         /// <summary>预兆还剩多少秒；不在预兆中为 0。</summary>
         public float TellRemaining => Mathf.Max(0f, tellEndTime - Time.time);
         public RelayObjective ActiveRelay { get; private set; }
@@ -57,9 +60,12 @@ namespace FPSGan.Director
         AlarmTuning T => config != null ? config.alarm : AlarmTuning.Default;
 
         /// <summary>取消还在排队的增援（relay 切断时；测试里也用，免得它们在后面的探针里冒出来）。</summary>
-        public void CancelPending() => pendingDogs = pendingDrones = 0;
+        public void CancelPending() => pending[Dog] = pending[Drone] = pending[Gunner] = 0;
 
-        int pendingDogs, pendingDrones;
+        // 三种会进波次的敌人，下面的数组都按这个顺序
+        const int Dog = 0, Drone = 1, Gunner = 2;
+        static readonly string[] KindNames = { "dogs", "drones", "gunners" };
+        readonly int[] pending = new int[3];
         float tellEndTime;
         float trickleTimer;
         Vector3 pendingFocus;
@@ -121,16 +127,30 @@ namespace FPSGan.Director
             var gs = GameState.Instance;
             if (gs == null || gs.IsOver) yield break;
 
-            int wantDogs = Lookup(T.dogsByRelaysCut, gs.RelaysCut, 4);
-            int wantDrones = Lookup(T.dronesByRelaysCut, gs.RelaysCut, 0);
-            Spawn(wantDogs, wantDrones, focus, wave, out int dogs, out int drones);
-            pendingDogs += wantDogs - dogs;
-            pendingDrones += wantDrones - drones;
+            var want = new[]
+            {
+                Lookup(T.dogsByRelaysCut, gs.RelaysCut, 4),
+                Lookup(T.dronesByRelaysCut, gs.RelaysCut, 0),
+                Lookup(T.gunnersByRelaysCut, gs.RelaysCut, 0),
+            };
+            var made = Spawn(want, focus, wave);
+            for (int k = 0; k < 3; k++) pending[k] += want[k] - made[k];
             pendingFocus = focus;
 
-            Report($"[ALARM] wave {wave} spawned {dogs + drones}/{wantDogs + wantDrones} (dogs {dogs}/{wantDogs}, drones {drones}/{wantDrones}; " +
+            Report($"[ALARM] wave {wave} spawned {Sum(made)}/{Sum(want)} ({Breakdown(made, want)}; " +
                    $"aware threat {EnemyRegistry.AwareThreatPoints()}/{ThreatCap}, pending {Pending})");
-            WaveSpawned?.Invoke(relay, dogs + drones);
+            WaveSpawned?.Invoke(relay, Sum(made));
+        }
+
+        static int Sum(int[] a) => a[Dog] + a[Drone] + a[Gunner];
+
+        /// <summary>"dogs 4/7, drones 2/2, gunners 1/1"；of 为空时只写数量。</summary>
+        static string Breakdown(int[] made, int[] of)
+        {
+            var parts = new string[3];
+            for (int k = 0; k < 3; k++)
+                parts[k] = of != null ? $"{KindNames[k]} {made[k]}/{of[k]}" : $"{KindNames[k]} {made[k]}";
+            return string.Join(", ", parts);
         }
 
         static int Lookup(int[] table, int relaysCut, int fallback) =>
@@ -173,59 +193,79 @@ namespace FPSGan.Director
             }
             holding = false;
 
-            Spawn(pendingDogs, pendingDrones, pendingFocus, WaveCount, out int dogs, out int drones);
-            if (dogs + drones > 0)
+            var made = Spawn(pending, pendingFocus, WaveCount);
+            if (Sum(made) > 0)
             {
-                pendingDogs -= dogs;
-                pendingDrones -= drones;
-                Report($"[ALARM] reinforcements +{dogs + drones} (dogs {dogs}, drones {drones}; " +
+                for (int k = 0; k < 3; k++) pending[k] -= made[k];
+                Report($"[ALARM] reinforcements +{Sum(made)} ({Breakdown(made, null)}; " +
                        $"aware threat {EnemyRegistry.AwareThreatPoints()}/{ThreatCap}, pending {Pending})");
             }
         }
 
+        int Cost(int kind) => kind == Dog ? T.dogThreat : kind == Drone ? T.droneThreat : T.gunnerThreat;
+
         /// <summary>
-        /// 在 focus 附近的刷怪点刷出最多 wantDogs 只狗、wantDrones 架无人机，全部已察觉。
-        /// 出场顺序是"两只狗、一架无人机"轮着来；每出一个都要在威胁点上限里放得下，放不下的留给调用方排队。
+        /// 在 focus 附近的刷怪点刷出最多 want[种类] 个敌人，全部已察觉。返回每一种实际刷出了几个。
+        /// 出场顺序按比例均匀穿插（哪一种"到这一格为止应得的数量"欠得最多，这一格就给它），所以狗、无人机、枪兵是混着来的；
+        /// 每出一个都要在威胁点上限里放得下，放不下的留给调用方排队。
         /// </summary>
-        void Spawn(int wantDogs, int wantDrones, Vector3 focus, int wave, out int dogs, out int drones)
+        int[] Spawn(int[] want, Vector3 focus, int wave)
         {
-            dogs = drones = 0;
+            var made = new int[3];
             var points = PickSpawnPoints(focus);
-            if (points.Count == 0) return;
+            if (points.Count == 0) return made;
 
             var target = NearestMember(focus);
             int room = ThreatCap - EnemyRegistry.AwareThreatPoints();
-            int total = wantDogs + wantDrones;
-            int dogsLeft = wantDogs, dronesLeft = wantDrones;
+            int total = Sum(want);
+            var taken = new int[3];
 
             for (int i = 0; i < total; i++)
             {
-                // 第 3、6、9… 个位置给无人机；哪一种没有了就全给另一种
-                bool drone = dronesLeft > 0 && (dogsLeft == 0 || i % 3 == 2);
-                if (drone) dronesLeft--; else dogsLeft--;
+                int kind = -1;
+                float worst = float.NegativeInfinity;
+                for (int k = 0; k < 3; k++)
+                {
+                    if (taken[k] >= want[k]) continue;
+                    float owed = want[k] * (i + 1f) / total - taken[k];
+                    if (owed > worst) { worst = owed; kind = k; }
+                }
+                if (kind < 0) break;
+                taken[kind]++;
 
-                int cost = drone ? T.droneThreat : T.dogThreat;
+                int cost = Cost(kind);
                 if (cost > room) continue;
 
                 // 轮流用不同的刷怪点，敌人才会从多个方向来
                 Vector3 point = points[i % points.Count];
-                bool made = drone ? SpawnDrone(point, focus, target, wave) : SpawnDog(point, focus, target, wave, wantDogs, dogs);
-                if (!made) continue;
+                bool ok = kind == Dog ? SpawnDog(point, focus, target, wave, want[Dog], made[Dog])
+                    : kind == Drone ? SpawnDrone(point, focus, target, wave)
+                    : SpawnGunner(point, focus, target, wave);
+                if (!ok) continue;
                 room -= cost;
-                if (drone) drones++; else dogs++;
+                made[kind]++;
             }
+            return made;
         }
 
-        bool SpawnDog(Vector3 point, Vector3 focus, Health target, int wave, int groupSize, int groupIndex)
+        /// <summary>刷怪点附近、NavMesh 上、离小队够远的一个落脚点。</summary>
+        bool GroundSpawnPosition(Vector3 point, out Vector3 position)
         {
-            if (dogTemplate == null) return false;
+            position = point;
             Vector2 jitter = Random.insideUnitCircle * 2f;
             Vector3 p = point + new Vector3(jitter.x, 0f, jitter.y);
             if (TooCloseToSquad(p)) p = point; // 抖动不能把刷怪位置推进最小距离以内
             if (!NavMesh.SamplePosition(p, out var hit, 4f, NavMesh.AllAreas)) return false;
             if (TooCloseToSquad(hit.position)) return false;
+            position = hit.position;
+            return true;
+        }
 
-            var go = Instantiate(dogTemplate, hit.position + Vector3.up * 0.5f, LookAt(hit.position, focus), transform);
+        bool SpawnDog(Vector3 point, Vector3 focus, Health target, int wave, int groupSize, int groupIndex)
+        {
+            if (dogTemplate == null || !GroundSpawnPosition(point, out var pos)) return false;
+
+            var go = Instantiate(dogTemplate, pos + Vector3.up * 0.5f, LookAt(pos, focus), transform);
             go.name = $"Dog_w{wave}_{DogsSpawned}";
             var dog = go.GetComponent<DogAI>();
             dog.config = config;
@@ -235,6 +275,21 @@ namespace FPSGan.Director
             go.SetActive(true);
             dog.ForceAware(target, "alarm");
             DogsSpawned++;
+            return true;
+        }
+
+        bool SpawnGunner(Vector3 point, Vector3 focus, Health target, int wave)
+        {
+            if (gunnerTemplate == null || !GroundSpawnPosition(point, out var pos)) return false;
+
+            var go = Instantiate(gunnerTemplate, pos, LookAt(pos, focus), transform);
+            go.name = $"Gunner_w{wave}_{GunnersSpawned}";
+            var gunner = go.GetComponent<GunnerAI>();
+            gunner.config = config;
+            gunner.patrolWaypoints = new Vector3[0];
+            go.SetActive(true);
+            gunner.ForceAware(target, "alarm");
+            GunnersSpawned++;
             return true;
         }
 
