@@ -67,6 +67,8 @@ namespace FPSGan.Director
         public int PeakCount { get; private set; }
         /// <summary>这次 peak 发的卡的 id；还没发 / 没有卡放得下是空串。</summary>
         public string CurrentCard { get; private set; } = "";
+        /// <summary>正在放预兆 / 刚落地的这张卡是不是暗伏（敌人刷出来时还没察觉）。HUD 和音效据此换一套说法。</summary>
+        public bool CardIsAmbush { get; private set; }
         /// <summary>本局发过的卡，按先后。</summary>
         public readonly List<string> CardHistory = new List<string>();
         public int TrickleGroups { get; private set; }
@@ -111,6 +113,8 @@ namespace FPSGan.Director
         bool noFitLogged;
         string lastCard = "";
         readonly List<IEnemy> cardEnemies = new List<IEnemy>();
+        // 暗伏卡刷出来、还没醒的敌人。它们不算"已察觉"，但随时会醒，所以算预算时要给它们留着位置
+        readonly List<IEnemy> lurkers = new List<IEnemy>();
 
         // 压力值的输入
         readonly List<Health> squad = new List<Health>();   // 见过的所有小队成员，阵亡的也留在里面
@@ -370,6 +374,7 @@ namespace FPSGan.Director
             cardPlayed = false;
             noFitLogged = false;
             CurrentCard = "";
+            CardIsAmbush = false;
             cardEnemies.Clear();
             SetState(DirectorState.Peak, t.reason);
 
@@ -380,6 +385,7 @@ namespace FPSGan.Director
                 foreach (var e in EnemyRegistry.All.ToArray())
                 {
                     if (e == null || !e.IsAlive || !e.IsUnaware) continue;
+                    if (lurkers.Contains(e)) continue; // 暗伏的不挪窝
                     if (Flat(e.transform.position, t.focus) > A.investigateRadius) continue;
                     e.Investigate(t.focus);
                     investigating++;
@@ -403,6 +409,22 @@ namespace FPSGan.Director
             else if (P >= T.peakExitAtP) SetState(DirectorState.Relax, "pressure");
         }
 
+        /// <summary>还在潜伏的暗伏敌人合计占多少威胁点（顺手把死了的、已经醒了的从名单里去掉）。</summary>
+        public int LurkingThreat()
+        {
+            int sum = 0;
+            for (int i = lurkers.Count - 1; i >= 0; i--)
+            {
+                var e = lurkers[i];
+                if (e == null || (e as Object) == null || !e.IsAlive || !e.IsUnaware) { lurkers.RemoveAt(i); continue; }
+                sum += e.ThreatPoints;
+            }
+            return sum;
+        }
+
+        /// <summary>上限 cap 之下还放得进多少威胁点：已察觉的和潜伏着的都占位置。</summary>
+        int Room(int cap) => cap - EnemyRegistry.AwareThreatPoints() - LurkingThreat();
+
         int Threat(EncounterCard c) => c.dogs * A.dogThreat + c.drones * A.droneThreat + c.gunners * A.gunnerThreat;
 
         /// <summary>
@@ -411,7 +433,7 @@ namespace FPSGan.Director
         /// </summary>
         void PlanCard(GameState gs)
         {
-            int room = ThreatCap - EnemyRegistry.AwareThreatPoints();
+            int room = Room(ThreatCap);
             var card = DrawCard(gs, room);
             if (card == null)
             {
@@ -421,6 +443,7 @@ namespace FPSGan.Director
             }
 
             plannedCard = card;
+            CardIsAmbush = card.unaware;
             if (tellGiven)
             {
                 tellEndTime = Time.time; // 这次 peak 已经放过预兆了（上一张没放成）
@@ -435,7 +458,7 @@ namespace FPSGan.Director
         void PlayCard()
         {
             var card = plannedCard;
-            int room = ThreatCap - EnemyRegistry.AwareThreatPoints();
+            int room = Room(ThreatCap);
             if (Threat(card) > room)
             {
                 plannedCard = null; // 预兆的这几秒里场上变挤了：这张作废，下一次检查重新抽
@@ -457,8 +480,8 @@ namespace FPSGan.Director
             CurrentCard = card.id;
             lastCard = card.id;
             CardHistory.Add(card.id);
-            Report($"[DIRECTOR] card {card.id} ({Threat(card)} pts) spawned {Sum(made)}/{Sum(want)} ({Breakdown(made)}); " +
-                   $"alive {EnemyRegistry.AwareThreatPoints()}/{ThreatCap}");
+            Report($"[DIRECTOR] card {card.id} ({Threat(card)} pts) spawned {Sum(made)}/{Sum(want)} ({Breakdown(made)}){(card.unaware ? " unaware" : "")}; " +
+                   $"alive {EnemyRegistry.AwareThreatPoints()}/{ThreatCap} lurking {LurkingThreat()}");
             WaveSpawned?.Invoke(peakRelay, Sum(made));
         }
 
@@ -518,7 +541,7 @@ namespace FPSGan.Director
             if (EliteAI.Engaged != null) return;
             if (State == DirectorState.Peak && plannedCard != null) return;      // 预兆的 3 s 里不刷
 
-            int room = Mathf.FloorToInt(Cap) - EnemyRegistry.AwareThreatPoints();
+            int room = Room(Mathf.FloorToInt(Cap));
             if (room <= 0) return;
 
             // (种类, 一组最少几个, 最多几个, 权重)
@@ -558,17 +581,18 @@ namespace FPSGan.Director
         static string Breakdown(int[] made) => $"{KindNames[Dog]} {made[Dog]}, {KindNames[Drone]} {made[Drone]}, {KindNames[Gunner]} {made[Gunner]}";
 
         /// <summary>
-        /// 在 focus 附近的刷怪点刷出最多 want[种类] 个敌人，全部已察觉。返回每一种实际刷出了几个；into 不为空时把刷出来的敌人记进去。
+        /// 在 focus 附近的刷怪点刷出最多 want[种类] 个敌人。返回每一种实际刷出了几个；into 不为空时把刷出来的敌人记进去。
+        /// aware = false（暗伏）：刷出来时还没察觉，面朝 focus 原地潜伏，记进 lurkers 占住预算。
         /// 出场顺序按比例均匀穿插，所以狗、无人机、枪兵是混着来的；每出一个都要在硬上限里放得下。
         /// </summary>
-        int[] SpawnGroup(int[] want, Vector3 focus, string tag, List<IEnemy> into)
+        int[] SpawnGroup(int[] want, Vector3 focus, string tag, List<IEnemy> into, bool aware)
         {
             var made = new int[3];
             var points = PickSpawnPoints(focus);
             if (points.Count == 0) return made;
 
             var target = NearestMember(focus);
-            int room = ThreatCap - EnemyRegistry.AwareThreatPoints();
+            int room = Room(ThreatCap);
             int total = Sum(want);
             var taken = new int[3];
 
@@ -590,10 +614,11 @@ namespace FPSGan.Director
 
                 // 轮流用不同的刷怪点，敌人才会从多个方向来
                 Vector3 point = points[i % points.Count];
-                IEnemy spawned = kind == Dog ? SpawnDog(point, focus, target, tag, want[Dog], made[Dog])
-                    : kind == Drone ? SpawnDrone(point, focus, target, tag)
-                    : SpawnGunner(point, focus, target, tag);
+                IEnemy spawned = kind == Dog ? SpawnDog(point, focus, target, tag, want[Dog], made[Dog], aware)
+                    : kind == Drone ? SpawnDrone(point, focus, target, tag, aware)
+                    : SpawnGunner(point, focus, target, tag, aware);
                 if (spawned == null) continue;
+                if (!aware) lurkers.Add(spawned);
                 room -= cost;
                 made[kind]++;
                 into?.Add(spawned);
@@ -614,7 +639,7 @@ namespace FPSGan.Director
             return true;
         }
 
-        IEnemy SpawnDog(Vector3 point, Vector3 focus, Health target, string tag, int groupSize, int groupIndex)
+        IEnemy SpawnDog(Vector3 point, Vector3 focus, Health target, string tag, int groupSize, int groupIndex, bool aware)
         {
             if (dogTemplate == null || !GroundSpawnPosition(point, out var pos)) return null;
 
@@ -626,12 +651,12 @@ namespace FPSGan.Director
             dog.groupIndex = groupIndex;
             dog.patrolWaypoints = new Vector3[0];
             go.SetActive(true);
-            dog.ForceAware(target, "director");
+            if (aware) dog.ForceAware(target, "director");
             DogsSpawned++;
             return dog;
         }
 
-        IEnemy SpawnGunner(Vector3 point, Vector3 focus, Health target, string tag)
+        IEnemy SpawnGunner(Vector3 point, Vector3 focus, Health target, string tag, bool aware)
         {
             if (gunnerTemplate == null || !GroundSpawnPosition(point, out var pos)) return null;
 
@@ -641,13 +666,13 @@ namespace FPSGan.Director
             gunner.config = config;
             gunner.patrolWaypoints = new Vector3[0];
             go.SetActive(true);
-            gunner.ForceAware(target, "director");
+            if (aware) gunner.ForceAware(target, "director");
             GunnersSpawned++;
             return gunner;
         }
 
         /// <summary>无人机从刷怪点的上空飞进来。</summary>
-        IEnemy SpawnDrone(Vector3 point, Vector3 focus, Health target, string tag)
+        IEnemy SpawnDrone(Vector3 point, Vector3 focus, Health target, string tag, bool aware)
         {
             if (droneTemplate == null) return null;
             if (TooCloseToSquad(point)) return null;
@@ -660,7 +685,7 @@ namespace FPSGan.Director
             drone.config = config;
             drone.patrolWaypoints = new Vector3[0];
             go.SetActive(true);
-            drone.ForceAware(target, "director");
+            if (aware) drone.ForceAware(target, "director");
             DronesSpawned++;
             return drone;
         }
@@ -768,7 +793,9 @@ namespace FPSGan.Director
             CardHistory.Clear();
             lastCard = "";
             CurrentCard = "";
+            CardIsAmbush = false;
             cardEnemies.Clear();
+            lurkers.Clear();
             Sample();
             SetState(DirectorState.BuildUp, "debug restart");
             sampleTimer = T.sampleInterval;
