@@ -1328,7 +1328,7 @@ namespace FPSGan.Dev
             yield return null;
             Log($"downed B: mate in reach={inReach}; hold E 2 s: reviving={reviving} progress={prog2:F2} bleed {bleedB0:F1}->{bleedB1:F1} s; released 0.75 s: progress={progReleased:F2}; " +
                 $"hold again: up after {tookB:F1} s downed={mateHP.IsDowned} hp={mateHP.currentHP:F0} state={mate.State} revives +{aid.Revives - revives0} " +
-                $"(expect True; True ~{2f / SQ.reviveSeconds:F2}, bleed paused; ~{2f / SQ.reviveSeconds - 0.5f * SQ.reviveDecay:F2} = it slips back; " +
+                $"(expect True; True ~{2f / SQ.reviveSeconds:F2}, bleed paused; ~{2f / SQ.reviveSeconds - 0.5f * SQ.reviveDecay:F2} = it slips back by reviveDecay ({SQ.reviveDecay:F2}) per second, 0 = the progress is kept; " +
                 $"~{SQ.reviveSeconds * (1f - 2f / SQ.reviveSeconds + 0.5f * SQ.reviveDecay):F1} s False {SQ.reviveHP:F0} Follow +1)");
 
             // C

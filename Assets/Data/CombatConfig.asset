@@ -312,7 +312,7 @@ MonoBehaviour:
     reviveSeconds: 4
     reviveHP: 30
     reviveRange: 2
-    reviveDecay: 0.5
+    reviveDecay: 0
     crawlSpeed: 1
     reviveHoldBackRadius: 6
     reviveMaxWait: 6

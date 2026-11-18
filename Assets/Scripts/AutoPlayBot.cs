@@ -75,6 +75,8 @@ namespace FPSGan
         public float reviveClearRadius = 8f;
         [Tooltip("流血剩不到这么多秒：不管身边有没有敌人都去扶")]
         public float reviveUrgentSeconds = 10f;
+        [Tooltip("登船窗口里：扶完人再上船，算下来至少还要剩这么多秒才去扶，否则丢下他")]
+        public float boardReviveMargin = 4f;
 
         [Header("保护")]
         [Tooltip("整局（切三个 relay + 撤离防守 + 登船）最多跑这么久")]
@@ -132,6 +134,8 @@ namespace FPSGan
         MateAid aid;
         CommandWheel wheel;
         Downable patient;          // 正要去扶的人
+        Downable boardingPatient;  // 登船窗口里决定先扶的那个人
+        bool leftBehindLogged;
         float nearestAware = float.MaxValue; // 最近的已察觉敌人有多远（不算精英），每次扫描更新
         int assistOrders;
         float nextAssistTime;
@@ -466,6 +470,7 @@ namespace FPSGan
         {
             weapon.ExternalAim = false;
             if (current != null) current.ExternalHold = false;
+            if (ReviveBeforeBoarding(ex)) return;
             float d = FlatDistance(player.transform.position, ex.landingPad);
             if (d > 1.2f)
             {
@@ -481,6 +486,61 @@ namespace FPSGan
                 ex.ExternalHold = true;
                 lastProgressTime = Time.time;
             }
+        }
+
+        /// <summary>
+        /// 登船窗口里"带不带人走"（SPEC §4.2）：最近的那个倒地的队友，如果 走过去 + 把剩下的进度扶完 + 从他那儿跑到着陆台 + 按住 E
+        /// 加起来还留得出 boardReviveMargin 秒的余量，就先扶他；来不及就丢下。返回 true 表示这一帧在扶人。
+        /// </summary>
+        bool ReviveBeforeBoarding(ExfilController ex)
+        {
+            if (aid == null) return false;
+            var cfg = weapon.config;
+            var S = cfg != null ? cfg.squad : SquadTuning.Default;
+            var X = cfg != null ? cfg.exfil : ExfilTuning.Default;
+            var P = cfg != null ? cfg.player : PlayerTuning.Default;
+
+            Downable pick = null;
+            float best = float.MaxValue;
+            foreach (var d in Downable.All)
+            {
+                if (d == null || !d.IsDowned || d.IsPlayer) continue;
+                float dd = FlatDistance(player.transform.position, d.transform.position);
+                if (dd < best) { best = dd; pick = d; }
+            }
+            if (pick == null) { boardingPatient = null; return false; }
+
+            float need = best / P.sprintSpeed + S.reviveSeconds * (1f - pick.ReviveProgress)
+                         + FlatDistance(pick.transform.position, ex.landingPad) / P.sprintSpeed + X.boardHoldSeconds;
+            if (ex.BoardRemaining < need + boardReviveMargin)
+            {
+                if (boardingPatient == pick || !leftBehindLogged)
+                {
+                    leftBehindLogged = true;
+                    Log($"[BOT] leaving {pick.name} behind: reviving and boarding needs {need:F0} s, {ex.BoardRemaining:F0} s left");
+                }
+                boardingPatient = null;
+                return false;
+            }
+
+            if (boardingPatient != pick)
+            {
+                boardingPatient = pick;
+                Log($"[BOT] reviving {pick.name} before boarding ({best:F0} m away, needs {need:F0} s of the {ex.BoardRemaining:F0} s left)");
+            }
+            ex.ExternalHold = false;
+            lastProgressTime = Time.time;
+            if (best > 1.5f)
+            {
+                motor.ExternalSprint = true;
+                MoveToward(pick.transform.position);
+                return true;
+            }
+            motor.ExternalSprint = false;
+            motor.ExternalMove = Vector3.zero;
+            Face(pick.transform.position);
+            aid.ExternalHold = true;
+            return true;
         }
 
         /// <summary>撤离阶段的"朝目标走"：换了目标就重新计"有没有在靠近"。</summary>
@@ -525,12 +585,21 @@ namespace FPSGan
             if (aid == null) return false;
             Downable pick = null;
             float best = reviveMaxDistance;
-            foreach (var d in Downable.All)
+            // 认准一个人：已经在管的那个只要还倒着、还够得着，就不换。
+            // 按"当下最近"选的话，两个人都倒着时一挪位置就换目标——有一局 27 s 里换了 10 次，两个人都没扶起来
+            if (patient != null && patient.IsDowned &&
+                FlatDistance(player.transform.position, patient.transform.position) < reviveMaxDistance)
             {
-                if (d == null || !d.IsDowned || d.IsPlayer) continue;
-                float dd = FlatDistance(player.transform.position, d.transform.position);
-                if (dd < best) { best = dd; pick = d; }
+                pick = patient;
+                best = FlatDistance(player.transform.position, patient.transform.position);
             }
+            else
+                foreach (var d in Downable.All)
+                {
+                    if (d == null || !d.IsDowned || d.IsPlayer) continue;
+                    float dd = FlatDistance(player.transform.position, d.transform.position);
+                    if (dd < best) { best = dd; pick = d; }
+                }
             if (pick == null) { patient = null; return false; }
 
             bool urgent = pick.BleedRemaining < reviveUrgentSeconds;

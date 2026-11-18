@@ -7,7 +7,7 @@ namespace FPSGan.Gameplay
     /// <summary>
     /// 倒地与扶起（SPEC §5.5）：挂在玩家和队友身上。数值在 CombatConfig.squad。
     /// HP 归零时先倒地（Health.IsDowned）：不再掉血，敌人不拿他当目标，开始流血计时。
-    ///   有人在旁边扶满 reviveSeconds → 站起来，血量 reviveHP。被扶的时候流血暂停；没人扶的时候进度会往回掉。
+    ///   有人在旁边扶满 reviveSeconds → 站起来，血量 reviveHP。被扶的时候流血暂停；没人扶的时候进度按 reviveDecay 往回掉（现在是 0：不掉）。
     ///   流血流完 → 真的死了（玩家 = 任务失败；队友 = 等下一次切断 relay 时重新部署）。
     ///   玩家倒地、而且没有一名队友能来救（都倒地 / 阵亡）→ soloLoseSeconds 后直接判负（SPEC §4.2）。
     /// 谁去扶：玩家按住 E（MateAid）；队友自己会去（SquadMate 的"扶人"）。

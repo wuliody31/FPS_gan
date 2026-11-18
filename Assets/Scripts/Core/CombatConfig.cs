@@ -605,8 +605,8 @@ namespace FPSGan.Core
         public float reviveHP = 30f;
         [Tooltip("离倒地的人这么近才能扶")]
         public float reviveRange = 2f;
-        [Tooltip("没人在扶的时候，扶起进度每秒掉多少（0–1）。0.5 = 松手 2 s 掉光：被打断了不用从头来，但也不能扶一下打一枪")]
-        public float reviveDecay = 0.5f;
+        [Tooltip("没人在扶的时候，扶起进度每秒掉多少（0–1）。0 = 不掉：总共扶够 reviveSeconds 就行。原来是 0.5（松手 2 s 掉光）：精英每 4–6 s 一发迫击炮，躲一次要离开 2 s 多，一个周期里涨的没有掉的多——bot 的 3 局里去扶了 14 次，一次都没扶成")]
+        public float reviveDecay = 0f;
         [Tooltip("倒地的人爬行的速度（m/s）")]
         public float crawlSpeed = 1f;
         [Tooltip("队友去扶人之前：倒地的人这个距离内有已察觉的敌人，就先打（SPEC §5.4）")]
