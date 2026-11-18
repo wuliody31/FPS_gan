@@ -64,6 +64,18 @@ namespace FPSGan
         public float stimBelowHP = 50f;
         public int resupplyBelowAmmo = 45;
 
+        [Header("小队：协助与扶人")]
+        [Tooltip("读条时：这个距离内没有已察觉的敌人（精英也不在场）才下「协助」")]
+        public float assistClearRadius = 25f;
+        [Tooltip("协助途中有已察觉的敌人进到这个距离内，就改回「跟随」让队友去打")]
+        public float assistAbortRadius = 18f;
+        [Tooltip("倒地的队友在这个距离内才去扶")]
+        public float reviveMaxDistance = 30f;
+        [Tooltip("身边这个距离内有已察觉的敌人就先打、不去扶——除非他快流完血了")]
+        public float reviveClearRadius = 8f;
+        [Tooltip("流血剩不到这么多秒：不管身边有没有敌人都去扶")]
+        public float reviveUrgentSeconds = 10f;
+
         [Header("保护")]
         public float timeoutSeconds = 420f;
         [Tooltip("朝目标走了这么久还没有靠近 0.5 m，就判定卡死")]
@@ -116,6 +128,12 @@ namespace FPSGan
         int matesDied;
         int timesDowned;
         float downedAt;
+        MateAid aid;
+        CommandWheel wheel;
+        Downable patient;          // 正要去扶的人
+        float nearestAware = float.MaxValue; // 最近的已察觉敌人有多远（不算精英），每次扫描更新
+        int assistOrders;
+        float nextAssistTime;
         int parryAttempts;
         DogAI parryDog;
         float parryAt;
@@ -200,6 +218,8 @@ namespace FPSGan
             grenades = player.GetComponent<GrenadeThrower>();
             blink = player.GetComponent<BlinkThrower>();
             flashlight = player.GetComponent<Flashlight>();
+            aid = player.GetComponent<MateAid>();
+            wheel = player.GetComponent<CommandWheel>();
             if (motor == null || weapon == null || playerHP == null) return false;
 
             path = new NavMeshPath();
@@ -308,6 +328,8 @@ namespace FPSGan
             }
             if (Time.time - startTime > timeoutSeconds) { Finish("TIMEOUT", $"{timeoutSeconds:F0} s"); return; }
 
+            if (aid != null) aid.ExternalHold = false; // 每帧先松开 E：只有 TickRevive 判定"现在该扶"才按住
+
             // 倒地了：只能等队友来扶（倒地时本该能用手枪，手枪还没做）
             if (playerHP.IsDowned)
             {
@@ -327,11 +349,22 @@ namespace FPSGan
             {
                 scanTimer = 0.2f;
                 threat = NearestVisibleThreat(out float nearestAny);
+                nearestAware = nearestAny;
                 TryStim(nearestAny);
             }
             TryEmp();
             UpdateDodge();
             if (TryVentShot()) return;
+
+            // 下了"协助"的队友不开火：敌人靠近了、或者精英启动了，就让他们回去打
+            if (SquadOrders.Current == SquadOrder.Assist && wheel != null &&
+                (nearestAware < assistAbortRadius || EliteAI.Engaged != null))
+            {
+                wheel.Issue(SquadOrder.Follow);
+                Log($"[BOT] order follow: {(EliteAI.Engaged != null ? "elite engaged" : $"enemy {nearestAware:F0} m away")}, mates stop assisting");
+            }
+
+            if (TickRevive()) return;
 
             bool canShoot = (weapon.MagAmmo > 0 || weapon.Reserve > 0) && !weapon.Suppressed;
             if (threat != null && weapon.MagAmmo <= 0 && weapon.Reserve <= 0 && !outOfAmmoLogged)
@@ -359,6 +392,7 @@ namespace FPSGan
                 motor.ExternalMove = Vector3.zero;
                 current.ExternalHold = true;
                 lastProgressTime = Time.time; // 读条不算卡死
+                TryAssistOrder();
             }
             else
             {
@@ -366,6 +400,65 @@ namespace FPSGan
                 MoveToward(current.transform.position);
                 TrackProgress(dist, $"relay {current.relayId}");
             }
+        }
+
+        /// <summary>
+        /// 读条时"协助还是掩护"（SPEC §5.3）：周围没有已察觉的敌人、精英不在场、还有队友站着，就下"协助"（读得快，但没人掩护）。
+        /// 走的是轮盘的同一个入口（CommandWheel.Issue）。敌人靠近后在 Drive 里改回"跟随"。
+        /// </summary>
+        void TryAssistOrder()
+        {
+            if (wheel == null || SquadOrders.Current == SquadOrder.Assist || Time.time < nextAssistTime) return;
+            if (!current.IsInteracting || nearestAware < assistClearRadius || EliteAI.Engaged != null) return;
+            bool mateUp = false;
+            foreach (var m in SquadMate.All)
+                if (m != null && m.isActiveAndEnabled && !m.GetComponent<Health>().IsOut) { mateUp = true; break; }
+            if (!mateUp) return;
+
+            nextAssistTime = Time.time + 4f; // 刚被敌人顶掉的话，别马上又下一次
+            if (!wheel.Issue(SquadOrder.Assist)) return;
+            assistOrders++;
+            Log($"[BOT] order assist on relay {current.relayId} (progress {current.Progress * 100f:F0}%, nearest aware enemy {(nearestAware > 999f ? "none" : nearestAware.ToString("F0") + " m")})");
+        }
+
+        /// <summary>
+        /// 有队友倒地：过去按住 E 扶（普通玩家会做的事）。身边 reviveClearRadius 内有已察觉的敌人就先打——
+        /// 除非他快流完血了。太远的不去。返回 true 表示这一帧在扶人 / 正往那边走。
+        /// </summary>
+        bool TickRevive()
+        {
+            if (aid == null) return false;
+            Downable pick = null;
+            float best = reviveMaxDistance;
+            foreach (var d in Downable.All)
+            {
+                if (d == null || !d.IsDowned || d.IsPlayer) continue;
+                float dd = FlatDistance(player.transform.position, d.transform.position);
+                if (dd < best) { best = dd; pick = d; }
+            }
+            if (pick == null) { patient = null; return false; }
+
+            bool urgent = pick.BleedRemaining < reviveUrgentSeconds;
+            if (!urgent && nearestAware < reviveClearRadius) return false; // 先把身边的打掉
+
+            if (pick != patient)
+            {
+                patient = pick;
+                Log($"[BOT] going to revive {pick.name} ({best:F0} m away, bleed {pick.BleedRemaining:F0} s{(urgent ? ", urgent" : "")})");
+            }
+            if (current != null) current.ExternalHold = false;
+            weapon.ExternalAim = false;
+            lastProgressTime = Time.time; // 扶人不算卡死
+
+            if (best > 1.5f)
+            {
+                MoveToward(pick.transform.position);
+                return true;
+            }
+            motor.ExternalMove = Vector3.zero;
+            Face(pick.transform.position);
+            aid.ExternalHold = true;
+            return true;
         }
 
         /// <summary>目标没了：被销毁（接口引用不会自动变 null）或者已经死了。</summary>
@@ -836,7 +929,8 @@ namespace FPSGan
                 LogStats();
                 var director = Director.AIDirector.Instance;
                 Log($"[BOT] hp={playerHP.currentHP:F0} damageTaken={damageTaken:F0} hitsTaken={hitsTaken} " +
-                    $"stimsUsed={(stim != null ? stim.Used : 0)} cratesOpened={cratesOpened} downed={timesDowned} matesDowned={matesDowned} matesDied={matesDied} ordersIssued={SquadOrders.Issued} " +
+                    $"stimsUsed={(stim != null ? stim.Used : 0)} cratesOpened={cratesOpened} downed={timesDowned} matesDowned={matesDowned} matesDied={matesDied} " +
+                    $"revives={(aid != null ? aid.Revives : 0)} assistOrders={assistOrders} ordersIssued={SquadOrders.Issued} " +
                     $"parryAttempts={parryAttempts} perfectSlams={(melee != null ? melee.PerfectSlams : 0)}");
                 Log($"[BOT] kills={enemiesKilled} (dogs {dogsKilled}, drones {dronesKilled}, gunners {gunnersKilled}) enemiesAlive={EnemyRegistry.All.Count} " +
                     $"empThrown={(grenades != null ? grenades.Thrown : 0)} empDamage={EmpGrenade.DamageDealtTotal:F0} empKills={EmpGrenade.KillsTotal} " +
