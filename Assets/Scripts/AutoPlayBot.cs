@@ -98,6 +98,7 @@ namespace FPSGan
         IEnemy threat;
         IEnemy lastThreat;
         GrenadeThrower grenades;
+        Flashlight flashlight;
         int enemiesKilled;
         float nextEmpCheck;
         float threatSince;
@@ -191,6 +192,7 @@ namespace FPSGan
             melee = player.GetComponent<MeleeSlam>();
             stim = player.GetComponent<StimPack>();
             grenades = player.GetComponent<GrenadeThrower>();
+            flashlight = player.GetComponent<Flashlight>();
             if (motor == null || weapon == null || playerHP == null) return false;
 
             path = new NavMeshPath();
@@ -230,6 +232,12 @@ namespace FPSGan
                 ReportCheckpoint($"cut relay {id} | hp={playerHP.currentHP:F0} relaysCut={gs.RelaysCut} " +
                                  $"alert={gs.Alert} blackout={gs.Blackout} reinforce_cancel={gs.ReinforceCancel}");
                 LogStats();
+                // 断电了：普通玩家会开灯（看得清，代价是敌人照常看得见）。摸黑潜行不是 bot 走的路线
+                if (gs.Blackout && flashlight != null && !flashlight.IsOn)
+                {
+                    flashlight.Set(true);
+                    Log("[BOT] flashlight on (blackout)");
+                }
             };
 
             motor.UseExternalMove = true;

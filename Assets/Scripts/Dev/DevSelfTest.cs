@@ -51,6 +51,7 @@ namespace FPSGan.Dev
         Health playerHP;
         MeleeSlam melee;
         StimPack stim;
+        Flashlight torch;
         SquadMate mate;
         readonly List<DogAI> sceneDogs = new List<DogAI>();
         readonly List<DroneAI> sceneDrones = new List<DroneAI>();
@@ -110,6 +111,7 @@ namespace FPSGan.Dev
             yield return GunnerProbe();
             yield return EliteProbe();
             yield return EliteMovesProbe();
+            yield return LightProbe();
             yield return SurvivalProbe();
             yield return DeathAndRestartProbe();
 
@@ -127,6 +129,7 @@ namespace FPSGan.Dev
             playerHP = player.GetComponent<Health>();
             melee = player.GetComponent<MeleeSlam>();
             stim = player.GetComponent<StimPack>();
+            torch = player.GetComponent<Flashlight>();
             return motor != null && weapon != null && playerHP != null && melee != null && stim != null;
         }
 
@@ -901,7 +904,8 @@ namespace FPSGan.Dev
             bool noRepeat = true;
             for (int i = 1; i < chain.Count; i++) if (chain[i] == chain[i - 1]) noRepeat = false;
             Log($"director D: 4 peaks in a row drew [{string.Join(",", chain)}] distinct={chain.Distinct().Count()} noBackToBackRepeat={noRepeat} threatWithinCap={fits} " +
-                $"(expect 4 cards, True, True; distinct is usually 3-4 because unseen cards are favoured, at least 2)");
+                $"blackout={GameState.Instance.Blackout} ambushDrawable={dir.DebugCanDraw("ambush")} ambushDrawn={chain.Contains("ambush")} " +
+                $"(expect 4 cards, True, True; distinct is usually 3-4 because unseen cards are favoured, at least 2; False, False, False = the ambush card needs the blackout)");
 
             // E：散兵。build-up 里场上低于 Cap 就补一组，然后进冷却；P 高的时候不补
             dir.DebugRestart(true);
@@ -1583,11 +1587,21 @@ namespace FPSGan.Dev
             playerHP.ResetHP();
             yield return new WaitForSeconds(Mathf.Max(0f, E.loudMemory - (Time.time - SquadNoise.LastLoudTime)) + 0.8f);
             bool quiet = elite.HasTarget;
+            bool torchSeen = false, darkAgain = true;
+            if (torch != null)
+            {
+                torch.Set(true);                                  // 开手电：按灯亮的距离被感知
+                yield return new WaitForSeconds(0.7f);
+                torchSeen = elite.HasTarget;
+                torch.Set(false);
+                yield return new WaitForSeconds(0.7f);
+                darkAgain = elite.HasTarget;
+            }
             weapon.FireAt(player.transform.position + Vector3.up * 30f);
             yield return new WaitForSeconds(0.7f);
             bool afterShot = elite.HasTarget;
-            Log($"elite F: blackout={gs.Blackout} player silent at 22 m -> hasTarget={quiet}; after a gunshot -> hasTarget={afterShot} " +
-                $"(expect True, False = beyond {E.blackoutPerceiveRadius} m in the dark; True)");
+            Log($"elite F: blackout={gs.Blackout} player silent at 22 m -> hasTarget={quiet}; flashlight on -> {torchSeen}, off again -> {darkAgain}; after a gunshot -> hasTarget={afterShot} " +
+                $"(expect True, False = beyond {E.blackoutPerceiveRadius} m in the dark; True, False; True)");
 
             // G：relay C 切断 → 停炮，retreatDelay 秒后退场；不算击杀，没有战利品，威胁点上限恢复。
             // 走真实的"relay 切断"事件（C 在前面的探针里已经切过，这里再发一次），不直接调 Retreat()：
@@ -1914,6 +1928,181 @@ namespace FPSGan.Dev
             playerHP.ResetHP();
         }
 
+        // ---------- 手电与暗处（SPEC §7.4）----------
+
+        /// <summary>
+        /// 断电之后才有意义，所以排在精英探针（那里切了 relay B）后面。
+        /// A 手电：关着时敌人只在很短的距离内看得见人，一开就按灯亮的距离被看见（狗 / 无人机 / 枪兵各一次）。
+        /// B 光圈：站在常亮的光圈里，不开手电也一样被看见；场景里的撤离信标带着一个光圈。
+        /// C 队友的手电跟着队长开关。
+        /// D 暗伏卡：断电后才抽得到，刷出来的敌人没察觉、原地潜伏，占着预算；惊动之后转成已察觉的威胁点。
+        /// </summary>
+        IEnumerator LightProbe()
+        {
+            var gs = GameState.Instance;
+            var dir = AIDirector.Instance;
+            if (torch == null) { Log("light: no Flashlight on the player (rebuild the scene: BakeNav.Run)"); yield break; }
+            if (dir == null) { Log("light: no AIDirector"); yield break; }
+            if (!gs.Blackout)
+            {
+                var relayB = RelayObjective.All.FirstOrDefault(r => r.relayId == "B");
+                if (relayB != null && !relayB.IsCut) relayB.DebugHold(relayB.Duration);
+                yield return null;
+            }
+
+            ClearEnemies();
+            MateActive(false);
+            playerHP.ResetHP();
+            motor.ExternalCrouch = false;
+            torch.Set(false);
+            // 前面的探针刚开过枪、炸过炮：等枪声的记忆过去，不然敌人是被"听见"的
+            float memory = Mathf.Max(Mathf.Max(D.loudMemory, DR.loudMemory), Mathf.Max(G.loudMemory, E.loudMemory));
+            yield return new WaitForSeconds(Mathf.Max(0f, memory - (Time.time - SquadNoise.LastLoudTime)) + 0.5f);
+
+            // A：玩家站着不动，敌人面朝玩家，距离在"断电无光"和"灯亮"两个视觉距离之间
+            var lines = new List<string>();
+            Vector3 pp = Ground(80f, -58f), dp = Ground(80f, -40f);                 // 狗：18 m
+            PlacePlayer(pp, dp);
+            var dog = Spawn(dp, pp - dp);
+            if (dog != null) yield return TorchCheck("dog 18 m", dog, () => dog.DetectReason, D.sightConfirmFar, lines);
+            ClearEnemies();
+            playerHP.ResetHP();
+
+            pp = Ground(100f, -100f);
+            Vector3 ap = new Vector3(100f, DR.patrolHeight, -75f);                  // 无人机：水平 25 m
+            PlacePlayer(pp, Ground(100f, -75f));
+            var drone = SpawnDrone(ap, Vector3.back);
+            if (drone != null) yield return TorchCheck("drone 25 m", drone, () => drone.DetectReason, DR.sightConfirmFar, lines);
+            ClearEnemies();
+            playerHP.ResetHP();
+
+            Vector3 gp = Ground(100f, -80f);                                        // 枪兵：20 m
+            PlacePlayer(pp, gp);
+            var gunner = SpawnGunner(gp, Vector3.back);
+            if (gunner != null) yield return TorchCheck("gunner 20 m", gunner, () => gunner.DetectReason, G.sightConfirmFar, lines);
+            ClearEnemies();
+            playerHP.ResetHP();
+            Log($"light A: blackout={gs.Blackout}; {string.Join("; ", lines)} " +
+                $"(expect True; each: True ~0.00, True vision; dark / lit reach: dog {D.blackoutVisionRadius}/{D.detectionRadius}, " +
+                $"drone {DR.blackoutVisionRadius}/{DR.visionRadius}, gunner {G.blackoutVisionRadius}/{G.visionRadius} m)");
+
+            // B：光圈。手电关着；玩家脚下放一个临时光圈 → 18 m 外的狗照样看得见
+            torch.Set(false);
+            pp = Ground(80f, -58f);
+            PlacePlayer(pp, dp);
+            dog = Spawn(dp, pp - dp);
+            yield return new WaitForSeconds(D.sightConfirmFar + 0.7f);
+            bool darkUnaware = dog != null && dog.IsUnaware;
+            bool litBefore = SquadLight.IsLit(player.transform.position);
+            var beacon = FindFirstObjectByType<LightZone>(); // 场景里原有的那个（撤离信标）
+            var zoneGo = new GameObject("TestLightZone");
+            zoneGo.transform.position = pp;
+            zoneGo.AddComponent<LightZone>().radius = 4f;
+            bool litInZone = SquadLight.IsLit(player.transform.position);
+            bool litOutside = SquadLight.IsLit(pp + Vector3.right * 4.5f);
+            float deadline = Time.time + D.sightConfirmFar + 1.5f;
+            while (dog != null && dog.IsUnaware && Time.time < deadline) yield return null;
+            string zoneSeen = dog != null ? $"{!dog.IsUnaware} ({dog.DetectReason})" : "no dog";
+            Destroy(zoneGo);
+            ClearEnemies();
+            playerHP.ResetHP();
+            yield return null;
+            bool litAfter = SquadLight.IsLit(player.transform.position);
+
+            string beaconInfo = "none";
+            if (beacon != null)
+            {
+                Vector3 bc = beacon.transform.position;
+                beaconInfo = $"radius={beacon.radius} inside={SquadLight.IsLit(bc + Vector3.forward * (beacon.radius - 0.5f))} " +
+                             $"outside={SquadLight.IsLit(bc + Vector3.forward * (beacon.radius + 0.5f))}";
+            }
+            Log($"light B: flashlight off: dog at 18 m unaware={darkUnaware} lit={litBefore}; a 4 m light zone under the player -> lit={litInZone} (4.5 m away lit={litOutside}) " +
+                $"dog aware={zoneSeen}; zone removed -> lit={litAfter}; exfil beacon zone {beaconInfo} " +
+                $"(expect True False; True (False), True vision; False; a radius, inside True, outside False)");
+
+            // C：队友的手电跟着队长
+            if (mate != null)
+            {
+                MateActive(true);
+                mate.DebugPlace(Ground(78f, -60f));
+                yield return null;
+                yield return null;
+                bool beam0 = mate.beam != null && mate.beam.enabled;
+                torch.Set(true);
+                yield return null;
+                yield return null;
+                bool beam1 = mate.beam != null && mate.beam.enabled;
+                bool own1 = torch.beam != null && torch.beam.enabled;
+                torch.Set(false);
+                yield return null;
+                yield return null;
+                bool beam2 = mate.beam != null && mate.beam.enabled;
+                bool own2 = torch.beam != null && torch.beam.enabled;
+                Log($"light C: mateBeam={(mate.beam != null)} off={beam0}; leader on -> own={own1} mate={beam1}; off -> own={own2} mate={beam2} " +
+                    $"(expect True False; True True; False False)");
+                MateActive(false);
+            }
+
+            // D：暗伏卡。只让 Director 抽这一张；玩家关着手电站着不动
+            var AT = dir.config != null ? dir.config.alarm : AlarmTuning.Default;
+            PlacePlayer(Ground(80f, -60f), Ground(80f, -40f));
+            torch.Set(false);
+            yield return null;
+            bool tellWasAmbush = false;
+            System.Action<RelayObjective, float> onTell = (r, s) => tellWasAmbush = dir.CardIsAmbush;
+            AIDirector.TellStarted += onTell;
+            dir.DebugAnyPhase(true); // 三个 relay 都切完了，阶段是撤离：这一版的 Director 平时只在 relay 阶段运转
+            dir.DebugFreeze(false);
+            dir.DebugRestart(false);
+            bool drawable = dir.DebugCanDraw("ambush");
+            dir.DebugForceCard("ambush");
+            int cards0 = dir.CardHistory.Count;
+            dir.DebugTrigger("probe ambush");
+            deadline = Time.time + AT.tellSeconds + 3f;
+            while (dir.CardHistory.Count == cards0 && Time.time < deadline) yield return null;
+            string card = dir.CardHistory.Count > cards0 ? dir.CardHistory[dir.CardHistory.Count - 1] : "none";
+            yield return new WaitForSeconds(2f); // 潜伏着的：2 s 过去还是没察觉
+            var lurking = EnemyRegistry.All.Where(e => IsDirectorSpawn(e)).ToList();
+            int unaware = lurking.Count(e => e.IsUnaware);
+            float nearest = lurking.Count > 0 ? lurking.Min(e => Vector3.Distance(e.transform.position, player.transform.position)) : -1f;
+            int lurk0 = dir.LurkingThreat(), aware0 = EnemyRegistry.AwareThreatPoints();
+            var stateLurking = dir.State;
+
+            // 惊动其中一只：它嚎叫，同伴跟着醒；潜伏的威胁点转成已察觉的
+            if (lurking.Count > 0) lurking[0].Alert(playerHP, "test");
+            yield return new WaitForSeconds(1.5f);
+            int lurk1 = dir.LurkingThreat(), aware1 = EnemyRegistry.AwareThreatPoints();
+            ClearEnemies();
+            yield return null;
+            yield return null;
+            var stateCleared = dir.State;
+            Log($"light D: ambushDrawable={drawable} tellIsAmbush={tellWasAmbush} card '{card}' spawned {lurking.Count} unaware={unaware} nearest {nearest:F0} m; " +
+                $"lurking threat {lurk0} aware {aware0} state={stateLurking}; one alerted -> lurking {lurk1} aware {aware1}; cleared -> {stateCleared} " +
+                $"(expect True True 'ambush' 4, 4, beyond {D.blackoutVisionRadius} m; {4 * AT.dogThreat} 0 Peak; lurking + aware = {4 * AT.dogThreat} with aware >= {AT.dogThreat}; Relax)");
+
+            AIDirector.TellStarted -= onTell;
+            dir.DebugForceCard(null);
+            dir.DebugFreeze(true);
+            dir.DebugAnyPhase(false);
+            ClearEnemies();
+            playerHP.ResetHP();
+            weapon.RefillAll();
+        }
+
+        /// <summary>手电关着等一阵 → 应该还没察觉；打开 → 应该靠视觉发现。结果写进 lines。</summary>
+        IEnumerator TorchCheck(string label, IEnemy e, System.Func<string> reason, float confirmFar, List<string> lines)
+        {
+            torch.Set(false);
+            yield return new WaitForSeconds(confirmFar + 0.7f);
+            bool darkUnaware = e.IsUnaware;
+            float darkSuspicion = e.Suspicion;
+            torch.Set(true);
+            float deadline = Time.time + confirmFar + 1.5f;
+            while (e.IsAlive && e.IsUnaware && Time.time < deadline) yield return null;
+            lines.Add($"{label}: flashlight off unaware={darkUnaware} suspicion={darkSuspicion:F2}, on -> aware={!e.IsUnaware} ({reason()})");
+            torch.Set(false);
+        }
+
         // ---------- 10. 治疗针与补给箱 ----------
 
         IEnumerator SurvivalProbe()
@@ -1953,11 +2142,16 @@ namespace FPSGan.Dev
 
         IEnumerator DeathAndRestartProbe()
         {
+            if (torch != null) torch.Set(true);
+            yield return null;
+            bool torchBefore = torch != null && torch.IsOn;
             playerHP.TakeDamage(9999f, player.transform.position, Vector3.up, gameObject);
+            yield return null;
             yield return null;
             var gs = GameState.Instance;
             Log($"death: phase={gs.CurrentPhase} reason='{gs.LoseReason}' motorDead={motor.IsDead} weaponSuppressed={weapon.Suppressed} " +
-                $"(expect Lost, non-empty, True, True)");
+                $"flashlight {torchBefore}->{(torch != null && torch.IsOn)} squadLit={SquadLight.FlashlightOn} " +
+                $"(expect Lost, non-empty, True, True, True->False, False)");
 
             gs.Restart();
             yield return new WaitForSeconds(1.5f);
@@ -1968,7 +2162,8 @@ namespace FPSGan.Dev
                 $"hp={(rebound ? playerHP.currentHP : -1f)} mag={(rebound ? weapon.MagAmmo : -1)} dogs={DogAI.All.Count} drones={DroneAI.All.Count} elites={EliteAI.All.Count} gunners={GunnerAI.All.Count} " +
                 $"relays={RelayObjective.All.Count} crates={SupplyCrate.All.Count} squadMembers={SquadRegistry.Members.Count} " +
                 $"hud={(FindFirstObjectByType<UI.GameHud>() != null)} director={(AIDirector.Instance != null)} " +
-                $"(expect True, Infiltration, True, full hp and mag, same counts as setup, 2 members, True, True)");
+                $"blackout={(gs != null && gs.Blackout)} flashlightOn={(torch != null && torch.IsOn)} " +
+                $"(expect True, Infiltration, True, full hp and mag, same counts as setup, 2 members, True, True, False, False)");
         }
     }
 }

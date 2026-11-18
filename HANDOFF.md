@@ -4,15 +4,15 @@
 > 每到一个检查点（编译通过 / 场景重建 / 自检全绿 / bot 跑完 / 提交）就更新 §0 和 §3 并提交。
 > 配套文件：`CLAUDE.md`（铁律、场景生成流程、反馈闭环、工具链用法）、`SPEC.md`（设计，当前 v0.7 待确认）、`立项卡.md`。
 
-## 0. 现状（最后更新：2026-11-18 11:10，第 11 次存档＝M2b-2 代码落地、能编译，场景 / 自检 / bot 还没做）
+## 0. 现状（最后更新：2026-11-18 11:50，第 12 次存档＝M2b-2 接进场景 / HUD / 音效 / 自检 / bot，自检 65 行全绿；剩 bot 多局和文档）
 
 | 项 | 值 |
 |---|---|
 | 当前分支 | 反馈的改动提交在 `m2a`；M2b 在 `m2b` 分支上做（从 `m2a` 切出）。**都没有合并进 `main`**（用户没有明确说合并） |
-| HEAD | 本次提交：M2b-1 AI Director（在 `m2b` 上）。`m2a` 的最后一个提交是 `2756303` 试玩反馈（二）精英加强 |
+| HEAD | 本次提交：M2b-2 手电 / 光圈 / 暗伏卡接进场景、HUD、音效、自检、bot（在 `m2b` 上，前两个是 `46897f5` WIP 和 `9ee3ac8` 补完）。`m2a` 的最后一个提交是 `2756303` 试玩反馈（二）精英加强 |
 | 工作区 | 干净 |
 | 稳定版本 | `main`，标签 `m1.5-accepted`：M1 + 紧张感 / 难度一轮 + 试玩反馈调整，用户已确认 |
-| 正在做 | **M2b**（六步，分解在 §3 第 10 条）。M2b-1（Director v2）已完成。**M2b-2（手电与暗处）做到一半**：代码能编译，剩下的子项列在 §3 第 10 条 M2b-2 下面 |
+| 正在做 | **M2b**（分解在 §3 第 10 条）。M2b-1（Director v2）已完成。**M2b-2（手电与暗处）只剩 bot 多局和文档**。**用户会话途中加了一条新指示：投掷道具改成两个能力（瞬移位移 + 范围伤害）→ M2b-2b，先做它** |
 | Unity 编辑器 | 开着（2026-11-17 19:31 被正常关闭过，11-18 10:20 我按 §5 重开的）；`selfTest=False autoPlay=False order=nearest` |
 | 画质档 | Performant |
 
@@ -99,7 +99,12 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
   - [ ] **M2b-2 手电与暗处**（§7.4）：L 键手电（玩家 + 队友）；断电时"目标有光 → 视觉距离恢复灯亮数值"接进 `EnemySense` / `DogAI` / `DroneAI`；撤离信标光圈；暗伏卡。
     - [x] **代码落地、能编译**（`46897f5` WIP 存档 + 紧接着的"补完"提交）：新文件 `Flashlight`（玩家，L 键，开局关）/ `LightZone`（信标光圈）/ `SquadLight`（静态：`FlashlightOn`、`IsLit(pos)`）；`DogAI` / `DroneAI` / `EnemySense` / `EliteAI` 的视觉距离改成按目标逐个算（`SquadLight.IsLit`）；`SquadMate.beam` 跟着队长开关；`SceneBuilder.Torch`（玩家相机下 + 队友胸口各一盏聚光灯）、信标挂 `LightZone`；`LevelConfig.beaconLightRadius`；`EncounterCard.unaware` + 代码默认牌组里的 `ambush`；`AIDirector.SpawnGroup(..., aware)`，暗伏刷出来的敌人记在 `lurkers` 里、算预算时占位置（`Room()`），`CardIsAmbush` 给 HUD / 音效用。
       - WIP 存档当时是**编译不过的**（`SpawnGroup` 的调用改了、签名没改），补完后 `recompile_status` failed=False、`consoleErrors` 0。
-    - [ ] **还没做**（按顺序）：① `CombatConfig.asset` 里的牌组加 `ambush`（资产已存在，代码默认值不会自动进去；给 `Tune.cs` 加一个入口）；② `BakeNav.Run` 重建场景 + `VerifyScene.Run`（场景里现在还没有 `Flashlight` / `LightZone` / 聚光灯）；③ HUD（手电状态、断电后的提示、暗伏的预兆文字）和开关音效；④ 自检探针（手电开关、断电下有光 / 无光的侦测距离、光圈、暗伏卡）；⑤ bot：断电后开手电（按"普通玩家会开灯"校准），跑 3 局；⑥ SPEC §7.4 / §6.8、CLAUDE.md 更新。
+    - [x] **接进场景 / HUD / 音效 / 自检 / bot**（本次提交）：① `Tune.AddMissingCards`（代码默认牌组里有、资产里没有的卡按 id 追加，已有的不动）→ 资产牌组 7 张，含 `ambush`（4 狗 = 8 点，blackout only，unaware）；② `BakeNav.Run` 重建，`VerifyScene`：missingScripts=0，`Flashlight=1 LightZone=1`；③ HUD：左下"手电 开 / 关 [L]"、断电后右上角说明现在敌人按哪个距离看你（手电 / 光圈 / 摸黑）、暗伏的预兆"黑暗里有东西在动……"和落地提示；音效：开关一声、暗伏的预兆不拉警报（压低的低吼）、落地没有号角；④ 自检 65 行全部符合期望：新增 `light A`（狗 18 m / 无人机 25 m / 枪兵 20 m：关灯没察觉、警觉度 0，开灯靠视觉发现）、`light B`（临时光圈 + 信标光圈内外）、`light C`（队友的灯跟着队长）、`light D`（暗伏卡：4 只全部没察觉，潜伏占 8 点；惊动一只后 潜伏 6 + 已察觉 2；清完进 relax）；`elite F` 加了开 / 关手电，`director D` 核对断电前抽不到暗伏，`death` / `restart` 核对手电熄灭和复位；⑤ bot 在切断 B 的那一刻开手电（`[BOT] flashlight on (blackout)`）。
+      - `AIDirector` 新的测试入口：`DebugForceCard(id)`（只抽这一张，规则照旧）、`DebugCanDraw(id)`、`DebugAnyPhase(true)`（自检跑到 `LightProbe` 时三个 relay 都切完了、阶段是 Defense，Director 平时只在 Relay 阶段运转；第一次跑 `light D` 就是因为这个得到 `state=Frozen card 'none'`）。
+      - bot 只跑了 1 局（`run_20261118_114155.log`）：A、B 通过，133 s 阵亡在精英战（和 M2b-1 记录的"精英战五五开"一致），帧率中位数 102。暗伏卡这局没抽到（断电后只进了一次 peak，而且是精英触发的，放不下卡）。
+      - `/tmp/botsum.sh` 的摘要多打印 `[BOT] flashlight` 行。
+    - [ ] **还没做**：⑤ bot 再跑 2 局凑够 3 局（看断电后开着手电对 C 段难度的影响，以及暗伏卡在实战里出不出现）；⑥ SPEC §7.4 / §6.8、CLAUDE.md 更新。
+  - [ ] **M2b-2b 投掷道具改成两个能力**（用户 2026-11-18 会话途中的新指示，原话："把扔出道具改为两个能力，一个道具负责瞬间移动产生位移，一个对范围产生伤害"）。插在 M2b-3 之前做，单独提交。
   - [ ] **M2b-3 第 2 名队友 + 指令轮盘**（§5.2–§5.4）：支援位（80 HP、半自动、按 v0.7 的削弱比例定输出）；按住 Q 的轮盘（跟随 / 坚守 / 集火 / 协助）；`LevelConfig.coverPoints` 掩护位查询；读条时自动掩护；"协助"缩短读条。集火指令同时解决"队友只在散热口暴露时打精英"。
   - [ ] **M2b-4 倒地 / 扶起 / 拖拽 + 手枪**（§5.5、§4.2 失败条件）：HP 归零倒地爬行、流血 30 s、扶起 4 s、F 拖拽；手枪（倒地时唯一可用）；队友的扶人状态；玩家倒地且无人能救 3 s 判负。取代现在"队友阵亡 → 下个 relay 重新部署"的占位（重新部署规则保留给真正死亡的队友）。
   - [ ] **M2b-5 标记 / callout + 空投三选一 + 支援位技能**（§5.6、§5.7）：relax 阶段刷空投（三选一、20 s 后消失）；精英战利品改成一次三选一；支援位治疗 / 战地补给 / 自动标记无人机；barks 先用 HUD 字幕占位。

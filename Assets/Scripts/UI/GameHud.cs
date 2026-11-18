@@ -27,6 +27,7 @@ namespace FPSGan.UI
         GrenadeThrower grenades;
         MeleeSlam melee;
         PlayerMotor motor;
+        Flashlight flashlight;
         Camera cam;
         CombatFeedback feedback;
         SquadMate mate;
@@ -46,6 +47,7 @@ namespace FPSGan.UI
         float exposedFlashUntil;
         float waveBannerUntil;
         int waveBannerCount;
+        bool waveBannerAmbush;
         float interruptedUntil;
         float fps;
         float vw; // 虚拟屏幕宽度
@@ -104,6 +106,7 @@ namespace FPSGan.UI
             grenades = player.GetComponent<GrenadeThrower>();
             melee = player.GetComponent<MeleeSlam>();
             motor = player.GetComponent<PlayerMotor>();
+            flashlight = player.GetComponent<Flashlight>();
             cam = weapon != null ? weapon.cam : Camera.main;
             feedback = FindFirstObjectByType<CombatFeedback>();
             mate = FindFirstObjectByType<SquadMate>(FindObjectsInactive.Include);
@@ -124,7 +127,8 @@ namespace FPSGan.UI
 
         void OnWaveSpawned(RelayObjective relay, int count)
         {
-            waveBannerUntil = Time.time + 2.5f;
+            waveBannerAmbush = AIDirector.Instance != null && AIDirector.Instance.CardIsAmbush;
+            waveBannerUntil = Time.time + (waveBannerAmbush ? 4f : 2.5f);
             waveBannerCount = count;
         }
 
@@ -237,6 +241,11 @@ namespace FPSGan.UI
                     string raising = grenades.IsRaising ? "  投掷中…" : "";
                     Label(new Rect(x + 330f, y - 34f, 300f, 28f), $"EMP ×{grenades.Count}   [G]{raising}", 20, gc, TextAnchor.LowerLeft);
                 }
+                if (flashlight != null)
+                {
+                    var fc = flashlight.IsOn ? new Color(1f, 0.92f, 0.6f) : new Color(1f, 1f, 1f, 0.55f);
+                    Label(new Rect(x + 590f, y - 34f, 300f, 28f), flashlight.IsOn ? "手电 开   [L]" : "手电 关   [L]", 20, fc, TextAnchor.LowerLeft);
+                }
                 if (stim.IsUsing)
                 {
                     Box(new Rect(x - 3f, y - 66f, w + 6f, 14f), new Color(0f, 0f, 0f, 0.55f));
@@ -306,7 +315,16 @@ namespace FPSGan.UI
             Label(new Rect(0f, 22f, vw, 34f), text, 26, col, TextAnchor.UpperCenter);
 
             if (gs.Blackout && !gs.IsOver)
-                Label(new Rect(vw - 420f, 44f, 400f, 24f), "已断电 — 敌人视野缩短", 18, new Color(0.6f, 0.8f, 1f, 0.9f), TextAnchor.UpperRight);
+            {
+                // 断电后手电是个取舍（SPEC §7.4）：说清楚现在敌人按哪个距离看你
+                bool torch = flashlight != null && flashlight.IsOn;
+                bool zone = !torch && SquadLight.InZone(player.transform.position);
+                string dark = torch ? "已断电 — 手电开着，敌人老远就看得见你   [L] 关灯"
+                    : zone ? "已断电 — 你站在信标的光圈里，敌人老远就看得见你"
+                    : "已断电 — 摸黑中，敌人视野缩短   [L] 手电";
+                var dc = torch || zone ? new Color(1f, 0.85f, 0.45f, 0.95f) : new Color(0.6f, 0.8f, 1f, 0.9f);
+                Label(new Rect(vw - 720f, 44f, 700f, 24f), dark, 18, dc, TextAnchor.UpperRight);
+            }
 
             if (gs.CurrentPhase == GameState.Phase.Infiltration)
                 Label(new Rect(0f, 58f, vw, 26f), "未被发现 — 蹲下 [Ctrl] 更安静，贴近背后按住 [V] 处决", 18, new Color(0.55f, 1f, 0.6f, 0.9f), TextAnchor.UpperCenter);
@@ -422,11 +440,17 @@ namespace FPSGan.UI
                 // 预兆（SPEC §6.4）：读 relay 拉响的警报，或者 Director 自己发起的一次遭遇
                 var col = new Color(1f, 0.25f, 0.2f, 0.65f + 0.35f * Mathf.Sin(Time.time * 16f));
                 string what = ad.StateReason.StartsWith("relay") ? "警报已触发" : "有动静";
-                Label(new Rect(0f, 150f, vw, 44f), $"{what} — 敌人 {Mathf.CeilToInt(ad.TellRemaining)} 秒后抵达", 34, col, TextAnchor.UpperCenter);
+                if (ad.CardIsAmbush)
+                    Label(new Rect(0f, 150f, vw, 44f), "黑暗里有东西在动……", 34, new Color(0.75f, 0.8f, 1f, col.a), TextAnchor.UpperCenter);
+                else
+                    Label(new Rect(0f, 150f, vw, 44f), $"{what} — 敌人 {Mathf.CeilToInt(ad.TellRemaining)} 秒后抵达", 34, col, TextAnchor.UpperCenter);
             }
             else if (Time.time < waveBannerUntil)
             {
-                Label(new Rect(0f, 150f, vw, 44f), $"增援抵达  ×{waveBannerCount}", 34, new Color(1f, 0.3f, 0.25f), TextAnchor.UpperCenter);
+                if (waveBannerAmbush)
+                    Label(new Rect(0f, 150f, vw, 36f), "附近有埋伏 — 它们还没发现你：关掉手电 [L] 可以绕开，或者摸过去暗杀 / 处决", 26, new Color(0.75f, 0.8f, 1f), TextAnchor.UpperCenter);
+                else
+                    Label(new Rect(0f, 150f, vw, 44f), $"增援抵达  ×{waveBannerCount}", 34, new Color(1f, 0.3f, 0.25f), TextAnchor.UpperCenter);
             }
         }
 

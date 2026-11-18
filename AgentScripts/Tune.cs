@@ -10,6 +10,7 @@ using FPSGan.Core;
 ///   script run --file AgentScripts/Tune.cs --entry Tune.Set --args '["dog.chaseSpeed", 8.5]'
 ///   script run --file AgentScripts/Tune.cs --entry Tune.SetCapBase --args '[4, 6, 8, 10]'  # 散兵预算的基数（已切 0 / 1 / 2 / 3 个 relay）
 ///   script run --file AgentScripts/Tune.cs --entry Tune.Cards                              # 列出遭遇卡牌组
+///   script run --file AgentScripts/Tune.cs --entry Tune.AddMissingCards                    # 代码默认牌组里新加的卡补进资产（已有的不动）
 ///   script run --file AgentScripts/Tune.cs --entry Tune.ResetGroup --args '["dog"]'   # 把一整组恢复成代码里的初始值
 /// 路径是"组.字段"，组为 player / dog / drone / elite / gunner / mate / relay / alarm / director。改完资产后，把 CombatConfig.cs 里的初始值也改成一样的。
 /// Play 途中改也立即生效（运行中的角色每帧读资产）。
@@ -81,8 +82,31 @@ public static class Tune
         var parts = new System.Collections.Generic.List<string>();
         foreach (var c in cfg.director.cards)
             parts.Add($"{c.id}: {c.dogs} dogs + {c.drones} drones + {c.gunners} gunners = " +
-                      $"{c.dogs * a.dogThreat + c.drones * a.droneThreat + c.gunners * a.gunnerThreat} pts{(c.blackoutOnly ? " (blackout only)" : "")}");
+                      $"{c.dogs * a.dogThreat + c.drones * a.droneThreat + c.gunners * a.gunnerThreat} pts{(c.blackoutOnly ? " (blackout only)" : "")}{(c.unaware ? " (unaware)" : "")}");
         return string.Join(" | ", parts);
+    }
+
+    /// <summary>
+    /// 把 CombatConfig.cs 的默认牌组里有、资产的牌组里没有的卡（按 id 比）追加到资产末尾。已有的卡一张不动。
+    /// 代码里新加了一张卡之后跑它：资产已经存在，字段初始值不会自动进去。
+    /// </summary>
+    public static string AddMissingCards()
+    {
+        var cfg = Load();
+        if (cfg == null) return "FAIL: CombatConfig.asset not found";
+        var cards = new System.Collections.Generic.List<EncounterCard>(cfg.director.cards);
+        var added = new System.Collections.Generic.List<string>();
+        foreach (var d in new DirectorTuning().cards)
+        {
+            if (cards.Exists(c => c != null && c.id == d.id)) continue;
+            cards.Add(d);
+            added.Add(d.id);
+        }
+        if (added.Count == 0) return "cards: nothing to add";
+        cfg.director.cards = cards.ToArray();
+        EditorUtility.SetDirty(cfg);
+        AssetDatabase.SaveAssets();
+        return $"cards: added {string.Join(", ", added)} -> {cards.Count} cards";
     }
 
     public static string ResetGroup(string group)

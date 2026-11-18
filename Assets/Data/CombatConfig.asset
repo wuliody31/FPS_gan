@@ -332,36 +332,49 @@ MonoBehaviour:
       drones: 0
       gunners: 0
       blackoutOnly: 0
+      unaware: 0
     - id: dog_rush
       title: "\u72D7\u6F6E"
       dogs: 5
       drones: 0
       gunners: 0
       blackoutOnly: 0
+      unaware: 0
     - id: twin_dive
       title: "\u53CC\u673A\u4FEF\u51B2"
       dogs: 0
       drones: 2
       gunners: 0
       blackoutOnly: 0
+      unaware: 0
     - id: pincer
       title: "\u5939\u51FB"
       dogs: 3
       drones: 1
       gunners: 0
       blackoutOnly: 0
+      unaware: 0
     - id: suppress
       title: "\u538B\u5236"
       dogs: 0
       drones: 1
       gunners: 2
       blackoutOnly: 0
+      unaware: 0
     - id: fire_team
       title: "\u706B\u529B\u7EC4"
       dogs: 2
       drones: 0
       gunners: 2
       blackoutOnly: 0
+      unaware: 0
+    - id: ambush
+      title: "\u6697\u4F0F"
+      dogs: 4
+      drones: 0
+      gunners: 0
+      blackoutOnly: 1
+      unaware: 1
     unseenBonus: 1.5
     lowPressureBelow: 0.35
     bigCardThreat: 9

@@ -46,6 +46,7 @@ namespace FPSGan.Audio
         Health hp;
         MeleeSlam melee;
         StimPack stim;
+        Flashlight flashlight;
         bool muted;
 
         void Awake()
@@ -217,6 +218,8 @@ namespace FPSGan.Audio
                 melee.Executed += OnExecute;
             }
             if (stim != null) stim.Started += OnStim;
+            flashlight = player.GetComponent<Flashlight>();
+            if (flashlight != null) flashlight.Toggled += OnFlashlight;
         }
 
         void UnbindPlayer()
@@ -237,6 +240,7 @@ namespace FPSGan.Audio
                 melee.Executed -= OnExecute;
             }
             if (stim != null) stim.Started -= OnStim;
+            if (flashlight != null) flashlight.Toggled -= OnFlashlight;
             player = null;
         }
 
@@ -255,8 +259,16 @@ namespace FPSGan.Audio
         void OnMateFired(SquadMate m) => PlayAt(mateShot, m.transform.position, 0.45f, Random.Range(0.85f, 0.95f), 6f, 70f);
         void OnExplosion(Vector3 at) => PlayAt(explosion, at, 1f, Random.Range(0.9f, 1.05f), 10f, 120f);
         void OnHowl(DogAI d) => PlayAt(howl, d.transform.position, 0.8f, Random.Range(0.9f, 1.1f), 8f, 80f);
-        void OnTell(RelayObjective r, float seconds) => Play(alarm, 0.6f);
-        void OnWave(RelayObjective r, int count) { if (count > 0) Play(waveArrive, 0.7f); }
+        void OnFlashlight(bool on) => Play(dryClick, 0.45f, on ? 1.5f : 1.15f);
+
+        static bool Ambush => AIDirector.Instance != null && AIDirector.Instance.CardIsAmbush;
+        // 暗伏不拉警报、落地也没有号角：预兆只有环境音的静默和一声压低的低吼
+        void OnTell(RelayObjective r, float seconds)
+        {
+            if (Ambush) Play(growl, 0.5f, 0.6f);
+            else Play(alarm, 0.6f);
+        }
+        void OnWave(RelayObjective r, int count) { if (count > 0 && !Ambush) Play(waveArrive, 0.7f); }
         void OnRelayDone(RelayObjective r) => Play(relayDone, 0.7f);
         void OnInterrupted(RelayObjective r) => Play(interrupted, 0.6f);
         void OnSupply(SupplyCrate c) => Play(supply, 0.6f);

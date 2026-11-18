@@ -115,6 +115,7 @@ namespace FPSGan.Director
         readonly List<IEnemy> cardEnemies = new List<IEnemy>();
         // 暗伏卡刷出来、还没醒的敌人。它们不算"已察觉"，但随时会醒，所以算预算时要给它们留着位置
         readonly List<IEnemy> lurkers = new List<IEnemy>();
+        string debugForcedCard;
 
         // 压力值的输入
         readonly List<Health> squad = new List<Health>();   // 见过的所有小队成员，阵亡的也留在里面
@@ -123,6 +124,7 @@ namespace FPSGan.Director
         Transform player;
 
         bool debugFrozen;
+        bool debugAnyPhase;
         bool trickleEnabled = true;
         int serial;
 
@@ -192,7 +194,7 @@ namespace FPSGan.Director
             var gs = GameState.Instance;
             if (gs == null || debugFrozen) return;
 
-            if (gs.CurrentPhase != GameState.Phase.Relay)
+            if (gs.CurrentPhase != GameState.Phase.Relay && !debugAnyPhase)
             {
                 // 潜行开场、撤离防守（M2c）、已经结束：都不归这一版的 Director 管
                 if (State != DirectorState.Frozen) SetState(DirectorState.Frozen, $"phase {gs.CurrentPhase}");
@@ -495,12 +497,9 @@ namespace FPSGan.Director
             float total = 0f;
             foreach (var c in cards)
             {
-                if (c == null || string.IsNullOrEmpty(c.id)) continue;
-                if (c.blackoutOnly && !gs.Blackout) continue;
-                if (c.drones > 0 && !gs.Alert) continue;     // 无人机要 A 切断（alert）之后才有
+                if (!CardAllowed(c, gs, room)) continue;
+                if (debugForcedCard != null && c.id != debugForcedCard) continue;
                 int threat = Threat(c);
-                if (threat <= 0 || threat > room) continue;   // 整张卡要放得下
-                if (c.id == lastCard) continue;               // 不连发同一张
 
                 float w = 1f;
                 if (!CardHistory.Contains(c.id)) w *= T.unseenBonus;
@@ -520,6 +519,18 @@ namespace FPSGan.Director
                 if (r <= 0f) return pool[i];
             }
             return pool[pool.Count - 1];
+        }
+
+        /// <summary>这张卡现在能不能抽（权重另算）。</summary>
+        bool CardAllowed(EncounterCard c, GameState gs, int room)
+        {
+            if (c == null || string.IsNullOrEmpty(c.id)) return false;
+            if (c.blackoutOnly && !gs.Blackout) return false;
+            if (c.drones > 0 && !gs.Alert) return false;      // 无人机要 A 切断（alert）之后才有
+            int threat = Threat(c);
+            if (threat <= 0 || threat > room) return false;   // 整张卡要放得下
+            if (c.id == lastCard) return false;               // 不连发同一张
+            return true;
         }
 
         bool CardCleared()
@@ -816,6 +827,23 @@ namespace FPSGan.Director
 
         /// <summary>测试用：假装当前状态已经持续了更久（多 seconds 秒）。</summary>
         public void DebugAge(float seconds) => stateStart -= seconds;
+
+        /// <summary>测试用：不管现在是哪个阶段都照常运转（自检跑到后半段时三个 relay 都切完了，阶段已经是撤离）。</summary>
+        public void DebugAnyPhase(bool on) => debugAnyPhase = on;
+
+        /// <summary>测试用：接下来只抽这一张卡（规则照旧：不满足条件就抽不出来）。传 null 恢复正常抽卡。</summary>
+        public void DebugForceCard(string id) => debugForcedCard = string.IsNullOrEmpty(id) ? null : id;
+
+        /// <summary>测试用：按现在的局面（断电 / alert / 预算 / 上一张），这张卡抽不抽得到。</summary>
+        public bool DebugCanDraw(string id)
+        {
+            var gs = GameState.Instance;
+            if (gs == null || T.cards == null) return false;
+            int room = Room(ThreatCap);
+            foreach (var c in T.cards)
+                if (c != null && c.id == id && CardAllowed(c, gs, room)) return true;
+            return false;
+        }
 
         /// <summary>测试用：发一个触发点（等同于"进入了某个遭遇区"）。</summary>
         public void DebugTrigger(string reason) => Trigger(reason, null, PlayerPosition());
