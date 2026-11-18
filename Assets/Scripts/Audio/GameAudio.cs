@@ -103,6 +103,8 @@ namespace FPSGan.Audio
             RelayObjective.Interrupted += OnInterrupted;
             SupplyCrate.Opened += OnSupply;
             GrenadeThrower.Detonated += OnEmp;
+            BlinkThrower.Blinked += OnBlinked;
+            BlinkThrower.Fizzled += OnBlinkFizzled;
             EmpPickup.Taken += OnEmpPickup;
         }
 
@@ -134,6 +136,8 @@ namespace FPSGan.Audio
             RelayObjective.Interrupted -= OnInterrupted;
             SupplyCrate.Opened -= OnSupply;
             GrenadeThrower.Detonated -= OnEmp;
+            BlinkThrower.Blinked -= OnBlinked;
+            BlinkThrower.Fizzled -= OnBlinkFizzled;
             EmpPickup.Taken -= OnEmpPickup;
             if (GameState.Instance != null) GameState.Instance.PhaseChanged -= OnPhase;
             UnbindPlayer();
@@ -273,7 +277,15 @@ namespace FPSGan.Audio
         void OnInterrupted(RelayObjective r) => Play(interrupted, 0.6f);
         void OnSupply(SupplyCrate c) => Play(supply, 0.6f);
         void OnEmpPickup(EmpPickup p) => Play(supply, 0.6f, 1.3f);
-        void OnEmp(Vector3 at, float radius, int affected) => PlayAt(emp, at, 1f, 1f, 10f, 90f);
+        // 手雷：电弧声上面叠一声闷一点的爆炸——它现在带范围伤害
+        void OnEmp(Vector3 at, float radius, int affected)
+        {
+            PlayAt(emp, at, 1f, 1f, 10f, 90f);
+            PlayAt(explosion, at, 0.45f, 1.5f, 10f, 90f);
+        }
+        // 瞬移：把电弧声拉高、变短成一声"嗖"；落点站不了人是一声空响
+        void OnBlinked(Vector3 from, Vector3 to) => Play(emp, 0.5f, 2.2f);
+        void OnBlinkFizzled(Vector3 at) => Play(dryClick, 0.6f, 0.7f);
 
         void OnDroneState(DroneAI d, DroneAI.DroneState state)
         {

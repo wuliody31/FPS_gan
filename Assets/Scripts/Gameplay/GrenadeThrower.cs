@@ -6,8 +6,8 @@ using FPSGan.Core;
 namespace FPSGan.Gameplay
 {
     /// <summary>
-    /// EMP 手雷（SPEC §7.6）：G 投掷。数值来自 CombatConfig.player。
-    /// 抬手期间不能开火；出手后按引信时间引爆，只影响敌人：狗瘫痪、无人机坠毁、精英露出散热口。
+    /// EMP 手雷（SPEC §7.6）：G 投掷，两个投掷能力里"对范围造成伤害"的那个（另一个是 BlinkThrower 的瞬移信标）。数值来自 CombatConfig.player。
+    /// 抬手期间不能开火；出手后按引信时间引爆，只影响敌人：范围伤害 + 脉冲（狗 / 枪兵瘫痪、无人机坠毁、精英露出散热口）。
     /// </summary>
     public class GrenadeThrower : MonoBehaviour
     {
@@ -28,6 +28,7 @@ namespace FPSGan.Gameplay
         Weapon weapon;
         StimPack stim;
         Health health;
+        BlinkThrower blink;
         bool automated;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -38,6 +39,7 @@ namespace FPSGan.Gameplay
             weapon = GetComponent<Weapon>();
             stim = GetComponent<StimPack>();
             health = GetComponent<Health>();
+            blink = GetComponent<BlinkThrower>();
             Count = Mathf.Min(T.empStart, T.empMax);
             automated = DevFlags.Automated;
         }
@@ -59,6 +61,7 @@ namespace FPSGan.Gameplay
             if (IsRaising || Count <= 0 || !isActiveAndEnabled) return false;
             if (health != null && health.IsDead) return false;
             if (stim != null && stim.IsUsing) return false;
+            if (blink != null && blink.IsRaising) return false; // 两只手各忙各的不行：一次只抬一样
             StartCoroutine(Throw(at));
             return true;
         }
@@ -90,7 +93,7 @@ namespace FPSGan.Gameplay
             }
 
             Thrown++;
-            EmpGrenade.Spawn(origin, velocity, T.empFuse, T.empRadius, T.empHeight, gameObject);
+            EmpGrenade.Spawn(origin, velocity, T.empFuse, T.empRadius, T.empHeight, T.empDamage, T.empDamageEdge, gameObject);
         }
 
         /// <summary>拾取 / 战利品：加 amount 个，不超过上限。返回实际加了几个。</summary>

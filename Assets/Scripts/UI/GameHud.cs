@@ -25,6 +25,7 @@ namespace FPSGan.UI
         Health hp;
         StimPack stim;
         GrenadeThrower grenades;
+        BlinkThrower blink;
         MeleeSlam melee;
         PlayerMotor motor;
         Flashlight flashlight;
@@ -48,6 +49,8 @@ namespace FPSGan.UI
         float waveBannerUntil;
         int waveBannerCount;
         bool waveBannerAmbush;
+        float blinkFlashUntil;
+        float blinkFizzleUntil;
         float interruptedUntil;
         float fps;
         float vw; // 虚拟屏幕宽度
@@ -56,12 +59,16 @@ namespace FPSGan.UI
         {
             AIDirector.WaveSpawned += OnWaveSpawned;
             RelayObjective.Interrupted += OnInterrupted;
+            BlinkThrower.Blinked += OnBlinked;
+            BlinkThrower.Fizzled += OnBlinkFizzled;
         }
 
         void OnDisable()
         {
             AIDirector.WaveSpawned -= OnWaveSpawned;
             RelayObjective.Interrupted -= OnInterrupted;
+            BlinkThrower.Blinked -= OnBlinked;
+            BlinkThrower.Fizzled -= OnBlinkFizzled;
             if (hp != null) hp.DamagedFrom -= OnDamaged;
             if (GameState.Instance != null) GameState.Instance.PhaseChanged -= OnPhase;
         }
@@ -104,6 +111,7 @@ namespace FPSGan.UI
             hp = player.GetComponent<Health>();
             stim = player.GetComponent<StimPack>();
             grenades = player.GetComponent<GrenadeThrower>();
+            blink = player.GetComponent<BlinkThrower>();
             melee = player.GetComponent<MeleeSlam>();
             motor = player.GetComponent<PlayerMotor>();
             flashlight = player.GetComponent<Flashlight>();
@@ -134,6 +142,10 @@ namespace FPSGan.UI
 
         void OnInterrupted(RelayObjective relay) => interruptedUntil = Time.time + 1f;
 
+        const float BlinkFlashTime = 0.35f;
+        void OnBlinked(Vector3 from, Vector3 to) => blinkFlashUntil = Time.time + BlinkFlashTime;
+        void OnBlinkFizzled(Vector3 at) => blinkFizzleUntil = Time.time + 2.5f;
+
         // ---------- 绘制 ----------
 
         void OnGUI()
@@ -149,6 +161,7 @@ namespace FPSGan.UI
 
             DrawAimVignette();
             DrawDamage();
+            DrawBlink();
             if (gs.CurrentPhase != GameState.Phase.Lost)
             {
                 DrawRelayMarkers(gs, s);
@@ -176,6 +189,18 @@ namespace FPSGan.UI
             if (weapon == null || weapon.AimBlend <= 0.01f) return;
             GUI.color = new Color(0f, 0f, 0f, 0.5f * weapon.AimBlend);
             GUI.DrawTexture(new Rect(0f, 0f, vw, VH), vignette, ScaleMode.StretchToFill);
+        }
+
+        /// <summary>瞬移信标：传送的那一下画面四周闪一圈紫光；落点站不了人时说一声"已返还"。</summary>
+        void DrawBlink()
+        {
+            if (Time.time < blinkFlashUntil)
+            {
+                GUI.color = new Color(0.7f, 0.45f, 1f, 0.75f * (blinkFlashUntil - Time.time) / BlinkFlashTime);
+                GUI.DrawTexture(new Rect(0f, 0f, vw, VH), vignette, ScaleMode.StretchToFill);
+            }
+            if (Time.time < blinkFizzleUntil)
+                Label(new Rect(0f, VH * 0.6f, vw, 30f), "瞬移信标：落点站不了人 — 已返还", 22, new Color(0.85f, 0.7f, 1f), TextAnchor.UpperCenter);
         }
 
         void DrawCrosshair()
@@ -241,10 +266,16 @@ namespace FPSGan.UI
                     string raising = grenades.IsRaising ? "  投掷中…" : "";
                     Label(new Rect(x + 330f, y - 34f, 300f, 28f), $"EMP ×{grenades.Count}   [G]{raising}", 20, gc, TextAnchor.LowerLeft);
                 }
+                if (blink != null)
+                {
+                    var bc = blink.Count > 0 || blink.InFlight ? new Color(0.8f, 0.62f, 1f) : new Color(1f, 1f, 1f, 0.4f);
+                    string state = blink.IsRaising ? "  投掷中…" : blink.InFlight ? "  飞行中…" : "";
+                    Label(new Rect(x + 570f, y - 34f, 300f, 28f), $"瞬移 ×{blink.Count}   [T]{state}", 20, bc, TextAnchor.LowerLeft);
+                }
                 if (flashlight != null)
                 {
                     var fc = flashlight.IsOn ? new Color(1f, 0.92f, 0.6f) : new Color(1f, 1f, 1f, 0.55f);
-                    Label(new Rect(x + 590f, y - 34f, 300f, 28f), flashlight.IsOn ? "手电 开   [L]" : "手电 关   [L]", 20, fc, TextAnchor.LowerLeft);
+                    Label(new Rect(x + 820f, y - 34f, 300f, 28f), flashlight.IsOn ? "手电 开   [L]" : "手电 关   [L]", 20, fc, TextAnchor.LowerLeft);
                 }
                 if (stim.IsUsing)
                 {

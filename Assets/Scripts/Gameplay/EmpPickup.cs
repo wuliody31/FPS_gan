@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace FPSGan.Gameplay
 {
-    /// <summary>EMP 拾取点（SPEC §7.6：C 区入口固定 1 个）：走过去自动把 EMP 补到上限，只能拿一次。</summary>
+    /// <summary>投掷物拾取点（SPEC §7.6：C 区入口固定 1 个）：走过去自动把 EMP 手雷和瞬移信标都补到上限，只能拿一次。</summary>
     public class EmpPickup : MonoBehaviour
     {
         public float radius = 1.8f;
@@ -16,6 +16,7 @@ namespace FPSGan.Gameplay
 
         Transform player;
         GrenadeThrower thrower;
+        BlinkThrower blink;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
@@ -36,16 +37,21 @@ namespace FPSGan.Gameplay
                 if (go == null) return;
                 player = go.transform;
                 thrower = go.GetComponent<GrenadeThrower>();
+                blink = go.GetComponent<BlinkThrower>();
             }
-            if (thrower == null || thrower.Count >= thrower.Max) return; // 满了就留着，回头再来拿
+            if (thrower == null) return;
+            bool empFull = thrower.Count >= thrower.Max;
+            bool blinkFull = blink == null || blink.Count >= blink.Max;
+            if (empFull && blinkFull) return; // 两样都是满的就留着，回头再来拿
 
             Vector3 d = player.position - transform.position;
             d.y = 0f;
             if (d.magnitude > radius) return;
 
             int got = thrower.Add(amount);
+            int gotBlink = blink != null ? blink.Add(amount) : 0;
             Used = true;
-            Debug.Log($"[PICKUP] {name}: EMP +{got}");
+            Debug.Log($"[PICKUP] {name}: EMP +{got}, blink +{gotBlink}");
             Taken?.Invoke(this);
             foreach (var r in GetComponentsInChildren<Renderer>()) r.enabled = false;
         }

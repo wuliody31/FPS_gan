@@ -98,6 +98,8 @@ namespace FPSGan
         IEnemy threat;
         IEnemy lastThreat;
         GrenadeThrower grenades;
+        BlinkThrower blink;
+        bool evadeBlinked;
         Flashlight flashlight;
         int enemiesKilled;
         float nextEmpCheck;
@@ -192,6 +194,7 @@ namespace FPSGan
             melee = player.GetComponent<MeleeSlam>();
             stim = player.GetComponent<StimPack>();
             grenades = player.GetComponent<GrenadeThrower>();
+            blink = player.GetComponent<BlinkThrower>();
             flashlight = player.GetComponent<Flashlight>();
             if (motor == null || weapon == null || playerHP == null) return false;
 
@@ -224,6 +227,8 @@ namespace FPSGan
             EliteAI.Died += e => eliteOutcome = "killed";
             EliteAI.Left += e => eliteOutcome = "retreated";
             SupplyCrate.Opened += c => cratesOpened++;
+            BlinkThrower.Blinked += (from, to) => Log($"[BOT] blinked {FlatDistance(from, to):F0} m");
+            BlinkThrower.Fizzled += at => Log("[BOT] blink beacon refunded (no room to stand where it landed)");
             gs.PhaseChanged += phase => Log(phase == GameState.Phase.Relay && gs.StealthBrokenTime >= 0f
                 ? $"[PHASE] {phase} (stealth broken by {gs.StealthBrokenBy})"
                 : $"[PHASE] {phase}");
@@ -353,6 +358,7 @@ namespace FPSGan
                 evading = kind;
                 if (!again)
                 {
+                    evadeBlinked = false;
                     evadeSince = Time.time;
                     if (kind == "ring") mortarsDodged++;
                     else if (kind == "charge") chargesDodged++;
@@ -380,6 +386,14 @@ namespace FPSGan
                 Vector3 to = muzzle - pos;
                 to.y = 0f;
                 dir = to.sqrMagnitude > 0.01f ? Vector3.Cross(Vector3.up, to.normalized) * dodgeSign : player.transform.right;
+            }
+
+            // 手里有瞬移信标：红圈和冲撞通道是它最直接的用处——往要躲的方向扔出去，人照样跑着。一次威胁只扔一个
+            if (!evadeBlinked && kind != "cannon" && blink != null && blink.Count > 0 &&
+                blink.TryThrowAt(pos + dir * BlinkEscapeDistance + Vector3.up * 0.1f))
+            {
+                evadeBlinked = true;
+                Log($"[BOT] blink out of the {kind} (left {blink.Count})");
             }
 
             if (current != null) current.ExternalHold = false;
@@ -476,6 +490,9 @@ namespace FPSGan
                 Log($"[BOT] EMP at {n} dogs (left {grenades.Count})");
             }
         }
+
+        /// <summary>躲招时把瞬移信标扔多远：出得了迫击炮的红圈（半径 4 m）和冲撞通道，又不至于离 relay 太远。</summary>
+        const float BlinkEscapeDistance = 9f;
 
         /// <summary>扔出一个之后这么久才考虑扔下一个：抬手 0.5 s + 引信 1.2 s + 看清楚炸到了什么。不然第一个还没炸，第二个就跟着出手了。</summary>
         const float EmpRethrowDelay = 3f;
@@ -778,7 +795,8 @@ namespace FPSGan
                     $"stimsUsed={(stim != null ? stim.Used : 0)} cratesOpened={cratesOpened} " +
                     $"parryAttempts={parryAttempts} perfectSlams={(melee != null ? melee.PerfectSlams : 0)}");
                 Log($"[BOT] kills={enemiesKilled} (dogs {dogsKilled}, drones {dronesKilled}, gunners {gunnersKilled}) enemiesAlive={EnemyRegistry.All.Count} " +
-                    $"empThrown={(grenades != null ? grenades.Thrown : 0)} enemyBullets={EnemyBullet.HitCount}/{EnemyBullet.FiredCount} hit " +
+                    $"empThrown={(grenades != null ? grenades.Thrown : 0)} empDamage={EmpGrenade.DamageDealtTotal:F0} empKills={EmpGrenade.KillsTotal} " +
+                    $"blinks={(blink != null ? blink.Blinks : 0)}/{(blink != null ? blink.Thrown : 0)} thrown enemyBullets={EnemyBullet.HitCount}/{EnemyBullet.FiredCount} hit " +
                     $"elapsed={Time.time - startTime:F0} s");
                 if (director != null)
                     Log($"[BOT] director: peaks={director.PeakCount} cards=[{string.Join(",", director.CardHistory)}] trickleGroups={director.TrickleGroups} " +

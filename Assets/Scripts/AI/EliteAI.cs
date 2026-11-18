@@ -841,7 +841,7 @@ namespace FPSGan.AI
             agent.enabled = false;
 
             Vector3 ground = transform.position;
-            LootCrate.Spawn(ground + transform.forward * 1.5f, T.lootEmp, T.lootStims);
+            LootCrate.Spawn(ground + transform.forward * 1.5f, T.lootEmp, T.lootBlink, T.lootStims);
             Report($"[ELITE] {name} killed, loot dropped (charges {Charges}, crashes {Crashes})");
             Died?.Invoke(this);
 

@@ -4,7 +4,7 @@ using UnityEngine;
 namespace FPSGan.Gameplay
 {
     /// <summary>
-    /// 击杀精英掉的战利品箱（SPEC §4.1）：走过去自动拿走——EMP、弹药补满、治疗针。
+    /// 击杀精英掉的战利品箱（SPEC §4.1）：走过去自动拿走——EMP、瞬移信标、弹药补满、治疗针。
     /// 原设计是"多一次空投三选一"，三选一要等 M2b 的空投系统；现在先三样都给。
     /// 运行时生成，没有碰撞体，不挡路也不挡子弹。
     /// </summary>
@@ -12,6 +12,7 @@ namespace FPSGan.Gameplay
     {
         public float radius = 1.8f;
         public int emp = 2;
+        public int blinks = 1;
         public int stims = 1;
 
         public static readonly List<LootCrate> All = new List<LootCrate>();
@@ -30,7 +31,7 @@ namespace FPSGan.Gameplay
             Taken = null;
         }
 
-        public static LootCrate Spawn(Vector3 groundPos, int emp, int stims)
+        public static LootCrate Spawn(Vector3 groundPos, int emp, int blinks, int stims)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = "LootCrate";
@@ -50,6 +51,7 @@ namespace FPSGan.Gameplay
 
             var crate = go.AddComponent<LootCrate>();
             crate.emp = emp;
+            crate.blinks = blinks;
             crate.stims = stims;
             return crate;
         }
@@ -76,11 +78,13 @@ namespace FPSGan.Gameplay
             var weapon = player.GetComponent<Weapon>();
             var stim = player.GetComponent<StimPack>();
             int gotEmp = thrower != null ? thrower.Add(emp) : 0;
+            var blink = player.GetComponent<BlinkThrower>();
+            int gotBlink = blink != null ? blink.Add(blinks) : 0;
             int gotAmmo = weapon != null ? weapon.RefillAll() : 0;
             int gotStims = stim != null ? stim.Add(stims) : 0;
 
             Used = true;
-            Debug.Log($"[LOOT] elite crate: EMP +{gotEmp}, ammo +{gotAmmo}, stims +{gotStims}");
+            Debug.Log($"[LOOT] elite crate: EMP +{gotEmp}, blink +{gotBlink}, ammo +{gotAmmo}, stims +{gotStims}");
             Taken?.Invoke(this);
             Destroy(gameObject);
         }

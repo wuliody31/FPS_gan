@@ -398,6 +398,7 @@ namespace FPSGan.Core
             playerRoot.AddComponent<MeleeSlam>().config = combat;
             playerRoot.AddComponent<StimPack>().config = combat;
             playerRoot.AddComponent<GrenadeThrower>().config = combat;
+            playerRoot.AddComponent<BlinkThrower>().config = combat;
             playerRoot.AddComponent<Flashlight>().beam = Torch(camGo.transform, new Vector3(0.15f, -0.12f, 0.2f));
 
             // 身体胶囊占位（从外面截图时能看见玩家在哪；自己的相机在胶囊里面，看不到它）

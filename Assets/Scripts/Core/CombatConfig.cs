@@ -107,6 +107,23 @@ namespace FPSGan.Core
         public float empHeight = 10f;
         [Tooltip("出手速度（m/s）；另有一点向上的初速")]
         public float empThrowSpeed = 15f;
+        [Tooltip("脉冲对范围内敌人的伤害（落点处），只伤敌人。40 小于狗和枪兵的 60 HP：炸不死满血的，「瘫痪 → 处决」这条链还在；打残了的直接带走")]
+        public float empDamage = 40f;
+        [Tooltip("半径边缘的伤害是落点处的这个比例，中间线性过渡")]
+        [Range(0f, 1f)] public float empDamageEdge = 0.5f;
+
+        [Header("瞬移信标（T）：扔出去，落地的那一刻把人传到落点")]
+        [Tooltip("开局带几个")]
+        public int blinkStart = 1;
+        public int blinkMax = 2;
+        [Tooltip("抬手时间，期间不能开火。比 EMP 短：它是用来脱身的")]
+        public float blinkRaiseTime = 0.25f;
+        [Tooltip("出手速度（m/s）；另有一点向上的初速。16 时平着扔大约落在 15 m 外")]
+        public float blinkThrowSpeed = 16f;
+        [Tooltip("信标最多飞这么久；到点还没落地就按它正下方的地面算")]
+        public float blinkMaxFlight = 1.5f;
+        [Tooltip("落点周围这么远以内要有能站人的地方（NavMesh），否则这次不传送、信标返还。集装箱顶、围墙外都站不了人")]
+        public float blinkSnapRadius = 3f;
 
         [Header("治疗针（SPEC §5.1）")]
         public int stimStart = 2;
@@ -431,6 +448,7 @@ namespace FPSGan.Core
 
         [Header("战利品（击杀才有；三选一留到 M2b）")]
         public int lootEmp = 2;
+        public int lootBlink = 1;
         public int lootStims = 1;
     }
 

@@ -189,7 +189,7 @@ namespace FPSGan.Gameplay
             var weapon = GetComponent<Weapon>();
             if (weapon != null) weapon.Suppressed = true;
             foreach (var b in GetComponents<Behaviour>())
-                if (b is MeleeSlam || b is StimPack || b is GrenadeThrower) b.enabled = false;
+                if (b is MeleeSlam || b is StimPack || b is GrenadeThrower || b is BlinkThrower) b.enabled = false;
             GameState.Instance?.Lose("玩家阵亡");
         }
 

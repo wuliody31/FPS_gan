@@ -107,6 +107,7 @@ namespace FPSGan.Dev
             yield return RedeployProbe();
             yield return BarrelProbe();
             yield return EmpProbe();
+            yield return BlinkProbe();
             yield return DroneProbe();
             yield return GunnerProbe();
             yield return EliteProbe();
@@ -1086,10 +1087,13 @@ namespace FPSGan.Dev
             yield return new WaitForSeconds(0.4f);
 
             int affected = -1;
-            System.Action<Vector3, float, int> onDet = (c, r, n) => affected = n;
+            Vector3 empCenter = blast;
+            System.Action<Vector3, float, int> onDet = (c, r, n) => { affected = n; empCenter = c; };
             GrenadeThrower.Detonated += onDet;
 
             bool unawareBefore = near1.IsUnaware && near2.IsUnaware && far.IsUnaware;
+            Health near1HP = near1.GetComponent<Health>(), near2HP = near2.GetComponent<Health>(), farHP = far.GetComponent<Health>();
+            Vector3 aim1 = near1.AimPoint, aim2 = near2.AimPoint;
             int count0 = grenades.Count;
             bool thrown = grenades.TryThrowAt(blast);
             yield return null;
@@ -1106,6 +1110,10 @@ namespace FPSGan.Dev
             Log($"emp A: dogsUnawareBefore={unawareBefore} thrown={thrown} count {count0}->{grenades.Count} canFireWhileRaising={canFireWhileRaising} " +
                 $"secondThrowRefused={secondThrowRefused} affected={affected} paralyzed near={p1},{p2} far={pFar} farAware={!far.IsUnaware} ({far.DetectReason}) " +
                 $"executable={executable} (expect True, True, -1, False, True, 2, True,True, False, True loud, True)");
+            // 范围伤害：落点最疼、越靠边越轻；圈外的不掉血。期望值按手雷实际炸开的位置算（它落地后会滚一小段）
+            Log($"emp dmg: near dogs hp {D.maxHP}->{near1HP.currentHP:F0},{near2HP.currentHP:F0} far dog hp {farHP.currentHP:F0} " +
+                $"(expect ->{D.maxHP - BlastDamageAt(empCenter, aim1):F0},{D.maxHP - BlastDamageAt(empCenter, aim2):F0} = {P.empDamage} at the centre falling to " +
+                $"{P.empDamage * P.empDamageEdge} at {P.empRadius} m; far {D.maxHP} = out of range)");
 
             // 处决瘫痪的狗；另一只 3 s 后恢复并且已经知道小队在哪
             far.gameObject.SetActive(false);
@@ -1129,10 +1137,124 @@ namespace FPSGan.Dev
             // 拾取点：走过去自动补满
             var pickup = EmpPickup.All.FirstOrDefault(p => p != null && !p.Used);
             if (pickup == null) { Log("emp C: no EmpPickup in scene"); yield break; }
-            int c0 = grenades.Count;
+            var blinkC = player.GetComponent<BlinkThrower>();
+            int c0 = grenades.Count, b0 = blinkC != null ? blinkC.Count : -1;
             PlacePlayer(Ground(pickup.transform.position.x, pickup.transform.position.z - 1f), pickup.transform.position);
             yield return new WaitForSeconds(0.3f);
-            Log($"emp C: pickup count {c0}->{grenades.Count} used={pickup.Used} (expect ->{grenades.Max}, True)");
+            Log($"emp C: pickup EMP {c0}->{grenades.Count} blink {b0}->{(blinkC != null ? blinkC.Count : -1)} used={pickup.Used} " +
+                $"(expect ->{grenades.Max}, ->{P.blinkMax}, True)");
+        }
+
+        /// <summary>手雷在 center 炸开时，瞄准点在 aim 的敌人该掉多少血（和 EmpGrenade.Blast 同一个算法：按水平距离线性衰减）。</summary>
+        float BlastDamageAt(Vector3 center, Vector3 aim)
+        {
+            Vector3 d = aim - center;
+            d.y = 0f;
+            return P.empDamage * Mathf.Lerp(1f, P.empDamageEdge, Mathf.Clamp01(d.magnitude / P.empRadius));
+        }
+
+        static float FlatDist(Vector3 a, Vector3 b)
+        {
+            a.y = 0f; b.y = 0f;
+            return Vector3.Distance(a, b);
+        }
+
+        // ---------- 瞬移信标 ----------
+
+        /// <summary>
+        /// A 扔向 12 m 外的空地：信标落地的那一刻人到了落点；抬手时不能开火，上一个还在飞时不能再扔。
+        /// B 扔到一个 4 m 高的平台顶上：周围没有能站人的地方，不传送，信标返还。
+        /// C 蹲着扔到一只没察觉的狗背后 3 m：传送没有声音，狗还是没察觉。
+        /// </summary>
+        IEnumerator BlinkProbe()
+        {
+            var blink = player.GetComponent<BlinkThrower>();
+            if (blink == null) { Log("blink: no BlinkThrower on the player (rebuild the scene: BakeNav.Run)"); yield break; }
+
+            ClearEnemies();
+            MateActive(false);
+            playerHP.ResetHP();
+            motor.ExternalCrouch = false;
+            blink.Add(blink.Max);
+            yield return null;
+
+            int blinks = 0, fizzles = 0;
+            System.Action<Vector3, Vector3> onBlink = (from, to) => blinks++;
+            System.Action<Vector3> onFizzle = at => fizzles++;
+            BlinkThrower.Blinked += onBlink;
+            BlinkThrower.Fizzled += onFizzle;
+
+            // A
+            Vector3 start = Ground(100f, -100f), target = Ground(100f, -88f);
+            PlacePlayer(start, target);
+            yield return null;
+            int count0 = blink.Count;
+            bool thrown = blink.TryThrowAt(target + Vector3.up * 0.1f);
+            float t0 = Time.time;
+            yield return null;
+            bool canFireWhileRaising = weapon.FireAt(target + Vector3.up * 30f);
+            float deadline = Time.time + 4f;
+            bool flightSeen = false, secondRefused = false;
+            while (blinks == 0 && fizzles == 0 && Time.time < deadline)
+            {
+                if (blink.InFlight && !flightSeen)
+                {
+                    flightSeen = true;
+                    secondRefused = !blink.TryThrowAt(target); // 上一个还在飞
+                }
+                yield return null;
+            }
+            float took = Time.time - t0;
+            yield return null;
+            yield return null;
+            Vector3 after = player.transform.position;
+            Log($"blink A: thrown={thrown} count {count0}->{blink.Count} canFireWhileRaising={canFireWhileRaising} secondThrowWhileFlying refused={secondRefused} " +
+                $"blinked={blinks} after {took:F2} s: {FlatDist(after, start):F1} m from the start, {FlatDist(after, target):F1} m from the target, y={after.y:F2} " +
+                $"weaponSuppressedAfter={weapon.Suppressed} (expect True, -1, False, True, 1 after ~{P.blinkRaiseTime + 12f / P.blinkThrowSpeed:F2} s: ~12, < 1.5, ~0.1, False)");
+
+            // B
+            var deck = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            deck.name = "TestDeck";
+            deck.transform.position = new Vector3(100f, 2f, -85f);
+            deck.transform.localScale = new Vector3(10f, 4f, 14f);
+            Physics.SyncTransforms();
+            start = Ground(100f, -102f);
+            PlacePlayer(start, Ground(100f, -85f));
+            yield return null;
+            int count1 = blink.Count, refunds0 = blink.Refunds, blinks1 = blinks;
+            bool thrownB = blink.TryThrowAt(new Vector3(100f, 4.8f, -89f)); // 越过平台的边，落在顶上
+            deadline = Time.time + 4f;
+            while (fizzles == 0 && blinks == blinks1 && Time.time < deadline) yield return null;
+            yield return null;
+            Log($"blink B: onto a 4 m deck: thrown={thrownB} fizzled={fizzles} blinked={blinks - blinks1} count {count1}->{blink.Count} refunds +{blink.Refunds - refunds0} " +
+                $"player moved {FlatDist(player.transform.position, start):F1} m (expect True, 1, 0, unchanged, +1, 0.0)");
+            Destroy(deck);
+            yield return null;
+
+            // C
+            motor.ExternalCrouch = true;
+            yield return null;
+            yield return null;
+            Vector3 dogPos = Ground(100f, -80f);
+            var dog = Spawn(dogPos, Vector3.forward); // 面朝 +z，玩家在它身后
+            PlacePlayer(Ground(100f, -100f), dogPos);
+            yield return new WaitForSeconds(0.4f);
+            bool unawareBefore = dog != null && dog.IsUnaware;
+            int blinks2 = blinks;
+            var phase0 = GameState.Instance.CurrentPhase;
+            bool thrownC = blink.TryThrowAt(Ground(100f, -83f) + Vector3.up * 0.1f);
+            deadline = Time.time + 4f;
+            while (blinks == blinks2 && fizzles <= 1 && Time.time < deadline) yield return null;
+            yield return new WaitForSeconds(0.6f);
+            Log($"blink C: crouched, thrown={thrownC} blinked={blinks - blinks2}: now {FlatDist(player.transform.position, dogPos):F1} m behind the dog; " +
+                $"dog unaware {unawareBefore}->{(dog != null && dog.IsUnaware)} suspicion={(dog != null ? dog.Suspicion : -1f):F2} blinksTotal={blink.Blinks} left={blink.Count} " +
+                $"(expect True, 1: ~3 m; True->True, 0.00 = the blink is silent; 2, 0)");
+
+            BlinkThrower.Blinked -= onBlink;
+            BlinkThrower.Fizzled -= onFizzle;
+            motor.ExternalCrouch = false;
+            ClearEnemies();
+            playerHP.ResetHP();
         }
 
         // ---------- 无人机 ----------
@@ -1230,7 +1352,7 @@ namespace FPSGan.Dev
             ClearEnemies();
             playerHP.ResetHP();
 
-            // D：EMP 扔在地上。头顶悬停的无人机坠毁，砸伤落点 1.5 m 外那只（也被瘫痪的）狗
+            // D：EMP 扔在地上。头顶悬停的无人机坠毁，砸伤落点 2 m 外那只（被炸伤、也被瘫痪的）狗
             if (grenades != null && grenades.Count > 0)
             {
                 motor.ExternalCrouch = true;
@@ -1239,12 +1361,14 @@ namespace FPSGan.Dev
                 Vector3 g = Ground(100f, -86f);
                 PlacePlayer(Ground(100f, -98f), g);
                 var d4 = SpawnDrone(new Vector3(g.x, DR.patrolHeight, g.z), Vector3.forward);
-                var dog = Spawn(Ground(g.x + 1.5f, g.z), Vector3.forward);
+                var dog = Spawn(Ground(g.x + 2f, g.z), Vector3.forward);
                 var dogHP = dog.GetComponent<Health>();
+                Vector3 dogAim = dog.AimPoint;
                 yield return new WaitForSeconds(0.4f);
 
                 int affected = -1;
-                System.Action<Vector3, float, int> onDet = (c, r, n) => affected = n;
+                Vector3 empCenter = g;
+                System.Action<Vector3, float, int> onDet = (c, r, n) => { affected = n; empCenter = c; };
                 GrenadeThrower.Detonated += onDet;
                 bool thrown = grenades.TryThrowAt(g + Vector3.up * 0.3f);
                 deadline = Time.time + 4f;
@@ -1255,8 +1379,9 @@ namespace FPSGan.Dev
                 bool paralyzed = dog != null && dog.IsParalyzed;
                 yield return new WaitForSeconds(1.3f);
                 Log($"drone D: thrown={thrown} affected={affected} droneCrashingAtOnce={crashing} dogParalyzed={paralyzed} " +
-                    $"after impact: droneState={(d4 != null ? d4.State.ToString() : "gone")} dogHP {D.maxHP}->{(dogHP != null ? dogHP.currentHP : -1f)} " +
-                    $"(expect True, 2, True, True, Dead, -{DR.crashDamage})");
+                    $"after impact: droneState={(d4 != null ? d4.State.ToString() : "gone")} dogHP {D.maxHP}->{(dogHP != null ? dogHP.currentHP : -1f):F0} " +
+                    $"(expect True, 2, True, True, Dead, ->{D.maxHP - BlastDamageAt(empCenter, dogAim) - DR.crashDamage:F0} = " +
+                    $"-{BlastDamageAt(empCenter, dogAim):F0} blast -{DR.crashDamage} crash)");
                 ClearEnemies();
                 motor.ExternalCrouch = false;
             }
@@ -1632,11 +1757,13 @@ namespace FPSGan.Dev
             var crate = LootCrate.All.FirstOrDefault();
             bool dropped = crate != null; // 现在就记下来：箱子被拿走后会自毁
             int emp0 = grenades != null ? grenades.Count : -1;
+            var blinkH = player.GetComponent<BlinkThrower>();
+            int blinkH0 = blinkH != null ? blinkH.Count : -1;
             if (crate != null) PlacePlayer(Ground(crate.transform.position.x, crate.transform.position.z), ep);
             yield return new WaitForSeconds(0.3f);
             Log($"elite H: far from its guard point state={stateNear}; hit -> {woke}; killed: eliteKills={eliteKills} lootDropped={dropped} " +
-                $"taken={(dropped && crate == null)} EMP {emp0}->{(grenades != null ? grenades.Count : -1)} mag={weapon.MagAmmo} reserve={weapon.Reserve} " +
-                $"(expect Dormant; Active (hit); 1, True, True, ->{P.empMax}, mag {weapon.MagSize} and reserve >= {weapon.ReserveMax})");
+                $"taken={(dropped && crate == null)} EMP {emp0}->{(grenades != null ? grenades.Count : -1)} blink {blinkH0}->{(blinkH != null ? blinkH.Count : -1)} mag={weapon.MagAmmo} reserve={weapon.Reserve} " +
+                $"(expect Dormant; Active (hit); 1, True, True, ->{P.empMax}, ->{Mathf.Min(P.blinkMax, blinkH0 + E.lootBlink)}, mag {weapon.MagSize} and reserve >= {weapon.ReserveMax})");
 
             MortarShell.Launched -= onLaunch;
             MortarShell.Exploded -= onBoom;

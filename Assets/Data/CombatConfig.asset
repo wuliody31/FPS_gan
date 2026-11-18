@@ -59,6 +59,14 @@ MonoBehaviour:
     empRadius: 6
     empHeight: 10
     empThrowSpeed: 15
+    empDamage: 40
+    empDamageEdge: 0.5
+    blinkStart: 1
+    blinkMax: 2
+    blinkRaiseTime: 0.25
+    blinkThrowSpeed: 16
+    blinkMaxFlight: 1.5
+    blinkSnapRadius: 3
     stimStart: 2
     stimMax: 2
     stimUseTime: 3
@@ -224,6 +232,7 @@ MonoBehaviour:
     blackoutPerceiveRadius: 14
     loudMemory: 3
     lootEmp: 2
+    lootBlink: 1
     lootStims: 1
   gunner:
     maxHP: 60
