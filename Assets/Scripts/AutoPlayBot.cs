@@ -23,8 +23,8 @@ namespace FPSGan
     /// 有一定概率弹反；但它不会潜行、不会变向躲扑咬、不会利用掩体。
     /// 所以它的战绩只能说明"主路径走得通"和"大致有多凶险"，不等于真人难度。
     ///
-    /// 日志行：[FPS] 每 5 s；[PHASE] 阶段切换；[CHECKPOINT] 每切一个 relay；[ALARM] 警报波次；
-    /// [AMMO] / [SQUAD] / [BOT] 统计；[RESULT] 结束原因（ALL_RELAYS_CUT / LOSE / TIMEOUT / STUCK）。
+    /// 日志行：[FPS] 每 5 s；[PHASE] 阶段切换；[CHECKPOINT] 每切一个 relay；[DIRECTOR] Director 的采样 / 状态切换 / 发卡 / 补散兵；
+    /// [ELITE] 精英；[AMMO] / [SQUAD] / [BOT] 统计；[RESULT] 结束原因（ALL_RELAYS_CUT / LOSE / TIMEOUT / STUCK）。
     /// </summary>
     public class AutoPlayBot : MonoBehaviour
     {
@@ -128,6 +128,7 @@ namespace FPSGan
         Transform vent;
         int ventShots;
         string eliteOutcome = "not met";
+        float eliteDamagePlayer, eliteDamageMate, eliteDamageOther;
         int shotsHit;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -207,7 +208,17 @@ namespace FPSGan
                 else if (e.Kind == "gunner") gunnersKilled++;
             };
             DogAI.ParryWindowOpened += OnParryWindow;
-            EliteAI.Woke += e => eliteOutcome = "fighting";
+            EliteAI.Woke += e =>
+            {
+                eliteOutcome = "fighting";
+                // 它掉的血是谁打的：玩家 / 队友 / 别的（油桶、坠毁的无人机）
+                e.Health.DamagedBy += (lost, source) =>
+                {
+                    if (source == player) eliteDamagePlayer += lost;
+                    else if (source != null && source.GetComponent<SquadMate>() != null) eliteDamageMate += lost;
+                    else eliteDamageOther += lost;
+                };
+            };
             EliteAI.Died += e => eliteOutcome = "killed";
             EliteAI.Left += e => eliteOutcome = "retreated";
             SupplyCrate.Opened += c => cratesOpened++;
@@ -754,18 +765,20 @@ namespace FPSGan
             if (player != null)
             {
                 LogStats();
-                var director = Director.AlarmDirector.Instance;
+                var director = Director.AIDirector.Instance;
                 Log($"[BOT] hp={playerHP.currentHP:F0} damageTaken={damageTaken:F0} hitsTaken={hitsTaken} " +
                     $"stimsUsed={(stim != null ? stim.Used : 0)} cratesOpened={cratesOpened} " +
                     $"parryAttempts={parryAttempts} perfectSlams={(melee != null ? melee.PerfectSlams : 0)}");
                 Log($"[BOT] kills={enemiesKilled} (dogs {dogsKilled}, drones {dronesKilled}, gunners {gunnersKilled}) enemiesAlive={EnemyRegistry.All.Count} " +
                     $"empThrown={(grenades != null ? grenades.Thrown : 0)} enemyBullets={EnemyBullet.HitCount}/{EnemyBullet.FiredCount} hit " +
-                    $"waves={(director != null ? director.WaveCount : 0)} waveDogs={(director != null ? director.DogsSpawned : 0)} " +
-                    $"waveDrones={(director != null ? director.DronesSpawned : 0)} waveGunners={(director != null ? director.GunnersSpawned : 0)} " +
-                    $"elite={eliteOutcome} shells={MortarShell.HitCount} hit / {MortarShell.FiredCount} fired (mortar + stomp), rings dodged {mortarsDodged} " +
-                    $"charges={EliteAI.ChargeHitsTotal} hit / {EliteAI.ChargesTotal}, dodged {chargesDodged}, crashes {EliteAI.CrashesTotal} " +
-                    $"cannonBursts={EliteAI.CannonBurstsTotal} stomps={EliteAI.StompsTotal} ventShots={ventShots} " +
                     $"elapsed={Time.time - startTime:F0} s");
+                if (director != null)
+                    Log($"[BOT] director: peaks={director.PeakCount} cards=[{string.Join(",", director.CardHistory)}] trickleGroups={director.TrickleGroups} " +
+                        $"spawned dogs={director.DogsSpawned} drones={director.DronesSpawned} gunners={director.GunnersSpawned}");
+                Log($"[BOT] elite={eliteOutcome} damage: player {eliteDamagePlayer:F0} / mate {eliteDamageMate:F0} / other {eliteDamageOther:F0}; " +
+                    $"shells={MortarShell.HitCount} hit / {MortarShell.FiredCount} fired (mortar + stomp), rings dodged {mortarsDodged} " +
+                    $"charges={EliteAI.ChargeHitsTotal} hit / {EliteAI.ChargesTotal}, dodged {chargesDodged}, crashes {EliteAI.CrashesTotal} " +
+                    $"cannonBursts={EliteAI.CannonBurstsTotal} stomps={EliteAI.StompsTotal} ventShots={ventShots}");
             }
             Log($"[RESULT] {result} {detail}".TrimEnd());
             Flush();

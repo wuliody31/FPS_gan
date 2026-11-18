@@ -32,7 +32,8 @@
 Assets/
   Scenes/Bootstrap.unity           ← 唯一的游戏场景：一个 SceneBuilder 物体 + 它生成的 Generated 子树
   Data/LevelConfig.asset           ← 布局数据（relay / 障碍物 / 巡逻路线 / 无人机路线 / 枪兵路线 / 精英岗位 / 刷怪点 / 补给点 / EMP 拾取点 / 油桶 / 灯）
-  Data/CombatConfig.asset          ← 战斗数值（玩家 / 狗 / 无人机 / 枪兵 / 精英 / 队友 / relay / 警报）
+  Data/CombatConfig.asset          ← 战斗数值（玩家 / 狗 / 无人机 / 枪兵 / 精英 / 队友 / relay / alarm = 威胁点与刷怪的公平规则 /
+                                     director = 节奏、散兵预算、遭遇卡牌组）
   Scripts/Core/                    ← SceneBuilder、LevelConfig、CombatConfig、GameState（阶段 / flags / 失败与重开）、
                                      BlackoutController、DevFlags（开发开关）、AssetRefs
   Scripts/Gameplay/                ← PlayerMotor、Weapon、MeleeSlam、StimPack、SupplyCrate、Health（含 SquadRegistry）、
@@ -42,7 +43,8 @@ Assets/
   Scripts/AI/                      ← DogAI（机器狗）、DroneAI（无人机，不走 NavMesh）、GunnerAI（枪兵：持枪人形，隔着十几米点射）、
                                      EliteAI + EliteVent（精英「破城者」与背部散热口）、EnemySense（三通道侦测的共用实现，枪兵在用）
   Scripts/Squad/SquadMate.cs       ← 队友 AI（指令轮盘 / 掩护位在 M2b）
-  Scripts/Director/AlarmDirector.cs← relay 警报波次：狗 + 无人机 + 枪兵按威胁点混编（M2b 换成完整的 Director）
+  Scripts/Director/AIDirector.cs   ← AI Director（SPEC §6）：压力值 P、build-up / peak / relax 三态机、散兵预算、遭遇卡；
+                                     同时拿着狗 / 无人机 / 枪兵 / 精英四个未激活的模板（刷怪和自检都从这里克隆）
   Scripts/Objectives/RelayObjective.cs
   Scripts/UI/GameHud.cs            ← 占位 HUD（IMGUI）
   Scripts/Audio/GameAudio.cs       ← 代码合成的占位音效
@@ -74,7 +76,7 @@ AgentScripts/                      ← agent 用 `script run` 跑的编辑器脚
 - **视觉**：两种方式：
   1. agent 直接截编辑器 Game 视图（不用进 Play）：`unity command "capture game_view" --output-path Screenshots/xxx.png`，然后读 PNG。多 project 同开时加 `--project-path`。
   2. 运行时截全屏超采样图：Play 时按 F12 / `ScreenshotTool.CaptureNow()` → `Screenshots/shot_<时间戳>_<序号>.png`。
-- **玩法**：`AutoPlayBot` 写 `Autoplay/run_<时间戳>.log`（边跑边落盘）。日志行：`[FPS]` 每 5 s、`[PHASE]` 阶段切换（含潜行被什么打破）、`[CHECKPOINT]` 每切一个 relay、`[AMMO]` 开火数与每分钟消耗、`[SQUAD]` 队友状态、`[RESULT]`（`ALL_RELAYS_CUT` / `LOSE` / `TIMEOUT` / `STUCK`），以后还有 `[DIRECTOR]`（格式见 SPEC §6.5）。另有 `[ALARM]` 警报波次、`[ELITE]` 精英启动 / 召唤 / 撞墙 / 狂暴 / 击杀 / 退场、`[BOT]` 掉血 / 用针 / 弹反 / 击杀统计。bot 走主路径：去下一个可切的 relay，20 m 内看得见的已察觉敌人先打（远处开镜、5 发点射、7 m 内边打边退），到位后按住交互；血 ≤ 50 打针，弹药 ≤ 45 去开补给箱，50% 概率尝试弹反。无人机亮红灯、枪兵的激光指着自己时横着走；站进红圈（迫击炮 / 震地）、精英的冲撞通道、或者被精英的机炮瞄准时，过 0.35 s 的反应时间后冲刺躲开；**不把精英当普通目标**（护甲上每发只有 6 点），但散热口暴露、自己又在它身后看得见散热口时会站住打散热口——这是它唯一打得动精英的办法；到 relay 跟前而精英在 15 m 内时扔 EMP；被 3 只以上的狗围住也扔。对枪兵的交战距离是 32 m（其他敌人 20 m）。切 B、C 的顺序用 `DevSwitch.Order '["BC"]'` / `'["CB"]'` 指定（`'[""]'` = 哪个近先切哪个，**用完改回空**）。水平按"普通玩家"校准：0.4 s 反应、3.5° 瞄准误差、0.15 s 跟枪延迟、吃真实散布，实测命中率约 50%。它不会潜行、不会变向躲扑咬、不用掩体、不会绕背打散热口、不会硬吃一炮把条读完，但有 360° 感知——战绩只说明"主路径走得通、大致有多凶险"，不等于真人难度。**调难度时至少跑 3 局再下结论**，单局方差很大。
+- **玩法**：`AutoPlayBot` 写 `Autoplay/run_<时间戳>.log`（边跑边落盘）。日志行：`[FPS]` 每 5 s、`[PHASE]` 阶段切换（含潜行被什么打破）、`[CHECKPOINT]` 每切一个 relay、`[AMMO]` 开火数与每分钟消耗、`[SQUAD]` 队友状态、`[RESULT]`（`ALL_RELAYS_CUT` / `LOSE` / `TIMEOUT` / `STUCK`）。`[DIRECTOR]`：每 5 s 一行采样（状态、P 及四项、cap、已察觉威胁点 / 硬上限、flags、当前的卡），另有状态切换、预兆、发卡、补散兵各一行（格式见 SPEC §6.8）。另有 `[ELITE]` 精英启动 / 召唤 / 撞墙 / 狂暴 / 击杀 / 退场、`[BOT]` 掉血 / 用针 / 弹反 / 击杀统计 / Director 小结（peak 数、发过的卡、散兵组数）/ 精英掉的血是谁打的。bot 走主路径：去下一个可切的 relay，20 m 内看得见的已察觉敌人先打（远处开镜、5 发点射、7 m 内边打边退），到位后按住交互；血 ≤ 50 打针，弹药 ≤ 45 去开补给箱，50% 概率尝试弹反。无人机亮红灯、枪兵的激光指着自己时横着走；站进红圈（迫击炮 / 震地）、精英的冲撞通道、或者被精英的机炮瞄准时，过 0.35 s 的反应时间后冲刺躲开；**不把精英当普通目标**（护甲上每发只有 6 点），但散热口暴露、自己又在它身后看得见散热口时会站住打散热口——这是它唯一打得动精英的办法；到 relay 跟前而精英在 15 m 内时扔 EMP；被 3 只以上的狗围住也扔。对枪兵的交战距离是 32 m（其他敌人 20 m）。切 B、C 的顺序用 `DevSwitch.Order '["BC"]'` / `'["CB"]'` 指定（`'[""]'` = 哪个近先切哪个，**用完改回空**）。水平按"普通玩家"校准：0.4 s 反应、3.5° 瞄准误差、0.15 s 跟枪延迟、吃真实散布，实测命中率约 50%。它不会潜行、不会变向躲扑咬、不用掩体、不会绕背打散热口、不会硬吃一炮把条读完，但有 360° 感知——战绩只说明"主路径走得通、大致有多凶险"，不等于真人难度。**调难度时至少跑 3 局再下结论**，单局方差很大。
 - **开发开关**集中在 `FPSGan.Core.DevFlags`（存 EditorPrefs，跨 Play / 域重载保持；别用静态字段，会被域重载重置）。自检和 bot 不能同时开。**任一开着时游戏不读真实键鼠**（否则旁边有人用电脑、点一下鼠标就会开火，测试结果作废），也不锁鼠标。agent 用脚本切换，**每跑完一组立刻两个都关掉**（单独一条命令，不要等到"收工前"，也不要和别的步骤串在一条命令里），否则用户手动进 Play Mode 时是 bot 在开车、按键没反应：
   ```
   unity command "script run" --file AgentScripts/DevSwitch.cs --entry DevSwitch.Set --args '[true, false]'   # [自检, bot]
@@ -83,15 +85,15 @@ AgentScripts/                      ← agent 用 `script run` 跑的编辑器脚
 - **脚本批量作业**：`unity command "script run" --file AgentScripts/Xxx.cs --entry Xxx.Entry`。`AgentScripts/` 放在 Assets 外（不触发导入），相对路径按项目根解析。常驻的几份：
   - `BakeNav.cs`（`BakeNav.Run`）：重建 Bootstrap 场景里的 `Generated` 子树 + 烘焙 NavMesh + 保存。只动 `Generated`；Play Mode 中、或当前打开的是别的场景且有未保存改动时会拒绝执行。`CombatConfig.asset` 不存在时按代码默认值新建，已存在不覆盖。改了 SceneBuilder 或 LevelConfig 之后跑它。
   - `Scaffold.cs`：`LevelData.ApplyToAsset` 用脚本里的布局数据覆盖 `LevelConfig.asset`；`Scaffold.Create` 是从零建场景用的，**会新建并覆盖 Bootstrap.unity，场景里有手摆内容后不要再跑**。
-  - `Tune.cs`：`Tune.Get '["dog.chaseSpeed"]'` / `Tune.Set '["dog.chaseSpeed", 9.5]'` / `Tune.SetWaves '[6, 5, 6]'`（每波几只狗）/ `Tune.SetDroneWaves '[0, 2, 2]'`（无人机）/ `Tune.SetGunnerWaves '[1, 1, 2]'`（枪兵）/ `Tune.ResetGroup '["dog"]'`，读改 `CombatConfig.asset` 的单个数值。组名：player / dog / drone / gunner / elite / mate / relay / alarm。
+  - `Tune.cs`：`Tune.Get '["dog.chaseSpeed"]'` / `Tune.Set '["dog.chaseSpeed", 9.5]'` / `Tune.SetCapBase '[4, 6, 8, 10]'`（散兵预算的基数）/ `Tune.Cards`（列出遭遇卡牌组；改牌组在 Inspector 里改 `director.cards`）/ `Tune.ResetGroup '["dog"]'`，读改 `CombatConfig.asset` 的单个数值。组名：player / dog / drone / gunner / elite / mate / relay / alarm / director。
   - `DevSwitch.cs`：`Set '[自检, bot]'`、`Mute '[true]'`（静音）、`Order '["BC"]'`（bot 切 B、C 的顺序）、`Get`。`VerifyScene.cs`：`Run` 列出当前场景里脚本丢失的组件和各玩法组件的数量，重建场景后跑。`SetQuality.cs`：按名字切画质档。`FrameView.cs`：`Run` 斜俯视 / `Top` 正俯视，对准 Scene 视图后截图。`CheckSpread.cs`：散布数值检查。
 - **写文件**：C# 文件用 Write / Edit 工具写。一条 Bash 命令太长（比如塞了多个大 heredoc）会被截断，整条命令解析失败，一个文件都不会写出来。小范围批量改用 `python - <<'EOF'` 做带 `assert s.count(old)==1` 的字符串替换，一条命令别超过约 60 行。
 - **输入**：工程只启用新 Input System（`activeInputHandler=1`），legacy `Input.GetKeyDown` 运行时会抛异常，一律用 `Keyboard.current`。
 - **Play Mode 测试纪律**：
   - 游戏内自检写在 `Assets/Scripts/Dev/DevSelfTest.cs`（`[RuntimeInitializeOnLoadMethod]` 自动挂载，菜单 `FPSGan/Dev/Enable Self Test` 开关），结果打到 Console 搜 `[SELFTEST]`，**不要在 Play Mode 里用 `script run` 驱动运行中对象**——它引起的编译重载会把 Play Mode 踢掉。
-  - **自检平时保持关闭**（EditorPrefs `FPSGan.DevSelfTest`）：它会传送玩家、造狗、切断 relay、最后杀死玩家并重开一局，开着的话手动试玩会被打乱。agent 跑自检前打开，跑完关掉。整套约 110 s，跑完打印 `[SELFTEST] DONE`；每行都写了期望值。
+  - **自检平时保持关闭**（EditorPrefs `FPSGan.DevSelfTest`）：它会传送玩家、造狗、切断 relay、最后杀死玩家并重开一局，开着的话手动试玩会被打乱。agent 跑自检前打开，跑完关掉。整套约 3.5 分钟，跑完打印 `[SELFTEST] DONE`；每行都写了期望值。
   - 自检走的是 `FireAt` / `DebugSlamNow` / `DebugExecuteNow` / `DebugHold` / `ExternalHold` / `ExternalAim` / `TryUse` / `TryOpen` 这些代码入口，**不覆盖真实按键路径**（左键 / 右键 / V / H / 按住 E / R / F5），按键手感要人工试。
-  - 探针之间要互相隔离：除了"出生点"探针，其余都不用场景里的巡逻狗 / 无人机 / 精英（开头就整体禁用），而是用 `AlarmDirector.Instance` 上的 `dogTemplate` / `droneTemplate` / `eliteTemplate` 在测试区现造、用完 `ClearEnemies()`；测狗时禁用队友（否则狗没扑到就被打死）。用 `SetActive(false)` 整体禁用，只关脚本的话 NavMeshAgent 还会走。敌人自己带定时行为的（精英启动 8 s 后召唤），探针要先把它推迟掉，不然会落进后面的步骤里。
+  - 探针之间要互相隔离：除了"出生点"探针，其余都不用场景里的巡逻狗 / 无人机 / 精英（开头就整体禁用），而是用 `AIDirector.Instance` 上的 `dogTemplate` / `droneTemplate` / `gunnerTemplate` / `eliteTemplate` 在测试区现造、用完 `ClearEnemies()`；测狗时禁用队友（否则狗没扑到就被打死）。用 `SetActive(false)` 整体禁用，只关脚本的话 NavMeshAgent 还会走。敌人自己带定时行为的（精英启动 8 s 后召唤），探针要先把它推迟掉，不然会落进后面的步骤里。**Director 在自检开头就被冻住**（`DebugFreeze(true)`：不采样、不发卡、不补散兵），否则潜行一被打破它就开始刷怪；要看它的探针（`AlarmProbe` / `DirectorProbe`）自己解冻、用完再冻上。
   - 改了玩家姿态（蹲 / 跑）之后要 `yield` 两帧再做依赖它的事：姿态要等 `PlayerMotor` 下一次 Update 才写进 `SquadNoise`。
   - 采样"峰值"类的量（扩散、后坐力、是否进入过某状态）要逐帧采，不能只在某一刻看一眼。
   - **不开自检 / bot 进 Play Mode 检查时先 `DevSwitch.Mute '[true]'`**（否则电脑会突然出声），看完改回 `false`。这种模式下游戏会读真实键鼠，保持很短（几秒）。

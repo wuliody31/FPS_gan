@@ -8,11 +8,10 @@ using FPSGan.Core;
 /// 读 / 改 CombatConfig.asset 里的单个数值，不动其他字段（所以不会冲掉用户在 Inspector 里的手调）。
 ///   script run --file AgentScripts/Tune.cs --entry Tune.Get --args '["dog.chaseSpeed"]'
 ///   script run --file AgentScripts/Tune.cs --entry Tune.Set --args '["dog.chaseSpeed", 8.5]'
-///   script run --file AgentScripts/Tune.cs --entry Tune.SetWaves --args '[4, 5, 6]'        # 每波几只狗
-///   script run --file AgentScripts/Tune.cs --entry Tune.SetDroneWaves --args '[0, 2, 2]'   # 每波几架无人机
-///   script run --file AgentScripts/Tune.cs --entry Tune.SetGunnerWaves --args '[1, 2, 3]'  # 每波几名枪兵
+///   script run --file AgentScripts/Tune.cs --entry Tune.SetCapBase --args '[4, 6, 8, 10]'  # 散兵预算的基数（已切 0 / 1 / 2 / 3 个 relay）
+///   script run --file AgentScripts/Tune.cs --entry Tune.Cards                              # 列出遭遇卡牌组
 ///   script run --file AgentScripts/Tune.cs --entry Tune.ResetGroup --args '["dog"]'   # 把一整组恢复成代码里的初始值
-/// 路径是"组.字段"，组为 player / dog / drone / elite / gunner / mate / relay / alarm。改完资产后，把 CombatConfig.cs 里的初始值也改成一样的。
+/// 路径是"组.字段"，组为 player / dog / drone / elite / gunner / mate / relay / alarm / director。改完资产后，把 CombatConfig.cs 里的初始值也改成一样的。
 /// Play 途中改也立即生效（运行中的角色每帧读资产）。
 /// </summary>
 public static class Tune
@@ -61,37 +60,29 @@ public static class Tune
                $"{System.Convert.ToString(field.GetValue(group), CultureInfo.InvariantCulture)}";
     }
 
-    public static string SetWaves(int first, int second, int third)
+    /// <summary>散兵预算的基数：已切 0 / 1 / 2 / 3 个 relay 时各是多少威胁点。</summary>
+    public static string SetCapBase(int cut0, int cut1, int cut2, int cut3)
     {
         var cfg = Load();
         if (cfg == null) return "FAIL: CombatConfig.asset not found";
-        string before = string.Join(", ", cfg.alarm.dogsByRelaysCut);
-        cfg.alarm.dogsByRelaysCut = new[] { first, second, third };
+        string before = string.Join(", ", cfg.director.capBase);
+        cfg.director.capBase = new[] { cut0, cut1, cut2, cut3 };
         EditorUtility.SetDirty(cfg);
         AssetDatabase.SaveAssets();
-        return $"alarm.dogsByRelaysCut: [{before}] -> [{first}, {second}, {third}]";
+        return $"director.capBase: [{before}] -> [{cut0}, {cut1}, {cut2}, {cut3}]";
     }
 
-    public static string SetDroneWaves(int first, int second, int third)
+    /// <summary>列出牌组：每张卡的 id、内容和威胁点。改牌组在 Inspector 里改 CombatConfig.asset 的 director.cards。</summary>
+    public static string Cards()
     {
         var cfg = Load();
         if (cfg == null) return "FAIL: CombatConfig.asset not found";
-        string before = string.Join(", ", cfg.alarm.dronesByRelaysCut);
-        cfg.alarm.dronesByRelaysCut = new[] { first, second, third };
-        EditorUtility.SetDirty(cfg);
-        AssetDatabase.SaveAssets();
-        return $"alarm.dronesByRelaysCut: [{before}] -> [{first}, {second}, {third}]";
-    }
-
-    public static string SetGunnerWaves(int first, int second, int third)
-    {
-        var cfg = Load();
-        if (cfg == null) return "FAIL: CombatConfig.asset not found";
-        string before = string.Join(", ", cfg.alarm.gunnersByRelaysCut);
-        cfg.alarm.gunnersByRelaysCut = new[] { first, second, third };
-        EditorUtility.SetDirty(cfg);
-        AssetDatabase.SaveAssets();
-        return $"alarm.gunnersByRelaysCut: [{before}] -> [{first}, {second}, {third}]";
+        var a = cfg.alarm;
+        var parts = new System.Collections.Generic.List<string>();
+        foreach (var c in cfg.director.cards)
+            parts.Add($"{c.id}: {c.dogs} dogs + {c.drones} drones + {c.gunners} gunners = " +
+                      $"{c.dogs * a.dogThreat + c.drones * a.droneThreat + c.gunners * a.gunnerThreat} pts{(c.blackoutOnly ? " (blackout only)" : "")}");
+        return string.Join(" | ", parts);
     }
 
     public static string ResetGroup(string group)

@@ -164,6 +164,14 @@ namespace FPSGan.Gameplay
 
         public void AddReserveAmmo(int amount) => Reserve += Mathf.Max(0, amount);
 
+        /// <summary>测试用：直接设定弹匣和备弹（Director 的"低弹药"探针）。</summary>
+        public void DebugSetAmmo(int mag, int reserve)
+        {
+            IsReloading = false;
+            MagAmmo = Mathf.Clamp(mag, 0, T.magSize);
+            Reserve = Mathf.Max(0, reserve);
+        }
+
         /// <summary>补给箱：弹匣和备弹都补满。返回补了多少发。</summary>
         public int RefillAll()
         {

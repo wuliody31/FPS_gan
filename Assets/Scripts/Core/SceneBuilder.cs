@@ -497,7 +497,7 @@ namespace FPSGan.Core
         {
             var go = new GameObject("Director");
             go.transform.SetParent(root, false);
-            var alarm = go.AddComponent<Director.AlarmDirector>();
+            var alarm = go.AddComponent<Director.AIDirector>();
             alarm.config = combat;
             alarm.spawnPoints = config.enemySpawnPoints.Select(p => p.position).ToArray();
 

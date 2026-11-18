@@ -96,8 +96,8 @@ namespace FPSGan.Audio
             LootCrate.Taken += OnLoot;
             SquadMate.Fired += OnMateFired;
             ExplosiveBarrel.Detonated += OnExplosion;
-            AlarmDirector.TellStarted += OnTell;
-            AlarmDirector.WaveSpawned += OnWave;
+            AIDirector.TellStarted += OnTell;
+            AIDirector.WaveSpawned += OnWave;
             RelayObjective.Completed += OnRelayDone;
             RelayObjective.Interrupted += OnInterrupted;
             SupplyCrate.Opened += OnSupply;
@@ -127,8 +127,8 @@ namespace FPSGan.Audio
             LootCrate.Taken -= OnLoot;
             SquadMate.Fired -= OnMateFired;
             ExplosiveBarrel.Detonated -= OnExplosion;
-            AlarmDirector.TellStarted -= OnTell;
-            AlarmDirector.WaveSpawned -= OnWave;
+            AIDirector.TellStarted -= OnTell;
+            AIDirector.WaveSpawned -= OnWave;
             RelayObjective.Completed -= OnRelayDone;
             RelayObjective.Interrupted -= OnInterrupted;
             SupplyCrate.Opened -= OnSupply;
@@ -185,7 +185,7 @@ namespace FPSGan.Audio
             droneHum.pitch = Mathf.MoveTowards(droneHum.pitch, droneHunting ? 1.3f : 1f, dt);
 
             // 预兆：环境音骤然静默
-            var ad = AlarmDirector.Instance;
+            var ad = AIDirector.Instance;
             bool tell = ad != null && ad.TellRemaining > 0f;
             ambience.volume = Mathf.MoveTowards(ambience.volume, tell ? 0f : 0.25f, dt * (tell ? 2f : 0.3f));
         }

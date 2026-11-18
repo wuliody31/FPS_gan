@@ -197,6 +197,7 @@ MonoBehaviour:
     chargeCooldown: 11
     chargeCooldownEnraged: 7
     chargeFirstDelay: 6
+    chargeRetryDelay: 3
     cannonRange: 40
     cannonArcDeg: 75
     cannonAimTime: 0.7
@@ -287,15 +288,84 @@ MonoBehaviour:
     interruptSeconds: 1
   alarm:
     tellSeconds: 3
-    dogsByRelaysCut: 060000000500000006000000
-    dronesByRelaysCut: 000000000200000002000000
-    gunnersByRelaysCut: 010000000100000002000000
     dogThreat: 2
     droneThreat: 3
     gunnerThreat: 3
     maxAwareThreat: 16
     eliteCapMultiplier: 0.3
-    holdReinforcementsBelowHP: 0.4
     spawnMinDistance: 15
     spawnMaxDistanceFromRelay: 60
     investigateRadius: 40
+  director:
+    sampleInterval: 5
+    window: 20
+    weightLoss: 0.4
+    weightLowAmmo: 0.25
+    weightDowned: 0.2
+    weightNoSupply: 0.15
+    lossFullAt: 0.5
+    lowAmmoBelow: 0.3
+    noSupplySeconds: 120
+    buildUpMax: 60
+    buildUpPeakBelowP: 0.65
+    relaxMinBeforePeak: 10
+    peakTimeout: 45
+    peakExitAtP: 0.8
+    relaxMin: 20
+    relaxExitBelowP: 0.5
+    relaxMax: 40
+    capBase: 0400000006000000080000000a000000
+    buildUpStart: 1
+    buildUpEnd: 1.2
+    peakFactor: 0.4
+    relaxFactor: 0.2
+    pauseSpawnsAtP: 0.8
+    checkInterval: 2
+    groupCooldown: 12
+    trickleDogWeight: 0.6
+    trickleGunnerWeight: 0.25
+    trickleDroneWeight: 0.15
+    cards:
+    - id: dog_pack
+      title: "\u72D7\u7FA4"
+      dogs: 3
+      drones: 0
+      gunners: 0
+      blackoutOnly: 0
+    - id: dog_rush
+      title: "\u72D7\u6F6E"
+      dogs: 5
+      drones: 0
+      gunners: 0
+      blackoutOnly: 0
+    - id: twin_dive
+      title: "\u53CC\u673A\u4FEF\u51B2"
+      dogs: 0
+      drones: 2
+      gunners: 0
+      blackoutOnly: 0
+    - id: pincer
+      title: "\u5939\u51FB"
+      dogs: 3
+      drones: 1
+      gunners: 0
+      blackoutOnly: 0
+    - id: suppress
+      title: "\u538B\u5236"
+      dogs: 0
+      drones: 1
+      gunners: 2
+      blackoutOnly: 0
+    - id: fire_team
+      title: "\u706B\u529B\u7EC4"
+      dogs: 2
+      drones: 0
+      gunners: 2
+      blackoutOnly: 0
+    unseenBonus: 1.5
+    lowPressureBelow: 0.35
+    bigCardThreat: 9
+    bigCardBonus: 1.5
+    highPressureAt: 0.5
+    smallCardThreat: 6
+    smallCardBonus: 1.5

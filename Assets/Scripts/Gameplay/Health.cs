@@ -22,6 +22,8 @@ namespace FPSGan.Gameplay
         public System.Action<float, float> Damaged;  // (damage, remaining)
         /// <summary>(伤害, 攻击来源的位置)。HUD 的受伤方向提示用。</summary>
         public System.Action<float, Vector3> DamagedFrom;
+        /// <summary>(实际掉的血, 是谁打的；可能为 null)。统计"这只怪是谁打掉的"用。</summary>
+        public System.Action<float, GameObject> DamagedBy;
         public System.Action<float> Healed;
         public System.Action Died;
 
@@ -30,9 +32,11 @@ namespace FPSGan.Gameplay
         public void TakeDamage(float amount, Vector3 hitPoint, Vector3 hitNormal, GameObject source)
         {
             if (IsDead) return;
+            float before = currentHP;
             currentHP -= amount;
             Damaged?.Invoke(amount, currentHP);
             DamagedFrom?.Invoke(amount, source != null ? source.transform.position : hitPoint);
+            DamagedBy?.Invoke(Mathf.Min(amount, before), source);
             if (currentHP <= 0f)
             {
                 currentHP = 0f;

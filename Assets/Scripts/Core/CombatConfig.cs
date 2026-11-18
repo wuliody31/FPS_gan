@@ -19,6 +19,7 @@ namespace FPSGan.Core
         public MateTuning mate = new MateTuning();
         public RelayTuning relay = new RelayTuning();
         public AlarmTuning alarm = new AlarmTuning();
+        public DirectorTuning director = new DirectorTuning();
     }
 
     /// <summary>玩家（SPEC §5.1、§7.5）。</summary>
@@ -550,7 +551,7 @@ namespace FPSGan.Core
         public float interruptSeconds = 1f;
     }
 
-    /// <summary>relay 警报波次。是 M2b Director 的 peak 的前身：同样的预兆与公平规则（SPEC §6.4）。</summary>
+    /// <summary>刷怪的公共规则：预兆、威胁点、硬上限、公平距离（SPEC §6.3、§6.4）。节奏和内容归 DirectorTuning。</summary>
     [Serializable]
     public class AlarmTuning
     {
@@ -558,29 +559,131 @@ namespace FPSGan.Core
 
         [Tooltip("预兆时长（SPEC §6.4：每次 peak 前 3 s）")]
         public float tellSeconds = 3f;
-        [Tooltip("按\"已切断的 relay 数\"取：第 1 / 2 / 3 个 relay 的波次有几只狗。v0.6 是 6 / 5 / 7；v0.7 加入枪兵后狗略减，整波的总数是增加的")]
-        public int[] dogsByRelaysCut = { 6, 5, 6 };
-        [Tooltip("同上，这一波有几架无人机。A 之后才有（alert：无人机上限 +50%）")]
-        public int[] dronesByRelaysCut = { 0, 2, 2 };
-        [Tooltip("同上，这一波有几名枪兵。整波合计 7 / 8 / 10 个敌人（v0.6 是 6 / 7 / 9）。试过 8 / 10 / 13：bot 3 局全部在第一波阵亡，用户要求调回适中")]
-        public int[] gunnersByRelaysCut = { 1, 1, 2 };
         [Tooltip("威胁点（SPEC §6.3）：一只狗占几点")]
         public int dogThreat = 2;
         [Tooltip("一架无人机占几点")]
         public int droneThreat = 3;
         [Tooltip("一名枪兵占几点。远程敌人和无人机同价")]
         public int gunnerThreat = 3;
-        [Tooltip("已察觉的敌人合计威胁点的硬上限（SPEC §6.3）；超出的增援排队。v0.6 是 14，试过 18，定在 16")]
+        [Tooltip("已察觉的敌人合计威胁点的硬上限（SPEC §6.3）：散兵的 Cap 与它取小，遭遇卡要整张放得下才发。v0.6 是 14，试过 18，定在 16")]
         public int maxAwareThreat = 16;
         [Tooltip("精英在场（已启动、还没退场）时，上限乘以这个倍率（SPEC §6.2）：16 × 0.3 ≈ 5 点，同时最多两只狗，或一只狗加一个远程")]
         [Range(0f, 1f)] public float eliteCapMultiplier = 0.3f;
-        [Tooltip("安全阀（SPEC §6.3：小队太狼狈时暂停刷怪）：玩家血量低于这个比例、或有队友倒下时，排队的增援先不刷")]
-        [Range(0f, 1f)] public float holdReinforcementsBelowHP = 0.4f;
         [Tooltip("不在任何小队成员这个距离内刷怪（SPEC §6.4）")]
         public float spawnMinDistance = 15f;
         [Tooltip("只用离 relay 这么近的刷怪点")]
         public float spawnMaxDistanceFromRelay = 60f;
         [Tooltip("警报响起时，这个距离内还没察觉的巡逻单位赶往这个 relay 搜索。70 时在 A 读条会把 B、C 区的巡逻单位全部引过来（各区离 A 都在 70 m 内）：A 点一次要打全图的巡逻兵，B、C 反倒空了。40 = 只惊动本区的")]
         public float investigateRadius = 40f;
+    }
+
+    /// <summary>
+    /// 一张遭遇卡（SPEC §6.6）：peak 开始时 Director 从牌组里抽一张，把上面的敌人一次刷出来。
+    /// 牌组就是 CombatConfig.director.cards 这个列表：在 Inspector 里加一项就是加一张卡，不用改代码。
+    /// </summary>
+    [Serializable]
+    public class EncounterCard
+    {
+        [Tooltip("日志里用的名字（英文，Console 里中文是乱码）")]
+        public string id = "card";
+        [Tooltip("HUD 上显示的名字")]
+        public string title = "遭遇";
+        public int dogs;
+        public int drones;
+        public int gunners;
+        [Tooltip("只有断电之后才会抽到（暗伏）")]
+        public bool blackoutOnly;
+
+        public EncounterCard() { }
+
+        public EncounterCard(string id, string title, int dogs, int drones, int gunners)
+        {
+            this.id = id;
+            this.title = title;
+            this.dogs = dogs;
+            this.drones = drones;
+            this.gunners = gunners;
+        }
+    }
+
+    /// <summary>AI Director（SPEC §6）：读小队有多狼狈（压力值 P），编排 build-up → peak → relax 的节奏。只调预算和节奏，不直接扣血、不传送敌人。</summary>
+    [Serializable]
+    public class DirectorTuning
+    {
+        public static readonly DirectorTuning Default = new DirectorTuning();
+
+        [Header("压力值 P = 失血·a + 低弹药·b + 倒地·c + 断补给·d（SPEC §6.1）")]
+        [Tooltip("每隔多久采样一次，同时往日志里写一行 [DIRECTOR]")]
+        public float sampleInterval = 5f;
+        [Tooltip("a 项只看最近这么多秒里掉的血")]
+        public float window = 20f;
+        public float weightLoss = 0.40f;
+        public float weightLowAmmo = 0.25f;
+        public float weightDowned = 0.20f;
+        public float weightNoSupply = 0.15f;
+        [Tooltip("窗口内掉的血达到小队满血总和的这个比例，a 项就是 1")]
+        public float lossFullAt = 0.5f;
+        [Tooltip("弹药低于满额的这个比例算低弹药")]
+        public float lowAmmoBelow = 0.3f;
+        [Tooltip("这么多秒没拿到任何补给，d 项就是 1")]
+        public float noSupplySeconds = 120f;
+
+        [Header("三态机（SPEC §6.2）")]
+        [Tooltip("build-up 满这么久、而且 P 低于下面的值，就自己进 peak（没人碰 relay 也会有遭遇）")]
+        public float buildUpMax = 60f;
+        public float buildUpPeakBelowP = 0.65f;
+        [Tooltip("relax 的头这么多秒里出现的触发点不算数：等喘息期再读条是一个可以利用的时机")]
+        public float relaxMinBeforePeak = 10f;
+        [Tooltip("peak 最长持续多久")]
+        public float peakTimeout = 45f;
+        [Tooltip("P 到这个值，peak 立刻结束（紧急退出）")]
+        public float peakExitAtP = 0.8f;
+        [Tooltip("relax 满这么久而且 P 低于下面的值，回到 build-up")]
+        public float relaxMin = 20f;
+        public float relaxExitBelowP = 0.5f;
+        [Tooltip("relax 最长这么久，到点不管 P 多少都回到 build-up")]
+        public float relaxMax = 40f;
+
+        [Header("散兵预算（SPEC §6.3）：Cap = capBase[已切 relay 数] × 状态系数 × 压力系数，再和硬上限取小")]
+        [Tooltip("SPEC v0.4 写的是 6 / 8 / 10 / 12（当时硬上限 14、没有枪兵）。按用户的「数量适中」取小一档：两次遭遇之间身边大约常驻 2 / 3 / 4 只狗的量")]
+        public int[] capBase = { 4, 6, 8, 10 };
+        [Tooltip("build-up 的状态系数从这个值线性涨到下一个值")]
+        public float buildUpStart = 1.0f;
+        public float buildUpEnd = 1.2f;
+        [Tooltip("peak 期间散兵让位给遭遇卡")]
+        public float peakFactor = 0.4f;
+        public float relaxFactor = 0.2f;
+        [Tooltip("P 到这个值就暂停新增刷怪（已经刷出来的不会消失）")]
+        public float pauseSpawnsAtP = 0.8f;
+        [Tooltip("每隔多久看一次要不要补散兵 / 有没有卡放得下")]
+        public float checkInterval = 2f;
+        [Tooltip("补了一组散兵之后，至少隔这么久才补下一组。SPEC 没有这一条：只按「每 2 s 低于 Cap 就补」的话，杀得越快刷得越快，弹药撑不住")]
+        public float groupCooldown = 12f;
+        [Tooltip("补散兵时选狗 / 枪兵 / 无人机的权重（无人机要 A 切断之后才有）")]
+        public float trickleDogWeight = 0.6f;
+        public float trickleGunnerWeight = 0.25f;
+        public float trickleDroneWeight = 0.15f;
+
+        [Header("遭遇卡（SPEC §6.6）")]
+        [Tooltip("牌组。卡的威胁点 = 狗 × 2 + 无人机 × 3 + 枪兵 × 3；要整张放得进「硬上限 − 场上已察觉的威胁点」才会被抽到")]
+        public EncounterCard[] cards =
+        {
+            new EncounterCard("dog_pack", "狗群", 3, 0, 0),
+            new EncounterCard("dog_rush", "狗潮", 5, 0, 0),
+            new EncounterCard("twin_dive", "双机俯冲", 0, 2, 0),
+            new EncounterCard("pincer", "夹击", 3, 1, 0),
+            new EncounterCard("suppress", "压制", 0, 1, 2),
+            new EncounterCard("fire_team", "火力组", 2, 0, 2),
+        };
+        [Tooltip("本局还没出现过的卡，权重乘这个数")]
+        public float unseenBonus = 1.5f;
+        [Tooltip("P 低于这个值时，大卡（威胁点 ≥ bigCardThreat）的权重乘 bigCardBonus")]
+        public float lowPressureBelow = 0.35f;
+        public int bigCardThreat = 9;
+        public float bigCardBonus = 1.5f;
+        [Tooltip("P 不低于这个值时，小卡（威胁点 ≤ smallCardThreat）的权重乘 smallCardBonus")]
+        public float highPressureAt = 0.5f;
+        public int smallCardThreat = 6;
+        public float smallCardBonus = 1.5f;
     }
 }

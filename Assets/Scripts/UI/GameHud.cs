@@ -52,13 +52,13 @@ namespace FPSGan.UI
 
         void OnEnable()
         {
-            AlarmDirector.WaveSpawned += OnWaveSpawned;
+            AIDirector.WaveSpawned += OnWaveSpawned;
             RelayObjective.Interrupted += OnInterrupted;
         }
 
         void OnDisable()
         {
-            AlarmDirector.WaveSpawned -= OnWaveSpawned;
+            AIDirector.WaveSpawned -= OnWaveSpawned;
             RelayObjective.Interrupted -= OnInterrupted;
             if (hp != null) hp.DamagedFrom -= OnDamaged;
             if (GameState.Instance != null) GameState.Instance.PhaseChanged -= OnPhase;
@@ -416,11 +416,13 @@ namespace FPSGan.UI
 
         void DrawAlarm()
         {
-            var ad = AlarmDirector.Instance;
-            if (ad != null && ad.TellRemaining > 0f)
+            var ad = AIDirector.Instance;
+            if (ad != null && ad.TellRemaining > 0f && ad.State == AIDirector.DirectorState.Peak)
             {
+                // 预兆（SPEC §6.4）：读 relay 拉响的警报，或者 Director 自己发起的一次遭遇
                 var col = new Color(1f, 0.25f, 0.2f, 0.65f + 0.35f * Mathf.Sin(Time.time * 16f));
-                Label(new Rect(0f, 150f, vw, 44f), $"警报已触发 — 增援 {Mathf.CeilToInt(ad.TellRemaining)} 秒后抵达", 34, col, TextAnchor.UpperCenter);
+                string what = ad.StateReason.StartsWith("relay") ? "警报已触发" : "有动静";
+                Label(new Rect(0f, 150f, vw, 44f), $"{what} — 敌人 {Mathf.CeilToInt(ad.TellRemaining)} 秒后抵达", 34, col, TextAnchor.UpperCenter);
             }
             else if (Time.time < waveBannerUntil)
             {

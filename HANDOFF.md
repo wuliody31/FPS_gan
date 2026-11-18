@@ -4,16 +4,16 @@
 > 每到一个检查点（编译通过 / 场景重建 / 自检全绿 / bot 跑完 / 提交）就更新 §0 和 §3 并提交。
 > 配套文件：`CLAUDE.md`（铁律、场景生成流程、反馈闭环、工具链用法）、`SPEC.md`（设计，当前 v0.7 待确认）、`立项卡.md`。
 
-## 0. 现状（最后更新：2026-11-17 15:45，第 9 次存档＝试玩反馈的三点全部做完，开始 M2b）
+## 0. 现状（最后更新：2026-11-18 10:40，第 10 次存档＝M2b-1（Director v2）完成）
 
 | 项 | 值 |
 |---|---|
 | 当前分支 | 反馈的改动提交在 `m2a`；M2b 在 `m2b` 分支上做（从 `m2a` 切出）。**都没有合并进 `main`**（用户没有明确说合并） |
-| HEAD | 本次提交：试玩反馈（二）精英加强。上一个是 `6905b92` 试玩反馈（一） |
+| HEAD | 本次提交：M2b-1 AI Director（在 `m2b` 上）。`m2a` 的最后一个提交是 `2756303` 试玩反馈（二）精英加强 |
 | 工作区 | 干净 |
 | 稳定版本 | `main`，标签 `m1.5-accepted`：M1 + 紧张感 / 难度一轮 + 试玩反馈调整，用户已确认 |
-| 正在做 | 用户 2026-11-17 的反馈（队友削弱 / 枪兵 / 数量适中 / 精英加强）已全部完成并验证。**下一步是 §3 第 10 条：M2b-1（Director v2）** |
-| Unity 编辑器 | 开着；每跑完一组 `selfTest=False autoPlay=False`，bot 顺序用完改回 `nearest` |
+| 正在做 | **M2b**（六步，分解在 §3 第 10 条）。M2b-1（Director v2）已完成。**下一步是 M2b-2（手电与暗处）** |
+| Unity 编辑器 | 开着（2026-11-17 19:31 被正常关闭过，11-18 10:20 我按 §5 重开的）；`selfTest=False autoPlay=False order=nearest` |
 | 画质档 | Performant |
 
 用户 2026-11-16 的两条指示：① 试玩反馈（狗伤害偏高、开镜和后坐力不明显、弹反来不及）→ 已改，用户答复"可以接受，保留改动"；② "继续做下一步" → 即 M2a，范围按 SPEC §13，没有另外约定。
@@ -89,15 +89,13 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
 - [x] 9. 6–8 的验收：自检 56 行全部符合期望；bot 新精英 7 局（B→C 3 局、C→B 4 局）6 局通关、1 局阵亡，整局掉血 54–236，帧率中位数 112–119；SPEC 升 v0.7、CLAUDE.md 已更新。
   - **留给后面的**：精英掉的血里玩家 / 队友 / 油桶各占多少没有量（`Health` 的事件不带来源）。有两局 bot 只打了 2–3 发散热口精英还是死了。M2b-1 里给 bot 日志加伤害归属。
 - [ ] 10. **进入 M2b**：`git switch -c m2b`（从 `m2a`，不合并 `main`）。SPEC §13 的 M2b 很大，拆成六步，一步一个提交；退出标准是"Director 日志出现完整三态循环，且出现 ≥ 4 种遭遇卡"，所以先做 M2b-1。
-  - [ ] **M2b-1 Director v2 核心**（SPEC §6.1–§6.6）：新类 `FPSGan.Director.Director`，取代 `AlarmDirector` 的"固定一波"。
-    - 压力值 P = 0.40·a + 0.25·b + 0.20·c + 0.15·d，每 5 s 采样、滚动 20 s 窗口（a 失血、b 低弹药成员数、c 倒地 / 死亡成员数、d 距上次补给的秒数 ÷ 120）。数值放 `CombatConfig.director`（新的 `DirectorTuning`）。
-    - 三态机 build-up / peak / relax，转换条件照 §6.2 的表；潜行阶段冻结（§4.1 步骤 0）。
-    - 散兵预算：`Cap = Cap_base[已切 relay 数] × M_state × (1 − 0.5·clamp((P − 0.5)/0.3, 0, 1))`，与硬上限取小；每 2 s 低于 Cap 就补一组（狗 2–3 只 / 无人机 1–2 架 / 枪兵 1–2 名）。**SPEC 的 Cap_base = [6, 8, 10, 12] 和硬上限 14 是 v0.4 定的，v0.7 的硬上限已经是 16，枪兵也没进表——照 16 等比放大并在 SPEC 里标"待确认"。**
-    - 遭遇卡：`EncounterCard` ScriptableObject（`Assets/Data/Cards/*.asset`），字段 = 名称、狗 / 无人机 / 枪兵数量、威胁点、是否只在 blackout 可抽。先做 5 张：狗潮、双机俯冲、夹击、压制（先按普通无人机做，压制模式留到后面）、火力组（枪兵 3 + 狗 2，v0.7 新卡）；暗伏要等 M2b-2 的手电。抽取规则照 §6.6（准入、权重、不连抽同一张）。
-    - 预兆 3 s 沿用现有的 HUD 倒计时和音效；peak 的触发点 = relay 读条开始 / 精英启动 / build-up 满 60 s 且 P < 0.65。
-    - 日志：每 5 s 一行 `[DIRECTOR] t=… state=… P=…(a,b,c,d) cap=… alive=… flags=… card=…`，另有状态切换行和抽卡行。写进 Autoplay log。
-    - `AlarmDirector` 保留为模板和刷怪工具的持有者（`SpawnDog / SpawnDrone / SpawnGunner / PickSpawnPoints` 挪成公共方法），波次逻辑交给 Director。自检的 `alarm A / B` 改成对 Director 的探针；新增 `director A–D`（P 的四项、三态转换、抽卡准入、预算自洽）。
-    - 验收：自检全绿；bot 2 局，日志里出现完整的 build-up → peak → relax → build-up，且两局合计 ≥ 4 种卡；存活威胁点 ≤ min(Cap, 硬上限) 逐行可查（SPEC §14 趣味验收 4）。
+  - [x] **M2b-1 Director v2 核心**（SPEC §6.1–§6.6、§6.8；本次提交）。**不要重做。**
+    - 做了什么：`AlarmDirector.cs` 用 `git mv` 改名 `AIDirector.cs`（保住脚本 GUID）并整体重写——压力值 P、build-up / peak / relax、散兵预算、遭遇卡（先抽卡、放 3 s 预兆、再落地）、`[DIRECTOR]` 日志；`CombatConfig.director`（`DirectorTuning` + `EncounterCard`，牌组 6 张，是资产里的一个列表，不是单独的 ScriptableObject）；`alarm` 里删掉了三张波次表和 `holdReinforcementsBelowHP`；`Health.DamagedBy`（伤害归属）；`Weapon.DebugSetAmmo`；`SquadMate.Redeploy`；`Tune.SetCapBase` / `Tune.Cards`（删了 `SetWaves` 等三个）；bot 日志加 Director 小结和精英伤害归属；HUD 预兆文字；自检 `alarm A / B` 改写 + `director A–E`，自检开头把 Director 冻住。
+    - 和 SPEC §6.1–§6.6 原文不一样的地方全部列在 SPEC §6.8 的表里（低弹药项只看玩家、`capBase` [4, 6, 8, 10]、散兵 12 s 冷却、精英在场时不发卡也不补散兵、"压制"卡先用枪兵顶替）。
+    - 验收：自检 61 行全部符合期望；bot 8 局的日志每局都有完整三态循环，合计出现全部 6 种卡；用 `dircheck.py`（在 `C:/Users/Lenovo/.claude/jobs/7ef5cec2/tmp/`，会丢，丢了照 SPEC §14 趣味验收 4 重写）逐行核对：已察觉威胁点从没超过 16，每张卡落地时都放得下。
+    - **bot 的通关率不好看，问题在精英战，不在 Director**：最终代码 5 局 = 2 通关 / 2 阵亡 / 1 超时（精英剩 33 血），失败全部发生在精英战；relay A、B 两段 8 局全过。详见 SPEC 变更记录 v0.8 的表和 §15"精英战对 bot 是五五开"。**用户还没试玩过 v0.7 的精英**，所以没有擅自削它。
+    - `/tmp` 辅助脚本这一步改过：`console get` 要加 `--tail 600`（默认只回最近 100 条）；`readlog.py` 用 `raw_decode`；`botsum.sh` 打印 Director 的状态切换 / 发卡行。
+    - **留给后面的**：① 精英的召唤不受 Director "P ≥ 0.8 暂停新增刷怪"的约束（它不是 Director 刷的），要不要管等用户试玩精英之后一起定；② bot 打精英有个陷阱——它会把精英打到狂暴，狂暴后躲着炮读不完 C，又不会绕背，只能耗；M2b-6 适配 bot 时让它二选一（要么不开火抢着读，要么打到底）；③ 无人机的"压制模式"和"暗伏"卡没做。
   - [ ] **M2b-2 手电与暗处**（§7.4）：L 键手电（玩家 + 队友）；断电时"目标有光 → 视觉距离恢复灯亮数值"接进 `EnemySense` / `DogAI` / `DroneAI`；撤离信标光圈；暗伏卡。
   - [ ] **M2b-3 第 2 名队友 + 指令轮盘**（§5.2–§5.4）：支援位（80 HP、半自动、按 v0.7 的削弱比例定输出）；按住 Q 的轮盘（跟随 / 坚守 / 集火 / 协助）；`LevelConfig.coverPoints` 掩护位查询；读条时自动掩护；"协助"缩短读条。集火指令同时解决"队友只在散热口暴露时打精英"。
   - [ ] **M2b-4 倒地 / 扶起 / 拖拽 + 手枪**（§5.5、§4.2 失败条件）：HP 归零倒地爬行、流血 30 s、扶起 4 s、F 拖拽；手枪（倒地时唯一可用）；队友的扶人状态；玩家倒地且无人能救 3 s 判负。取代现在"队友阵亡 → 下个 relay 重新部署"的占位（重新部署规则保留给真正死亡的队友）。

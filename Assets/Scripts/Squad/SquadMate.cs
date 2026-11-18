@@ -100,6 +100,14 @@ namespace FPSGan.Squad
             }
             if (NavMesh.SamplePosition(pos, out var hit, 6f, NavMesh.AllAreas)) pos = hit.position;
 
+            Redeploy(pos);
+            Debug.Log($"[SQUAD] {name} redeployed at relay {relayId}, hp={health.currentHP:F0}");
+        }
+
+        /// <summary>把阵亡的队友在 pos 重新部署：血量为上限的 redeployHealthFraction，回到跟随状态。</summary>
+        public void Redeploy(Vector3 pos)
+        {
+            if (!health.IsDead) return;
             transform.rotation = Quaternion.identity;
             agent.enabled = true;
             agent.Warp(pos);
@@ -107,7 +115,6 @@ namespace FPSGan.Squad
             Target = null;
             State = MateState.Follow;
             enabled = true; // OnEnable 会把它重新登记进小队
-            Debug.Log($"[SQUAD] {name} redeployed at relay {relayId}, hp={health.currentHP:F0}");
             Redeployed?.Invoke(this);
         }
 

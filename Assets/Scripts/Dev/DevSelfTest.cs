@@ -79,11 +79,13 @@ namespace FPSGan.Dev
             sceneDrones.AddRange(DroneAI.All);
             sceneElites.AddRange(EliteAI.All);
             sceneGunners.AddRange(GunnerAI.All);
+            // Director 冻住：潜行一被打破它就会开始补散兵、发卡，会搅乱后面的探针。要看它的两个探针自己解冻
+            if (AIDirector.Instance != null) AIDirector.Instance.DebugFreeze(true);
 
             Log($"setup: hp={playerHP.currentHP}/{playerHP.maxHP} mag={weapon.MagAmmo} reserve={weapon.Reserve} stims={stim.Count} " +
                 $"sceneDogs={sceneDogs.Count} sceneDrones={sceneDrones.Count} sceneElites={sceneElites.Count} sceneGunners={sceneGunners.Count} mate={(mate != null)} relays={RelayObjective.All.Count} crates={SupplyCrate.All.Count} " +
                 $"phase={GameState.Instance.CurrentPhase} hud={(FindFirstObjectByType<UI.GameHud>() != null)} " +
-                $"audio={(FindFirstObjectByType<Audio.GameAudio>() != null)} director={(AlarmDirector.Instance != null)} " +
+                $"audio={(FindFirstObjectByType<Audio.GameAudio>() != null)} director={(AIDirector.Instance != null)} " +
                 $"combatConfig={(weapon.config != null)}");
 
             yield return SpawnQuietProbe();
@@ -99,6 +101,7 @@ namespace FPSGan.Dev
             yield return DodgeProbe();
             yield return RelayProbe();
             yield return AlarmProbe();
+            yield return DirectorProbe();
             yield return SquadProbe();
             yield return RedeployProbe();
             yield return BarrelProbe();
@@ -160,7 +163,7 @@ namespace FPSGan.Dev
         /// <summary>造一只全新的、未察觉的、原地不动的狗。</summary>
         DogAI Spawn(Vector3 groundPos, Vector3 forward, int groupSize = 1, int groupIndex = 0)
         {
-            var template = AlarmDirector.Instance != null ? AlarmDirector.Instance.dogTemplate : null;
+            var template = AIDirector.Instance != null ? AIDirector.Instance.dogTemplate : null;
             if (template == null) return null;
             var go = Instantiate(template, groundPos + Vector3.up * 0.5f, Quaternion.identity);
             go.name = "Dog_test" + spawnCount++;
@@ -176,7 +179,7 @@ namespace FPSGan.Dev
         /// <summary>造一架全新的、未察觉的、原地悬停不转头的无人机。</summary>
         DroneAI SpawnDrone(Vector3 airPos, Vector3 forward)
         {
-            var template = AlarmDirector.Instance != null ? AlarmDirector.Instance.droneTemplate : null;
+            var template = AIDirector.Instance != null ? AIDirector.Instance.droneTemplate : null;
             if (template == null) return null;
             var go = Instantiate(template, airPos, Quaternion.identity);
             go.name = "Drone_test" + spawnCount++;
@@ -190,7 +193,7 @@ namespace FPSGan.Dev
         /// <summary>造一名全新的、未察觉的、原地站着的枪兵。</summary>
         GunnerAI SpawnGunner(Vector3 groundPos, Vector3 forward)
         {
-            var template = AlarmDirector.Instance != null ? AlarmDirector.Instance.gunnerTemplate : null;
+            var template = AIDirector.Instance != null ? AIDirector.Instance.gunnerTemplate : null;
             if (template == null) return null;
             var go = Instantiate(template, groundPos, Quaternion.identity);
             go.name = "Gunner_test" + spawnCount++;
@@ -201,18 +204,17 @@ namespace FPSGan.Dev
             return gunner;
         }
 
-        /// <summary>是不是警报波次刷出来的敌人（按名字认）。</summary>
-        static bool IsWaveSpawn(IEnemy e)
+        /// <summary>是不是 Director 刷出来的敌人（遭遇卡或散兵；按名字认）。</summary>
+        static bool IsDirectorSpawn(IEnemy e)
         {
             if (e == null || (e as Object) == null) return false;
-            string n = e.gameObject.name;
-            return n.StartsWith("Dog_w") || n.StartsWith("Drone_w") || n.StartsWith("Gunner_w");
+            return e.gameObject.name.Contains("_dir_");
         }
 
         /// <summary>造一只全新的、休眠的精英：岗位在 groundPos，守卫点在 guard（小队走进它周围就启动）。</summary>
         EliteAI SpawnElite(Vector3 groundPos, Vector3 forward, Vector3 guard)
         {
-            var template = AlarmDirector.Instance != null ? AlarmDirector.Instance.eliteTemplate : null;
+            var template = AIDirector.Instance != null ? AIDirector.Instance.eliteTemplate : null;
             if (template == null) return null;
             var go = Instantiate(template, groundPos, Quaternion.identity);
             go.name = "Elite_test" + spawnCount++;
@@ -285,7 +287,7 @@ namespace FPSGan.Dev
             var d0 = Spawn(p0, Vector3.forward);                    // 面朝 +z
             var d3 = Spawn(Ground(95f, -94f), Vector3.right);       // 离玩家 15 m，背对玩家
             var d4 = Spawn(Ground(40f, -94f), Vector3.left);        // 离玩家 40 m，背对玩家
-            if (d0 == null) { Log("stealth: no dog template (AlarmDirector missing?)"); yield break; }
+            if (d0 == null) { Log("stealth: no dog template (AIDirector missing?)"); yield break; }
             PlacePlayer(Ground(80f, -94f), p0);
             MateActive(true);
             if (mate != null) mate.DebugPlace(Ground(80f, -97f));
@@ -686,13 +688,14 @@ namespace FPSGan.Dev
             ClearEnemies();
         }
 
-        // ---------- 7. 警报波次：预兆 / 巡逻变搜索 / 打断 / 刷怪 ----------
+        // ---------- 7. relay 警报：预兆 / 巡逻变搜索 / 打断 / 遭遇卡 ----------
 
         IEnumerator AlarmProbe()
         {
             var b = RelayObjective.All.FirstOrDefault(r => r.relayId == "B");
-            var director = AlarmDirector.Instance;
+            var director = AIDirector.Instance;
             if (b == null || director == null) { Log($"alarm: relayB={(b != null)} director={(director != null)}"); yield break; }
+            var tuning = director.config != null ? director.config.alarm : AlarmTuning.Default;
 
             MateActive(false);
             ClearEnemies();
@@ -700,20 +703,15 @@ namespace FPSGan.Dev
 
             Vector3 rp = b.transform.position;
             PlacePlayer(Ground(rp.x, rp.z - 2f), rp);
-            // 40 m 外一只背对玩家的巡逻狗：警报响起后应该转为向 relay 搜索
-            var patrol = Spawn(Ground(rp.x + 40f, rp.z), Vector3.right);
+            // 35 m 外一只背对玩家的巡逻狗：警报响起后应该转为向 relay 搜索（investigateRadius 内）
+            var patrol = Spawn(Ground(rp.x + 35f, rp.z), Vector3.right);
             yield return new WaitForSeconds(0.3f);
 
-            // 这一波该刷什么：按"已切断的 relay 数"查表（狗 + 无人机 + 枪兵），三种按比例穿插着出场；
-            // 每出一个都要塞得进已察觉威胁点的上限，塞不下的排队。这里只核对不变量，不重复刷怪的排序算法
-            var tuning = director.config != null ? director.config.alarm : AlarmTuning.Default;
-            int cut = GameState.Instance.RelaysCut;
-            int tableDogs = tuning.dogsByRelaysCut[Mathf.Clamp(cut, 0, tuning.dogsByRelaysCut.Length - 1)];
-            int tableDrones = tuning.dronesByRelaysCut[Mathf.Clamp(cut, 0, tuning.dronesByRelaysCut.Length - 1)];
-            int tableGunners = tuning.gunnersByRelaysCut[Mathf.Clamp(cut, 0, tuning.gunnersByRelaysCut.Length - 1)];
-            int tableTotal = tableDogs + tableDrones + tableGunners;
+            // 这个探针要看 Director 的真实反应：解冻，从干净的 build-up 开始，不补散兵
+            director.DebugFreeze(false);
+            director.DebugRestart(false);
 
-            int waves0 = director.WaveCount;
+            int cards0 = director.CardHistory.Count;
             int spawned = -1;
             float minSpawnDist = float.MaxValue;
             System.Action<RelayObjective, int> onWave = (relay, count) =>
@@ -721,18 +719,19 @@ namespace FPSGan.Dev
                 spawned = count;
                 foreach (var e in EnemyRegistry.All)
                 {
-                    if (!IsWaveSpawn(e)) continue;
+                    if (!IsDirectorSpawn(e)) continue;
                     Vector3 to = e.transform.position - player.transform.position;
                     to.y = 0f;
                     minSpawnDist = Mathf.Min(minSpawnDist, to.magnitude);
                 }
             };
-            AlarmDirector.WaveSpawned += onWave;
+            AIDirector.WaveSpawned += onWave;
 
             b.ExternalHold = true;
             yield return new WaitForSeconds(0.4f);
             bool interacting = b.IsInteracting;
             bool raised = b.HasRaisedAlarm;
+            var stateAfterAlarm = director.State;
             float tell = director.TellRemaining;
             var patrolState = patrol != null ? patrol.State.ToString() : "?";
             float progress0 = b.Progress;
@@ -744,25 +743,207 @@ namespace FPSGan.Dev
             bool interrupted = b.InterruptRemaining > 0f && !b.IsInteracting;
 
             yield return new WaitForSeconds(director.TellRemaining + 0.4f);
-            AlarmDirector.WaveSpawned -= onWave;
+            AIDirector.WaveSpawned -= onWave;
             b.ExternalHold = false;
 
-            int waveDogs = DogAI.All.Count(d => d != null && d.name.StartsWith("Dog_w"));
-            int waveDrones = DroneAI.All.Count(d => d != null && d.name.StartsWith("Drone_w"));
-            int waveGunners = GunnerAI.All.Count(d => d != null && d.name.StartsWith("Gunner_w"));
-            int aware = EnemyRegistry.All.Count(e => IsWaveSpawn(e) && !e.IsUnaware);
-            bool mixed = (tableDogs == 0 || waveDogs > 0) && (tableDrones == 0 || waveDrones > 0) && (tableGunners == 0 || waveGunners > 0);
-            Log($"alarm A: holding={interacting} alarmRaised={raised} tellRemaining={tell:F1} s patrolDog={patrolState} progress={progress0:F2} " +
-                $"interruptedByDamage={interrupted} (expect True, True, ~2.6, Investigate, ~0.05, True)");
-            Log($"alarm B: waves +{director.WaveCount - waves0} spawned={spawned} (dogs {waveDogs}, drones {waveDrones}, gunners {waveGunners}) allKindsPresent={mixed} " +
-                $"awareOnSpawn={aware} minSpawnDistance={minSpawnDist:F1} m awareThreat={EnemyRegistry.AwareThreatPoints()} spawned+pending={spawned + director.Pending} " +
-                $"(expect +1, some of each of the table's {tableDogs} dogs + {tableDrones} drones + {tableGunners} gunners, True, all aware, " +
-                $">= {tuning.spawnMinDistance}, threat <= {tuning.maxAwareThreat}, {tableTotal}; the rest is held because the mate is benched)");
+            int aware = EnemyRegistry.All.Count(e => IsDirectorSpawn(e) && !e.IsUnaware);
+            string card = director.CardHistory.Count > cards0 ? director.CardHistory[director.CardHistory.Count - 1] : "none";
+            Log($"alarm A: holding={interacting} alarmRaised={raised} director={stateAfterAlarm} tellRemaining={tell:F1} s patrolDog={patrolState} progress={progress0:F2} " +
+                $"interruptedByDamage={interrupted} (expect True, True, Peak, ~2.6, Investigate, ~0.05, True)");
+            Log($"alarm B: cards +{director.CardHistory.Count - cards0} ({card}) spawned={spawned} awareOnSpawn={aware} " +
+                $"minSpawnDistance={minSpawnDist:F1} m awareThreat={EnemyRegistry.AwareThreatPoints()} " +
+                $"(expect +1, a card id, > 0, all aware, >= {tuning.spawnMinDistance}, <= {tuning.maxAwareThreat})");
 
-            director.CancelPending(); // 排队的增援不能在后面的探针里冒出来
+            director.DebugFreeze(true); // 后面的探针都在 Director 冻住的状态下跑
             ClearEnemies();
             playerHP.ResetHP();
         }
+
+        // ---------- Director：压力值 / 三态机 / 遭遇卡 / 散兵预算 ----------
+
+        IEnumerator DirectorProbe()
+        {
+            var dir = AIDirector.Instance;
+            if (dir == null) { Log("director: no AIDirector"); yield break; }
+            var DT = dir.config != null ? dir.config.director : DirectorTuning.Default;
+            var AT = dir.config != null ? dir.config.alarm : AlarmTuning.Default;
+            var mateHP = mate != null ? mate.GetComponent<Health>() : null;
+            int capIndex = Mathf.Clamp(GameState.Instance.RelaysCut, 0, DT.capBase.Length - 1);
+            float capBase = DT.capBase[capIndex];
+            // 测试区里离刷怪点（B1、B4）够近的一个位置：Director 只用玩家 60 m 内的刷怪点
+            Vector3 spot = Ground(80f, -60f), mateSpot = Ground(78f, -62f);
+
+            ClearEnemies();
+            MateActive(true);
+            yield return null;
+            if (mateHP != null && mateHP.IsDead) mate.Redeploy(mateSpot);
+            yield return null;
+            if (mateHP != null) mateHP.ResetHP();
+            playerHP.ResetHP();
+            weapon.RefillAll();
+            PlacePlayer(spot, Ground(80f, -40f));
+            if (mate != null) mate.DebugPlace(mateSpot);
+            yield return null;
+
+            // A：压力值的四项，一项一项地加。Director 冻着，只手动采样
+            dir.DebugFreeze(true);
+            dir.DebugRestart(false);
+            dir.DebugSample();
+            string p0 = Terms(dir);
+
+            float fullHP = playerHP.maxHP + (mateHP != null ? mateHP.maxHP : 0f);
+            playerHP.TakeDamage(40f, player.transform.position, Vector3.up, gameObject);
+            dir.DebugSample();
+            float a1 = dir.PLoss, expectA = 40f / (fullHP * DT.lossFullAt);
+
+            weapon.DebugSetAmmo(5, 0);
+            dir.DebugSample();
+            float b1 = dir.PLowAmmo;
+
+            float c1 = 0f;
+            if (mateHP != null)
+            {
+                mateHP.TakeDamage(9999f, mate.transform.position, Vector3.up, gameObject);
+                yield return null;
+                dir.DebugSample();
+                c1 = dir.PDowned;
+            }
+
+            dir.DebugSupplyAge(DT.noSupplySeconds * 0.5f);
+            dir.DebugSample();
+            float d1 = dir.PNoSupply;
+            float pAll = dir.P;
+            // 队友倒下时掉的血也算进了 a：按现在的四项重新加权，核对 P 的算法
+            float expectP = DT.weightLoss * dir.PLoss + DT.weightLowAmmo * b1 + DT.weightDowned * c1 + DT.weightNoSupply * d1;
+            Log($"director A: fresh {p0}; player -40 hp -> a={a1:F2}; ammo 5/120 -> b={b1:F2}; mate down -> c={c1:F2}; no supply for {DT.noSupplySeconds * 0.5f:F0} s -> d={d1:F2}; " +
+                $"P={pAll:F2} (expect all 0; a={expectA:F2}; b=1.00; c=0.50; d=0.50; P={expectP:F2} = weighted sum of the four)");
+
+            // 把小队恢复原样
+            if (mateHP != null && mateHP.IsDead) mate.Redeploy(mateSpot);
+            yield return null;
+            if (mateHP != null) mateHP.ResetHP();
+            playerHP.ResetHP();
+            weapon.RefillAll();
+
+            // B：三态机走一整圈。build-up → 触发点 → peak（预兆 → 发卡）→ 卡清完 → relax → build-up
+            var seen = new List<string>();
+            System.Action<AIDirector.DirectorState> onState = s => seen.Add($"{s}({dir.StateReason})");
+            AIDirector.StateChanged += onState;
+            int tells = 0;
+            System.Action<RelayObjective, float> onTell = (r, s) => tells++;
+            AIDirector.TellStarted += onTell;
+
+            dir.DebugFreeze(false);
+            dir.DebugRestart(false);
+            seen.Clear();
+            float cap0 = dir.Cap;
+            dir.DebugAge(DT.buildUpMax * 0.5f);
+            yield return null;
+            float capMid = dir.Cap;
+
+            int cards0 = dir.CardHistory.Count;
+            dir.DebugTrigger("probe");
+            yield return null;
+            yield return null;
+            var afterTrigger = dir.State;
+            float tell = dir.TellRemaining;
+            float capPeak = dir.Cap;
+
+            float deadline = Time.time + AT.tellSeconds + 3f;
+            while (dir.CardHistory.Count == cards0 && Time.time < deadline) yield return null;
+            float cardAfter = dir.StateTime;
+            string card = dir.CardHistory.Count > cards0 ? dir.CardHistory[dir.CardHistory.Count - 1] : "none";
+            int cardEnemies = EnemyRegistry.All.Count(e => IsDirectorSpawn(e));
+            int threatAfterCard = EnemyRegistry.AwareThreatPoints();
+            yield return null;
+
+            ClearEnemies(); // 这张卡的敌人"打完了"
+            yield return null;
+            yield return null;
+            var afterClear = dir.State;
+            float capRelax = dir.Cap;
+
+            dir.DebugTrigger("too early"); // relax 的头 10 s：不算数
+            yield return null;
+            yield return null;
+            var afterEarly = dir.State;
+
+            dir.DebugAge(DT.relaxMin + 1f);
+            yield return null;
+            yield return null;
+            var afterRelax = dir.State;
+            Log($"director B: {string.Join(" > ", seen)}; after trigger={afterTrigger} tell={tell:F1} s tells={tells}; card '{card}' after {cardAfter:F1} s with {cardEnemies} enemies, threat {threatAfterCard}; " +
+                $"card cleared -> {afterClear}; trigger in early relax -> {afterEarly}; relax aged -> {afterRelax} " +
+                $"(expect Peak(probe) > Relax(wave cleared) > BuildUp(relaxed); Peak ~{AT.tellSeconds:F1} 1; a card ~{AT.tellSeconds:F1} s, > 0, <= {AT.maxAwareThreat}; Relax; Relax; BuildUp)");
+            Log($"director C: cap build-up 0 s={cap0:F1}, {DT.buildUpMax * 0.5f:F0} s={capMid:F1}, peak={capPeak:F1}, relax={capRelax:F1} " +
+                $"(expect {capBase * DT.buildUpStart:F1}, {capBase * (DT.buildUpStart + DT.buildUpEnd) * 0.5f:F1}, {capBase * DT.peakFactor:F1}, {capBase * DT.relaxFactor:F1} " +
+                $"= capBase[{capIndex}] {capBase:F0} x state factor)");
+
+            // D：抽卡规则。连着走 4 次 peak：相邻两张不重复；每张落地后威胁点都在硬上限以内
+            dir.DebugRestart(false);
+            var chain = new List<string>();
+            bool fits = true;
+            for (int i = 0; i < 4; i++)
+            {
+                dir.DebugTrigger("chain " + i);
+                deadline = Time.time + AT.tellSeconds + 3f;
+                int n0 = dir.CardHistory.Count;
+                while (dir.CardHistory.Count == n0 && Time.time < deadline) yield return null;
+                if (dir.CardHistory.Count > n0) chain.Add(dir.CardHistory[dir.CardHistory.Count - 1]);
+                if (EnemyRegistry.AwareThreatPoints() > AT.maxAwareThreat) fits = false;
+                ClearEnemies();
+                yield return null;
+                yield return null;              // 卡清完 → relax
+                dir.DebugAge(DT.relaxMin + 1f); // relax 熬过去 → build-up
+                yield return null;
+                yield return null;
+            }
+            bool noRepeat = true;
+            for (int i = 1; i < chain.Count; i++) if (chain[i] == chain[i - 1]) noRepeat = false;
+            Log($"director D: 4 peaks in a row drew [{string.Join(",", chain)}] distinct={chain.Distinct().Count()} noBackToBackRepeat={noRepeat} threatWithinCap={fits} " +
+                $"(expect 4 cards, True, True; distinct is usually 3-4 because unseen cards are favoured, at least 2)");
+
+            // E：散兵。build-up 里场上低于 Cap 就补一组，然后进冷却；P 高的时候不补
+            dir.DebugRestart(true);
+            int groups0 = dir.TrickleGroups;
+            deadline = Time.time + DT.checkInterval + 1.5f;
+            while (dir.TrickleGroups == groups0 && Time.time < deadline) yield return null;
+            int groups1 = dir.TrickleGroups - groups0;
+            int trickled = EnemyRegistry.All.Count(e => IsDirectorSpawn(e));
+            int threat = EnemyRegistry.AwareThreatPoints();
+            float capNow = dir.Cap;
+            ClearEnemies(); // 马上清掉：别让它们跑过来咬人
+            yield return new WaitForSeconds(DT.checkInterval + 0.5f);
+            int groups2 = dir.TrickleGroups - groups0; // 场上又空了，但还在冷却里：不会马上补第二组
+
+            // 把 P 顶到暂停线以上：玩家重伤、弹药见底、队友倒下、很久没补给
+            playerHP.ResetHP();
+            dir.DebugRestart(true);
+            playerHP.TakeDamage(playerHP.maxHP * 0.9f, player.transform.position, Vector3.up, gameObject);
+            weapon.DebugSetAmmo(3, 0);
+            if (mateHP != null) mateHP.TakeDamage(9999f, mate.transform.position, Vector3.up, gameObject);
+            dir.DebugSupplyAge(DT.noSupplySeconds);
+            dir.DebugSample();
+            float pHigh = dir.P;
+            int groups3 = dir.TrickleGroups;
+            yield return new WaitForSeconds(DT.checkInterval + 0.5f);
+            int heldGroups = dir.TrickleGroups - groups3;
+            Log($"director E: build-up with nothing alive: trickle groups +{groups1} ({trickled} enemies, threat {threat}, cap {capNow:F1}); cleared, {DT.checkInterval + 0.5f:F1} s later +{groups2}; " +
+                $"P={pHigh:F2} -> trickle groups +{heldGroups} (expect +1, 1-3 enemies, threat <= cap; still +1 = group cooldown; P >= {DT.pauseSpawnsAtP:F2} -> +0)");
+
+            AIDirector.StateChanged -= onState;
+            AIDirector.TellStarted -= onTell;
+            dir.DebugFreeze(true);
+            ClearEnemies();
+            if (mateHP != null && mateHP.IsDead) mate.Redeploy(mateSpot);
+            yield return null;
+            if (mateHP != null) mateHP.ResetHP();
+            playerHP.ResetHP();
+            weapon.RefillAll();
+            MateActive(false);
+        }
+
+        static string Terms(AIDirector d) => $"P={d.P:F2} (a={d.PLoss:F2} b={d.PLowAmmo:F2} c={d.PDowned:F2} d={d.PNoSupply:F2})";
 
         // ---------- 8. 队友 ----------
 
@@ -956,7 +1137,7 @@ namespace FPSGan.Dev
         {
             var b = RelayObjective.All.FirstOrDefault(r => r.relayId == "B");
             var grenades = player.GetComponent<GrenadeThrower>();
-            if (AlarmDirector.Instance == null || AlarmDirector.Instance.droneTemplate == null) { Log("drone: no drone template"); yield break; }
+            if (AIDirector.Instance == null || AIDirector.Instance.droneTemplate == null) { Log("drone: no drone template"); yield break; }
 
             ClearEnemies();
             MateActive(false);
@@ -1116,7 +1297,7 @@ namespace FPSGan.Dev
 
         IEnumerator GunnerProbe()
         {
-            if (AlarmDirector.Instance == null || AlarmDirector.Instance.gunnerTemplate == null) { Log("gunner: no gunner template"); yield break; }
+            if (AIDirector.Instance == null || AIDirector.Instance.gunnerTemplate == null) { Log("gunner: no gunner template"); yield break; }
 
             ClearEnemies();
             MateActive(false);
@@ -1249,7 +1430,7 @@ namespace FPSGan.Dev
 
         IEnumerator EliteProbe()
         {
-            var director = AlarmDirector.Instance;
+            var director = AIDirector.Instance;
             var gs = GameState.Instance;
             var grenades = player.GetComponent<GrenadeThrower>();
             if (director == null || director.eliteTemplate == null) { Log("elite: no elite template"); yield break; }
@@ -1454,7 +1635,7 @@ namespace FPSGan.Dev
 
         IEnumerator EliteMovesProbe()
         {
-            var director = AlarmDirector.Instance;
+            var director = AIDirector.Instance;
             if (director == null || director.eliteTemplate == null) { Log("elite moves: no elite template"); yield break; }
 
             ClearEnemies();
@@ -1786,7 +1967,7 @@ namespace FPSGan.Dev
             Log($"restart: gameState={(gs != null)} phase={(gs != null ? gs.CurrentPhase.ToString() : "?")} playerRebound={rebound} " +
                 $"hp={(rebound ? playerHP.currentHP : -1f)} mag={(rebound ? weapon.MagAmmo : -1)} dogs={DogAI.All.Count} drones={DroneAI.All.Count} elites={EliteAI.All.Count} gunners={GunnerAI.All.Count} " +
                 $"relays={RelayObjective.All.Count} crates={SupplyCrate.All.Count} squadMembers={SquadRegistry.Members.Count} " +
-                $"hud={(FindFirstObjectByType<UI.GameHud>() != null)} director={(AlarmDirector.Instance != null)} " +
+                $"hud={(FindFirstObjectByType<UI.GameHud>() != null)} director={(AIDirector.Instance != null)} " +
                 $"(expect True, Infiltration, True, full hp and mag, same counts as setup, 2 members, True, True)");
         }
     }
