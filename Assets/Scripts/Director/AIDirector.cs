@@ -19,7 +19,8 @@ namespace FPSGan.Director
     ///   散兵预算   Cap = capBase[已切 relay 数] × 状态系数 × 压力系数，与硬上限取小；低于 Cap 就补一小组。
     ///   遭遇卡     peak 的内容。整张卡放得进"硬上限 − 场上已察觉的威胁点"才发；不连发同一张，本局没见过的优先。
     ///
-    /// 潜行开场期间冻结（SPEC §4.1 步骤 0）。三个 relay 全部切断之后也停手——撤离防守的脉冲在 M2c 接入。
+    /// 潜行开场期间冻结（SPEC §4.1 步骤 0）。三个 relay 全部切断之后也停手，直到小队走到撤离信标：
+    /// 那时 ExfilController 把它切到防守模式（SPEC §6.7：按时间表的脉冲 + 脉冲之间的散兵，没有 relax）。
     /// 公平规则（SPEC §6.4）：不在小队成员 spawnMinDistance 内刷、优先不在玩家视野内刷；只刷怪，不扣血、不传送。
     /// 每次采样往 Autoplay log 写一行 [DIRECTOR]（格式见 SPEC §6.5），状态切换、发卡、补散兵各写一行。
     ///
@@ -75,6 +76,10 @@ namespace FPSGan.Director
         public int DogsSpawned { get; private set; }
         public int DronesSpawned { get; private set; }
         public int GunnersSpawned { get; private set; }
+        /// <summary>撤离防守模式（SPEC §6.7）。</summary>
+        public bool DefenseMode { get; private set; }
+        /// <summary>防守期间真的刷出来了的脉冲数。</summary>
+        public int PulsesPlayed { get; private set; }
 
         /// <summary>预兆还剩多少秒；不在预兆中为 0。</summary>
         public float TellRemaining => Mathf.Max(0f, tellEndTime - Time.time);
@@ -116,6 +121,7 @@ namespace FPSGan.Director
         // 暗伏卡刷出来、还没醒的敌人。它们不算"已察觉"，但随时会醒，所以算预算时要给它们留着位置
         readonly List<IEnemy> lurkers = new List<IEnemy>();
         string debugForcedCard;
+        Vector3[] defensePoints;
 
         // 压力值的输入
         readonly List<Health> squad = new List<Health>();   // 见过的所有小队成员，阵亡的也留在里面
@@ -194,15 +200,16 @@ namespace FPSGan.Director
             var gs = GameState.Instance;
             if (gs == null || debugFrozen) return;
 
-            if (gs.CurrentPhase != GameState.Phase.Relay && !debugAnyPhase)
+            bool active = gs.CurrentPhase == GameState.Phase.Relay || debugAnyPhase || (DefenseMode && !gs.IsOver);
+            if (!active)
             {
-                // 潜行开场、撤离防守（M2c）、已经结束：都不归这一版的 Director 管
+                // 潜行开场、三个 relay 切完之后走去信标的那一段、已经结束：都停手
                 if (State != DirectorState.Frozen) SetState(DirectorState.Frozen, $"phase {gs.CurrentPhase}");
                 pendingTrigger = null;
                 return;
             }
 
-            if (State == DirectorState.Frozen) Begin("stealth broken");
+            if (State == DirectorState.Frozen) Begin(DefenseMode ? "defense" : "stealth broken");
 
             float dt = Time.deltaTime;
             sampleTimer -= dt;
@@ -214,6 +221,19 @@ namespace FPSGan.Director
                 LogSample(gs);
             }
             Cap = ComputeCap(gs);
+
+            if (DefenseMode)
+            {
+                // 防守：一直是 build-up。不接触发点、不自己发起 peak、没有 relax；脉冲由 ExfilController 叫
+                pendingTrigger = null;
+                checkTimer -= dt;
+                if (checkTimer <= 0f)
+                {
+                    checkTimer = T.checkInterval;
+                    TickTrickle(gs);
+                }
+                return;
+            }
 
             if (pendingTrigger.HasValue)
             {
@@ -361,7 +381,7 @@ namespace FPSGan.Director
             string flags = (gs.Alert ? "A" : "-") + (gs.Blackout ? "B" : "-") + (gs.ReinforceCancel ? "C" : "-");
             string card = State == DirectorState.Peak && CurrentCard != "" ? CurrentCard : "none";
             Report($"[DIRECTOR] t={Time.time:F0} state={State}({StateTime:F0}s) P={P:F2} (a={PLoss:F2} b={PLowAmmo:F2} c={PDowned:F2} d={PNoSupply:F2}) " +
-                   $"cap={Cap:F1} alive={EnemyRegistry.AwareThreatPoints()}/{ThreatCap} flags={flags} card={card}");
+                   $"cap={Cap:F1} alive={EnemyRegistry.AwareThreatPoints()}/{ThreatCap} flags={flags} card={card}{(DefenseMode ? " mode=defense" : "")}");
         }
 
         // ---------- peak：预兆 → 遭遇卡 ----------
@@ -488,7 +508,7 @@ namespace FPSGan.Director
         }
 
         /// <summary>按 SPEC §6.6 的规则抽一张放得下的卡；没有就返回 null。</summary>
-        EncounterCard DrawCard(GameState gs, int room)
+        EncounterCard DrawCard(GameState gs, int room, bool allowUnaware = true)
         {
             var cards = T.cards;
             if (cards == null) return null;
@@ -498,6 +518,7 @@ namespace FPSGan.Director
             foreach (var c in cards)
             {
                 if (!CardAllowed(c, gs, room)) continue;
+                if (c.unaware && !allowUnaware) continue;
                 if (debugForcedCard != null && c.id != debugForcedCard) continue;
                 int threat = Threat(c);
 
@@ -596,10 +617,11 @@ namespace FPSGan.Director
         /// aware = false（暗伏）：刷出来时还没察觉，面朝 focus 原地潜伏，记进 lurkers 占住预算。
         /// 出场顺序按比例均匀穿插，所以狗、无人机、枪兵是混着来的；每出一个都要在硬上限里放得下。
         /// </summary>
-        int[] SpawnGroup(int[] want, Vector3 focus, string tag, List<IEnemy> into, bool aware)
+        int[] SpawnGroup(int[] want, Vector3 focus, string tag, List<IEnemy> into, bool aware, Vector3[] candidates = null)
         {
             var made = new int[3];
-            var points = PickSpawnPoints(focus);
+            // 没指定候选点：平时用关卡的刷怪点，防守期间用三个入口外面的点
+            var points = PickSpawnPoints(focus, candidates ?? (DefenseMode && defensePoints != null ? defensePoints : spawnPoints));
             if (points.Count == 0) return made;
 
             var target = NearestMember(focus);
@@ -712,13 +734,13 @@ namespace FPSGan.Director
         /// 选刷怪点：离 focus 不太远、离每个小队成员都够远；优先选玩家看不见的，
         /// 实在没有再放宽到看得见的。返回值按离 focus 由近到远排，最多 3 个。
         /// </summary>
-        List<Vector3> PickSpawnPoints(Vector3 focus)
+        List<Vector3> PickSpawnPoints(Vector3 focus, Vector3[] candidates)
         {
             var hidden = new List<Vector3>();
             var visible = new List<Vector3>();
             var cam = Camera.main;
 
-            foreach (var p in spawnPoints)
+            foreach (var p in candidates)
             {
                 if (Flat(p, focus) > A.spawnMaxDistanceFromRelay) continue;
                 if (TooCloseToSquad(p)) continue;
@@ -781,6 +803,86 @@ namespace FPSGan.Director
         {
             Debug.Log(line);
             AutoPlayBot.Instance?.AppendLine(line);
+        }
+
+        // ---------- 撤离防守（SPEC §6.7）----------
+
+        /// <summary>
+        /// 进入防守模式（由 ExfilController 在小队到达信标时调用）：relax 禁用，Director 不再自己发起 peak；
+        /// 脉冲和终局卡由 ExfilController 按时间表来叫（PlayPulse / PlayFinale）；脉冲之间照常补散兵，P 太高照常暂停。
+        /// points = 三个入口外面的全部刷怪点：防守期间的散兵只从这些点进来。
+        /// </summary>
+        public void BeginDefense(Vector3[] points)
+        {
+            DefenseMode = true;
+            defensePoints = points ?? new Vector3[0];
+            pendingTrigger = null;
+            plannedCard = null;
+            cardPlayed = false;
+            tellEndTime = 0f;
+            cardEnemies.Clear();
+            if (State != DirectorState.Frozen) SetState(DirectorState.BuildUp, "defense");
+            nextGroupTime = Time.time + T.groupCooldown;
+            Report($"[DIRECTOR] defense mode on ({defensePoints.Length} spawn points): pulses on schedule, trickle between them, no relax");
+        }
+
+        public void EndDefense()
+        {
+            DefenseMode = false;
+            defensePoints = null;
+        }
+
+        /// <summary>
+        /// 一次脉冲：抽一张现在放得下的卡，从 points（被点名的那个入口外面）刷出来。返回刷出了几个。
+        /// P 太高（小队太狼狈）或者没有卡放得下时这一波不来，返回 0。预警由 ExfilController 负责，这里没有预兆。
+        /// </summary>
+        public int PlayPulse(Vector3[] points, Vector3 focus, string label)
+        {
+            var gs = GameState.Instance;
+            if (gs == null) return 0;
+            Sample();
+            if (P >= T.pauseSpawnsAtP)
+            {
+                Report($"[DIRECTOR] pulse {label} skipped: P={P:F2}");
+                return 0;
+            }
+            int room = Room(ThreatCap);
+            var card = DrawCard(gs, room, false); // 暗伏卡不进脉冲：预警过的一波不能蹲在外面不动
+            if (card == null)
+            {
+                Report($"[DIRECTOR] pulse {label}: no card fits (room {room}, cap {ThreatCap})");
+                return 0;
+            }
+            var want = new[] { card.dogs, card.drones, card.gunners };
+            var made = SpawnGroup(want, focus, "p", null, true, points);
+            if (Sum(made) == 0)
+            {
+                Report($"[DIRECTOR] pulse {label}: card {card.id} found no free spawn point");
+                return 0;
+            }
+            CurrentCard = card.id;
+            CardIsAmbush = false;
+            lastCard = card.id;
+            CardHistory.Add(card.id);
+            PulsesPlayed++;
+            Report($"[DIRECTOR] pulse {label}: card {card.id} ({Threat(card)} pts) spawned {Sum(made)}/{Sum(want)} ({Breakdown(made)}); " +
+                   $"alive {EnemyRegistry.AwareThreatPoints()}/{ThreatCap}");
+            WaveSpawned?.Invoke(null, Sum(made));
+            return Sum(made);
+        }
+
+        /// <summary>终局卡（登船窗口里）：狗潮 + 双机俯冲。不看散兵预算和 P，只受硬上限约束——能放下多少放多少。</summary>
+        public int PlayFinale(Vector3[] points, Vector3 focus, int dogs, int drones)
+        {
+            var want = new[] { Mathf.Max(0, dogs), Mathf.Max(0, drones), 0 };
+            var made = SpawnGroup(want, focus, "f", null, true, points);
+            Report($"[DIRECTOR] finale: spawned {Sum(made)}/{Sum(want)} ({Breakdown(made)}); alive {EnemyRegistry.AwareThreatPoints()}/{ThreatCap}");
+            if (Sum(made) == 0) return 0;
+            CurrentCard = "finale";
+            CardIsAmbush = false;
+            CardHistory.Add("finale");
+            WaveSpawned?.Invoke(null, Sum(made));
+            return Sum(made);
         }
 
         // ---------- 测试入口 ----------

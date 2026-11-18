@@ -33,6 +33,19 @@ MonoBehaviour:
     position: {x: 0, y: 0, z: 100}
   - label: East
     position: {x: 18, y: 0, z: 90}
+  defenseSpawns:
+  - label: West
+    position: {x: -40, y: 0, z: 85}
+  - label: West
+    position: {x: -40, y: 0, z: 95}
+  - label: North
+    position: {x: -13, y: 0, z: 121}
+  - label: North
+    position: {x: 13, y: 0, z: 121}
+  - label: East
+    position: {x: 40, y: 0, z: 85}
+  - label: East
+    position: {x: 40, y: 0, z: 95}
   enemySpawnPoints:
   - label: S1
     position: {x: -15, y: 0, z: -50}
@@ -75,6 +88,12 @@ MonoBehaviour:
     position: {x: 4, y: 0, z: 63.8}
   - label: C_LowW
     position: {x: -4.3, y: 0, z: 63}
+  - label: X_LowW
+    position: {x: -9.9, y: 0, z: 90}
+  - label: X_LowE
+    position: {x: 9.9, y: 0, z: 90}
+  - label: X_LowN
+    position: {x: 0, y: 0, z: 94.4}
   patrolRoutes:
   - label: YardWest
     waypoints:
@@ -431,6 +450,61 @@ MonoBehaviour:
     kind: 3
     position: {x: 5.5, y: 0, z: 56.5}
     size: {x: 1.3, y: 1.3, z: 1.3}
+    yaw: 0
+  - label: X_N1
+    kind: 1
+    position: {x: -10.25, y: 0, z: 100}
+    size: {x: 15.5, y: 3, z: 0.5}
+    yaw: 0
+  - label: X_N2
+    kind: 1
+    position: {x: 10.25, y: 0, z: 100}
+    size: {x: 15.5, y: 3, z: 0.5}
+    yaw: 0
+  - label: X_W1
+    kind: 1
+    position: {x: -18, y: 0, z: 83.75}
+    size: {x: 0.5, y: 3, z: 7.5}
+    yaw: 0
+  - label: X_W2
+    kind: 1
+    position: {x: -18, y: 0, z: 96.25}
+    size: {x: 0.5, y: 3, z: 7.5}
+    yaw: 0
+  - label: X_E1
+    kind: 1
+    position: {x: 18, y: 0, z: 83.75}
+    size: {x: 0.5, y: 3, z: 7.5}
+    yaw: 0
+  - label: X_E2
+    kind: 1
+    position: {x: 18, y: 0, z: 96.25}
+    size: {x: 0.5, y: 3, z: 7.5}
+    yaw: 0
+  - label: X_S1
+    kind: 1
+    position: {x: -10.5, y: 0, z: 80}
+    size: {x: 15, y: 3, z: 0.5}
+    yaw: 0
+  - label: X_S2
+    kind: 1
+    position: {x: 10.5, y: 0, z: 80}
+    size: {x: 15, y: 3, z: 0.5}
+    yaw: 0
+  - label: X_LowW
+    kind: 2
+    position: {x: -11, y: 0, z: 90}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: X_LowE
+    kind: 2
+    position: {x: 11, y: 0, z: 90}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: X_LowN
+    kind: 2
+    position: {x: 0, y: 0, z: 95.5}
+    size: {x: 3, y: 1.1, z: 0.6}
     yaw: 0
   lights:
   - label: SpawnWarm

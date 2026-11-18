@@ -20,6 +20,7 @@ namespace FPSGan.Core
         public SupportTuning support = new SupportTuning();
         public SquadTuning squad = new SquadTuning();
         public RelayTuning relay = new RelayTuning();
+        public ExfilTuning exfil = new ExfilTuning();
         public AlarmTuning alarm = new AlarmTuning();
         public DirectorTuning director = new DirectorTuning();
     }
@@ -614,6 +615,46 @@ namespace FPSGan.Core
         public float reviveMaxWait = 6f;
         [Tooltip("玩家倒地、而且没有一名队友能来救（都倒地 / 阵亡）：过这么久直接判负（SPEC §4.2）")]
         public float soloLoseSeconds = 3f;
+    }
+
+    /// <summary>撤离防守、终局登船与结算（SPEC §4.2、§4.3）。</summary>
+    [Serializable]
+    public class ExfilTuning
+    {
+        public static readonly ExfilTuning Default = new ExfilTuning();
+
+        [Header("撤离防守")]
+        [Tooltip("站在信标周围这么远以内才算「在守」。走出去计时暂停（脉冲也跟着停）")]
+        public float holdRadius = 14f;
+        [Tooltip("到了信标之后过这么久才开始计时：等于第一波的预警时间")]
+        public float prepSeconds = 5f;
+        public float holdSeconds = 60f;
+        [Tooltip("防守开始后第几秒各来一次脉冲，每次主攻一个入口")]
+        public float[] pulseTimes = { 0f, 20f, 40f };
+        [Tooltip("每次脉冲提前这么久在 HUD 上预警是哪个入口")]
+        public float pulseWarnSeconds = 5f;
+
+        [Header("终局登船")]
+        [Tooltip("防守结束前这么久，撤离船开始降落")]
+        public float shipDescendSeconds = 5f;
+        [Tooltip("船落地后的登船窗口。超时 = 船离开 = 失败")]
+        public float boardWindowSeconds = 20f;
+        [Tooltip("站在着陆台上按住 E 这么久登船")]
+        public float boardHoldSeconds = 2f;
+        public float boardRadius = 4f;
+        [Tooltip("登船窗口打开后过这么久发终局卡")]
+        public float finaleDelay = 2f;
+        [Tooltip("终局卡 = 狗潮 + 双机俯冲。能放下多少放多少，只受硬上限约束")]
+        public int finaleDogs = 5;
+        public int finaleDrones = 2;
+
+        [Header("结算评级（SPEC §4.3）：队友存活每人 2 分 + 玩家没倒地 2 分（倒 1 次 1 分）+ 击杀精英 2 分 + 用时 2 分，满分 10")]
+        [Tooltip("全程用时不超过这个数得 2 分，不超过 1.5 倍得 1 分")]
+        public float parSeconds = 300f;
+        [Tooltip("S / A / B 各要多少分；不到 B 的是 C")]
+        public int gradeS = 9;
+        public int gradeA = 7;
+        public int gradeB = 4;
     }
 
     /// <summary>relay 读条（SPEC §4.1）。</summary>

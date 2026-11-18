@@ -2,17 +2,17 @@
 
 > **用户输入"继续"时：先读完本文件，然后从 §3"下一步"里第一条没打勾的做起，不要重新讨论已定的设计，不要向用户复述本文件。**
 > 每到一个检查点（编译通过 / 场景重建 / 自检全绿 / bot 跑完 / 提交）就更新 §0 和 §3 并提交。
-> 配套文件：`CLAUDE.md`（铁律、场景生成流程、反馈闭环、工具链用法）、`SPEC.md`（设计，当前 v0.8.4；v0.6 起各版都待确认）、`立项卡.md`。
+> 配套文件：`CLAUDE.md`（铁律、场景生成流程、反馈闭环、工具链用法）、`SPEC.md`（设计，当前 v0.8.5；v0.6 起各版都待确认）、`立项卡.md`。
 
-## 0. 现状（最后更新：2026-11-18 16:35，第 17 次存档＝M2b-6 bot 学会协助和扶人，bot 2 局通关；M2b-4b、M2b-5 按用户指示跳过；正在做 M2c）
+## 0. 现状（最后更新：2026-11-18 17:10，第 18 次存档＝M2c 撤离防守 + 登船 + 结算，自检 84 行全绿，bot 3 局 = 1 胜（评级 B）/ 2 负；下一步 M2d）
 
 | 项 | 值 |
 |---|---|
 | 当前分支 | 反馈的改动提交在 `m2a`；M2b 在 `m2b` 分支上做（从 `m2a` 切出）。**都没有合并进 `main`**（用户没有明确说合并） |
-| HEAD | 本次提交：M2b-6 bot 学会协助和扶人。它前面是 `a51b5ac`（SPEC §13 进度）、`19cdb4f` M2b-4a 倒地 / 流血 / 扶起、`eabab8b` M2b-3 第 2 名队友 + 指令轮盘、`1c646e8` M2b-2 收尾（文档）、`2700dde` M2b-2b 两个投掷能力、`e071d36` M2b-2 接进场景 / HUD / 音效 / 自检 / bot、`9ee3ac8` 补完、`46897f5` WIP。`m2a` 的最后一个提交是 `2756303` 试玩反馈（二）精英加强 |
+| HEAD | 本次提交：M2c 撤离防守 + 登船 + 结算。它前面是 `fe863b0` M2b-6 bot 学会协助和扶人、`a51b5ac`（SPEC §13 进度）、`19cdb4f` M2b-4a 倒地 / 流血 / 扶起、`eabab8b` M2b-3 第 2 名队友 + 指令轮盘、`1c646e8` M2b-2 收尾（文档）、`2700dde` M2b-2b 两个投掷能力、`e071d36` M2b-2 接进场景 / HUD / 音效 / 自检 / bot、`9ee3ac8` 补完、`46897f5` WIP。`m2a` 的最后一个提交是 `2756303` 试玩反馈（二）精英加强 |
 | 工作区 | 干净 |
 | 稳定版本 | `main`，标签 `m1.5-accepted`：M1 + 紧张感 / 难度一轮 + 试玩反馈调整，用户已确认 |
-| 正在做 | **M2b 收尾 + M2c + M2d**。M2b-1 / 2 / 2b / 3 / 4a / 6 已完成，待试玩；**M2b-4b（手枪 + 拖拽）和 M2b-5（标记 / 空投 / 支援位技能）用户说跳过**。**现在做 M2c**（撤离防守 + 登船 + 胜利结算），然后 **M2d**（bot 连跑 **3** 局调参——用户把 10 局改成了 3 局）。分解见 §3 第 11、12 条 |
+| 正在做 | **M2b 收尾 + M2c + M2d**。M2b-1 / 2 / 2b / 3 / 4a / 6 已完成，待试玩；**M2b-4b（手枪 + 拖拽）和 M2b-5（标记 / 空投 / 支援位技能）用户说跳过**。**M2c（撤离防守 + 登船 + 胜利结算）已完成，待试玩——现在一局能打到"赢"了**。**现在做 M2d**（bot 连跑 **3** 局调参——用户把 10 局改成了 3 局），见 §3 第 12 条 |
 | Unity 编辑器 | 开着（2026-11-17 19:31 被正常关闭过，11-18 10:20 我按 §5 重开的）；`selfTest=False autoPlay=False order=nearest` |
 | 画质档 | Performant |
 
@@ -136,7 +136,13 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
     - bot 2 局（`run_20261118_162125.log`、`run_20261118_162455.log`）都通关；每局下了 5–6 次协助，每个 relay 都是"下协助 → 警报波来了改回跟随 → 清完再下"；第 1 局 bot 亲手扶起支援位一次（从走过去到扶起用了 14 s，中间躲过炮），他 0.7 s 后又倒了（扶起来只有 30 血）。两局都没有队友流血流完（M2b-4a 的 6 局里有 4 局两人都流完）——样本只有 2 局。
     - "M2b 验收"里的退出标准（三态循环 + ≥ 4 种卡）放到 M2d 的 3 局里一起核对。
 
-- [ ] 11. **M2c 撤离防守 + 登船 + 胜利结算**（SPEC §4.2、§4.3、§6.7；用户 2026-11-18 的原话见上面 M2b-5 那条）：三个 relay 切完 → 去信标 → 守 60 s（西 / 北 / 东三个入口，0 / 20 / 40 s 三次脉冲，提前 5 s 预警）→ 20 s 登船窗口（终局卡）→ 着陆台按住 E 2 s 登船 = 胜利；窗口超时 = 失败。
+- [x] 11. **M2c 撤离防守 + 登船 + 胜利结算**（SPEC §4.2 的"v0.8.5 的落实"、§4.3、变更记录 v0.8.5；本次提交）。**不要重做。**
+  - 新文件 `Objectives/ExfilController.cs`；`AIDirector` 的防守模式；`GameState.Win()`；布局数据里信标周围的院子和 `LevelConfig.defenseSpawns`；数值 `CombatConfig.exfil`。
+  - 流程：`Phase.Defense`（三个 relay 切完）→ 走到信标 14 m 内 → `Stage.Prep` 5 s → `Stage.Hold` 60 s（脉冲 0 / 20 / 40 s，离开信标计时暂停）→ `Phase.Boarding` 20 s → 着陆台按住 E 2 s → `Phase.Won`。
+  - **`reinforce_cancel` 对防守没有影响**：照原文它会让第三波永远不来（三个 relay 都切了才有防守），用户这次说的是"三次脉冲"，按三次做了。已写进 SPEC §15 等他定。
+  - 自检现在 84 行、约 5 分钟：`/tmp/selftest.sh` 的等待秒数给 **300**。`ExfilProbe` 用 `ExfilController.DebugJump` / `DebugReset` 和 `GameState.DebugReopen` 在同一局里把撤离走了两遍（一遍超时判负、一遍胜利），走完把阶段拨回 Defense 给后面的探针用。
+  - bot 3 局：1 胜（评级 B，297 s）/ 2 负（都输在精英战及其余波，没走到撤离）。`/tmp/botsum.sh` 的等待给 **480**，摘要多打印 `[EXFIL]` 和脉冲 / 终局卡的行。
+  - **留给 M2d 的**（都有日志依据，见 SPEC 变更记录 v0.8.5）：① 扶人在精英的炮火下基本扶不起来（扶起要连续 4 s，进度每秒掉 0.5）；② bot 在两名倒地的队友之间来回换目标；③ bot 登船时不权衡"扶不扶人"，直接丢下。
 - [ ] 12. **M2d bot 连跑 3 局调参**（SPEC §13 写的是 10 局，用户改成 3 局）：跑完整流程到登船；看通关率、掉血、P 有没有长期 ≥ 0.8、有没有卡死 / 死循环；顺带核对 M2b 的退出标准（每局三态循环、合计 ≥ 4 种卡）。证据清楚才调数值。
 
 （下面是第 5 条原来的内容，留作记录）
@@ -165,7 +171,7 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
 - 开关：`unity command "script run" --file AgentScripts/DevSwitch.cs --entry DevSwitch.Set --args '[自检, bot]'`。两个不能同时开；**每跑完一组立刻都关**。bot 切 B、C 的顺序：`DevSwitch.Order --args '["BC"]'` / `'["CB"]'`，用完改回 `'[""]'`。
 - 重建场景：`... --file AgentScripts/BakeNav.cs --entry BakeNav.Run`。改布局先跑 `... --file AgentScripts/Scaffold.cs --entry LevelData.ApplyToAsset`。
 - 调数值：`... --file AgentScripts/Tune.cs --entry Tune.Set --args '["dog.chaseSpeed", 9.5]'`，改完同步 `CombatConfig.cs` 里的初始值。
-- 自检约 4 分半（`selftest.sh 270 "."`），Console 搜 `[SELFTEST]`，另存几张带 HUD 的截图到 `Screenshots/selftest_*.png`；bot 一局现在 3–4 分钟（`botsum.sh 320`，放后台跑），日志在 `Autoplay/run_*.log`。
+- 自检约 5 分钟（`selftest.sh 300 "."`），Console 搜 `[SELFTEST]`，另存几张带 HUD 的截图到 `Screenshots/selftest_*.png`；bot 一局现在 3–4 分钟（`botsum.sh 320`，放后台跑），日志在 `Autoplay/run_*.log`。
 - **Play Mode 运行期间不要改 `Assets/` 下的文件**（会触发重编译，把 Play Mode 踢掉）；文档和 `AgentScripts/` 可以改。
 - `/tmp` 下的辅助脚本（会丢，丢了重写）：`readlog.py`、`rstatus.py`、`selftest.sh <秒> <grep>`、`botrun.sh`（全量日志，**别直接输出**；自己开关 bot 开关，发现已在 Play Mode 会拒绝）、`botline.sh`（摘要）、`botsum.sh`（最省，优先用）。
 - **bot / 自检开关用完立刻关，不要留到"收工前"**：2026-11-16 15:17 bot 跑完后开关还开着，用户手动进 Play Mode 时是 bot 在开车、键鼠没反应。每跑完一组就 `DevSwitch.Set '[false, false]'`，单独一条命令，不要和别的步骤串在一起（串在一起的那条被拒绝，开关就没关成）。

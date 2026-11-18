@@ -173,6 +173,7 @@ namespace FPSGan.UI
             if (gs.CurrentPhase != GameState.Phase.Lost)
             {
                 DrawRelayMarkers(gs, s);
+                DrawExfil(gs, s);
                 DrawDowned(s);
                 DrawAwareness(gs);
                 DrawCrosshair();
@@ -481,7 +482,8 @@ namespace FPSGan.UI
                     text = gs.Alert ? $"切断中继器 B、C（任意顺序）  {gs.RelaysCut}/3" : "切断中继器 A";
                     break;
                 case GameState.Phase.Defense:
-                    text = "三个中继器已全部切断";
+                case GameState.Phase.Boarding:
+                    text = ExfilObjective();
                     col = new Color(0.5f, 1f, 0.6f);
                     break;
                 default:
@@ -508,6 +510,106 @@ namespace FPSGan.UI
                 var c = new Color(1f, 0.3f, 0.25f, 0.6f + 0.4f * Mathf.Sin(Time.time * 14f));
                 Label(new Rect(0f, 58f, vw, 30f), "已暴露！", 24, c, TextAnchor.UpperCenter);
             }
+        }
+
+        /// <summary>撤离阶段顶部那一行目标文字。</summary>
+        static string ExfilObjective()
+        {
+            var ex = ExfilController.Instance;
+            if (ex == null) return "三个中继器已全部切断";
+            switch (ex.Current)
+            {
+                case ExfilController.Stage.Prep:
+                    return $"撤离信标启动中 — {Mathf.CeilToInt(-ex.HoldTime)} 秒后开始防守";
+                case ExfilController.Stage.Hold:
+                    return ex.ShipDescending ? $"守住撤离信标  {Mathf.CeilToInt(ex.HoldRemaining)} 秒 — 撤离船正在降落"
+                        : $"守住撤离信标  {Mathf.CeilToInt(ex.HoldRemaining)} 秒";
+                case ExfilController.Stage.Boarding:
+                    return $"登船！撤离船 {Mathf.CeilToInt(ex.BoardRemaining)} 秒后离开";
+                default:
+                    return "三个中继器已全部切断 — 前往撤离信标";
+            }
+        }
+
+        static string EntranceName(string label)
+        {
+            switch (label)
+            {
+                case "West": return "西侧入口";
+                case "North": return "北侧入口";
+                case "East": return "东侧入口";
+                case "South": return "南侧入口";
+                default: return label + " 入口";
+            }
+        }
+
+        /// <summary>
+        /// 撤离防守与登船（SPEC §4.2）：去信标的路标；每一波的预警（哪个入口、还有几秒，入口上挂一个标记）；
+        /// 走出信标周围时提醒计时暂停了；登船窗口里着陆台的路标和"按住 E 登船"。
+        /// </summary>
+        void DrawExfil(GameState gs, float scale)
+        {
+            var ex = ExfilController.Instance;
+            if (ex == null) return;
+            var green = new Color(0.45f, 1f, 0.6f);
+            var red = new Color(1f, 0.3f, 0.25f);
+
+            switch (ex.Current)
+            {
+                case ExfilController.Stage.Travel:
+                    WorldMarker(ex.beacon + Vector3.up * 2.5f, "撤离信标", green, scale);
+                    break;
+                case ExfilController.Stage.Prep:
+                case ExfilController.Stage.Hold:
+                    if (!ex.PlayerInZone)
+                    {
+                        var warn = new Color(1f, 0.8f, 0.3f, 0.7f + 0.3f * Mathf.Sin(Time.time * 10f));
+                        Label(new Rect(0f, 58f, vw, 30f), "离信标太远 — 计时暂停，回到信标旁边", 24, warn, TextAnchor.UpperCenter);
+                        WorldMarker(ex.beacon + Vector3.up * 2.5f, "撤离信标", green, scale);
+                    }
+                    if (ex.HasWarning)
+                    {
+                        var col = new Color(red.r, red.g, red.b, 0.65f + 0.35f * Mathf.Sin(Time.time * 16f));
+                        string name = EntranceName(ex.NextEntrance.label);
+                        Label(new Rect(0f, 150f, vw, 44f), $"{name} — 敌人 {Mathf.CeilToInt(ex.NextPulseIn)} 秒后抵达", 34, col, TextAnchor.UpperCenter);
+                        WorldMarker(ex.NextEntrance.position + Vector3.up * 2f, name, red, scale);
+                    }
+                    break;
+                case ExfilController.Stage.Boarding:
+                    WorldMarker(ex.landingPad + Vector3.up * 1.5f, "着陆台", green, scale);
+                    float y = VH * 0.66f;
+                    if (ex.PlayerOnPad)
+                    {
+                        Label(new Rect(0f, y, vw, 30f), ex.BoardProgress > 0f ? "登船中…" : "按住 [E] 登船", 24, green, TextAnchor.UpperCenter);
+                        if (ex.BoardProgress > 0f) Bar(y + 36f, ex.BoardProgress, green);
+                    }
+                    break;
+            }
+        }
+
+        /// <summary>世界里一个点的路标：菱形 + 名字 + 距离。不在画面里就压到屏幕边缘。</summary>
+        void WorldMarker(Vector3 world, string name, Color col, float scale)
+        {
+            Vector3 sp = cam.WorldToScreenPoint(world);
+            float x = sp.x / scale, y = (Screen.height - sp.y) / scale;
+            bool behind = sp.z <= 0f;
+            if (behind) { x = vw - x; y = VH - y; }
+            const float m = 90f;
+            if (behind || x < m || x > vw - m || y < m || y > VH - m)
+            {
+                Vector2 c = new Vector2(vw * 0.5f, VH * 0.5f);
+                Vector2 d = new Vector2(x, y) - c;
+                if (d.sqrMagnitude < 1f) d = Vector2.down;
+                d.Normalize();
+                float kx = d.x != 0f ? (vw * 0.5f - m) / Mathf.Abs(d.x) : float.MaxValue;
+                float ky = d.y != 0f ? (VH * 0.5f - m) / Mathf.Abs(d.y) : float.MaxValue;
+                Vector2 p = c + d * Mathf.Min(kx, ky);
+                x = p.x; y = p.y;
+            }
+            else y -= 46f; // 画面里的抬高一截，正对着它时不盖住准星
+            Rotated(new Rect(x - 9f, y - 9f, 18f, 18f), 45f, new Vector2(x, y), col);
+            float dist = Vector3.Distance(player.transform.position, world);
+            Label(new Rect(x - 120f, y - 40f, 240f, 24f), $"{name}  {dist:F0} m", 18, col, TextAnchor.LowerCenter);
         }
 
         void DrawRelayMarkers(GameState gs, float scale)
@@ -814,10 +916,35 @@ namespace FPSGan.UI
                 Label(new Rect(0f, VH * 0.36f + 100f, vw, 36f), gs.LoseReason, 26, Color.white, TextAnchor.UpperCenter);
                 Label(new Rect(0f, VH * 0.36f + 150f, vw, 36f), "按 [R] 重新开始", 28, Color.white, TextAnchor.UpperCenter);
             }
-            else if (gs.CurrentPhase == GameState.Phase.Defense)
+            else if (gs.CurrentPhase == GameState.Phase.Won)
             {
-                Label(new Rect(0f, 96f, vw, 30f), "撤离防守与登船在下一个里程碑（M2c）实装 — 本次试玩到此为止", 20, new Color(1f, 1f, 1f, 0.8f), TextAnchor.UpperCenter);
-                Label(new Rect(0f, 124f, vw, 30f), "按 [F5] 重新开始", 20, new Color(1f, 1f, 1f, 0.8f), TextAnchor.UpperCenter);
+                // 结算（SPEC §4.3）
+                var ex = ExfilController.Instance;
+                var green = new Color(0.45f, 1f, 0.6f);
+                Box(new Rect(0f, 0f, vw, VH), new Color(0f, 0.08f, 0.04f, 0.6f));
+                Label(new Rect(0f, VH * 0.24f, vw, 90f), "撤离成功", 72, green, TextAnchor.UpperCenter);
+                float y = VH * 0.24f + 110f;
+                if (ex != null && ex.HasResult)
+                {
+                    var r = ex.LastResult;
+                    Label(new Rect(0f, y, vw, 70f), $"评级  {r.grade}", 56, Color.white, TextAnchor.UpperCenter);
+                    int minutes = Mathf.FloorToInt(r.seconds / 60f), seconds = Mathf.FloorToInt(r.seconds % 60f);
+                    string[] rows =
+                    {
+                        $"带回队友  {r.matesAlive} / {r.matesTotal}",
+                        $"自己倒地  {r.timesDowned} 次",
+                        r.eliteKilled ? "击杀了破城者" : "破城者没有被击杀",
+                        $"用时  {minutes}:{seconds:00}",
+                        $"得分  {r.score} / 10",
+                    };
+                    y += 90f;
+                    foreach (var row in rows)
+                    {
+                        Label(new Rect(0f, y, vw, 32f), row, 26, Color.white, TextAnchor.UpperCenter);
+                        y += 38f;
+                    }
+                }
+                Label(new Rect(0f, y + 20f, vw, 36f), "按 [R] 重新开始", 28, Color.white, TextAnchor.UpperCenter);
             }
         }
 

@@ -31,7 +31,7 @@ public static class LevelData
         EditorUtility.SetDirty(cfg);
         AssetDatabase.SaveAssets();
         return $"OK relays={cfg.relays.Length} obstacles={cfg.obstacles.Length} patrols={cfg.patrolRoutes.Length} dronePatrols={cfg.dronePatrols.Length} gunnerPatrols={cfg.gunnerPatrols.Length} elites={cfg.elitePosts.Length} " +
-               $"cover={cfg.coverPoints.Length} spawnPoints={cfg.enemySpawnPoints.Length} supplies={cfg.supplyPoints.Length} barrels={cfg.barrelPoints.Length} lights={cfg.lights.Length}";
+               $"cover={cfg.coverPoints.Length} defenseSpawns={cfg.defenseSpawns.Length} spawnPoints={cfg.enemySpawnPoints.Length} supplies={cfg.supplyPoints.Length} barrels={cfg.barrelPoints.Length} lights={cfg.lights.Length}";
     }
 
     public static void Apply(LevelConfig cfg)
@@ -48,6 +48,14 @@ public static class LevelData
         cfg.beaconLightRadius = 10f;
         cfg.landingPad = new Vector3(0, 0, 115);
         cfg.defenseEntrances = new[] { P("West", -18, 90), P("North", 0, 100), P("East", 18, 90) };
+        // 撤离防守的刷怪点（SPEC §4.2）：每个入口外面两个，离院墙 20 m 左右（院墙挡着，从院子里看不到它们）。
+        // label = 它属于哪个入口。北面那两个离着陆台 14 m：登船时人站在着陆台上，它们太近、不会用
+        cfg.defenseSpawns = new[]
+        {
+            P("West", -40, 85), P("West", -40, 95),
+            P("North", -13, 121), P("North", 13, 121),
+            P("East", 40, 85), P("East", 40, 95),
+        };
 
         // 刷怪点：每个 relay 周围 15–60 m 内至少三个方向各有一个，警报波次才会从多个方向来
         cfg.enemySpawnPoints = new[]
@@ -65,6 +73,7 @@ public static class LevelData
             P("A_LowS", -3.5f, -12.4f), P("A_LowN", 3.5f, -7.6f),                 // A 院内两块矮掩体的内侧：一个朝南门，一个朝北
             P("B_Crate", 57.7f, -18.5f), P("B_Low", 62.8f, -22f),                 // 配电室：箱子东侧（朝西门）、矮掩体西侧
             P("C_LowS", -4f, 56.7f), P("C_LowN", 4f, 63.8f), P("C_LowW", -4.3f, 63f), // 通信塔下：朝南入口、朝北（精英来的方向）、朝西
+            P("X_LowW", -9.9f, 90f), P("X_LowE", 9.9f, 90f), P("X_LowN", 0f, 94.4f),   // 撤离点院内：三个入口各一个，在矮掩体靠里的一侧
         };
 
         cfg.supplyPoints = new[]
@@ -210,6 +219,19 @@ public static class LevelData
         list.Add(Ob("C_Low2", L, 4, 65, 3, 1.1f, 0.6f));
         list.Add(Ob("C_Low3", L, -5.5f, 63, 0.6f, 1.1f, 3));
         list.Add(Ob("C_Crate", K, 5.5f, 56.5f, 1.3f, 1.3f, 1.3f));
+
+        // ---- 撤离点：围着信标（0, 90）的院子，西 / 北 / 东各一个 5 m 的口子 = 防守的三个入口；南面 6 m 的口子是小队自己进来的路 ----
+        list.Add(Ob("X_N1", W, -10.25f, 100, 15.5f, 3, 0.5f));
+        list.Add(Ob("X_N2", W, 10.25f, 100, 15.5f, 3, 0.5f));
+        list.Add(Ob("X_W1", W, -18, 83.75f, 0.5f, 3, 7.5f));
+        list.Add(Ob("X_W2", W, -18, 96.25f, 0.5f, 3, 7.5f));
+        list.Add(Ob("X_E1", W, 18, 83.75f, 0.5f, 3, 7.5f));
+        list.Add(Ob("X_E2", W, 18, 96.25f, 0.5f, 3, 7.5f));
+        list.Add(Ob("X_S1", W, -10.5f, 80, 15, 3, 0.5f));
+        list.Add(Ob("X_S2", W, 10.5f, 80, 15, 3, 0.5f));
+        list.Add(Ob("X_LowW", L, -11, 90, 0.6f, 1.1f, 3));           // 三块矮掩体，各对着一个入口
+        list.Add(Ob("X_LowE", L, 11, 90, 0.6f, 1.1f, 3));
+        list.Add(Ob("X_LowN", L, 0, 95.5f, 3, 1.1f, 0.6f));
 
         return list.ToArray();
     }

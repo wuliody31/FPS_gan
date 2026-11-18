@@ -12,7 +12,7 @@ using FPSGan.Core;
 ///   script run --file AgentScripts/Tune.cs --entry Tune.Cards                              # 列出遭遇卡牌组
 ///   script run --file AgentScripts/Tune.cs --entry Tune.AddMissingCards                    # 代码默认牌组里新加的卡补进资产（已有的不动）
 ///   script run --file AgentScripts/Tune.cs --entry Tune.ResetGroup --args '["dog"]'   # 把一整组恢复成代码里的初始值
-/// 路径是"组.字段"，组为 player / dog / drone / elite / gunner / mate / support / squad / relay / alarm / director。改完资产后，把 CombatConfig.cs 里的初始值也改成一样的。
+/// 路径是"组.字段"，组为 player / dog / drone / elite / gunner / mate / support / squad / relay / exfil / alarm / director。改完资产后，把 CombatConfig.cs 里的初始值也改成一样的。
 /// Play 途中改也立即生效（运行中的角色每帧读资产）。
 /// </summary>
 public static class Tune

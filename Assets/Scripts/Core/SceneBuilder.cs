@@ -81,6 +81,7 @@ namespace FPSGan.Core
             BuildBarrels(root);
             BuildPlayer(root);
             BuildSquad(root);
+            BuildExfil(root);
             BuildDogs(root);
             BuildDrones(root);
             BuildGunners(root);
@@ -425,6 +426,24 @@ namespace FPSGan.Core
             var r = go.GetComponent<MeshRenderer>();
             r.sharedMaterial = mat;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        /// <summary>撤离防守与登船的控制器（SPEC §4.2）：信标、着陆台、三个入口和各自外面的刷怪点都来自 LevelConfig。</summary>
+        void BuildExfil(Transform root)
+        {
+            var go = new GameObject("Exfil");
+            go.transform.SetParent(root, false);
+            go.transform.position = config.exfilBeacon;
+            var exfil = go.AddComponent<Objectives.ExfilController>();
+            exfil.config = combat;
+            exfil.beacon = config.exfilBeacon;
+            exfil.landingPad = config.landingPad;
+            exfil.entrances = config.defenseEntrances.Select(e => new Objectives.ExfilController.Entrance
+            {
+                label = e.label,
+                position = e.position,
+                spawnPoints = config.defenseSpawns.Where(s => s.label == e.label).Select(s => s.position).ToArray(),
+            }).ToArray();
         }
 
         /// <summary>两名队友（突击位 + 支援位）和掩护位表。队友 = NavMeshAgent + 胶囊占位 + SquadMate。</summary>
@@ -793,6 +812,8 @@ namespace FPSGan.Core
             Gizmos.color = new Color(1f, 0.2f, 0.2f, 0.8f);
             foreach (var p in config.enemySpawnPoints)
                 Gizmos.DrawWireSphere(p.position + Vector3.up * 0.5f, 0.8f);
+            foreach (var p in config.defenseSpawns)
+                Gizmos.DrawWireCube(p.position + Vector3.up * 0.5f, Vector3.one * 1.2f);
 
             Gizmos.color = new Color(0.3f, 0.9f, 1f, 0.9f);
             foreach (var p in config.coverPoints)

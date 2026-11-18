@@ -324,6 +324,26 @@ MonoBehaviour:
     decayRate: 0.1
     interactRadius: 2.5
     interruptSeconds: 1
+  exfil:
+    holdRadius: 14
+    prepSeconds: 5
+    holdSeconds: 60
+    pulseTimes:
+    - 0
+    - 20
+    - 40
+    pulseWarnSeconds: 5
+    shipDescendSeconds: 5
+    boardWindowSeconds: 20
+    boardHoldSeconds: 2
+    boardRadius: 4
+    finaleDelay: 2
+    finaleDogs: 5
+    finaleDrones: 2
+    parSeconds: 300
+    gradeS: 9
+    gradeA: 7
+    gradeB: 4
   alarm:
     tellSeconds: 3
     dogThreat: 2

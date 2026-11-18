@@ -77,7 +77,8 @@ namespace FPSGan
         public float reviveUrgentSeconds = 10f;
 
         [Header("保护")]
-        public float timeoutSeconds = 420f;
+        [Tooltip("整局（切三个 relay + 撤离防守 + 登船）最多跑这么久")]
+        public float timeoutSeconds = 600f;
         [Tooltip("朝目标走了这么久还没有靠近 0.5 m，就判定卡死")]
         public float stuckSeconds = 12f;
 
@@ -134,6 +135,7 @@ namespace FPSGan
         float nearestAware = float.MaxValue; // 最近的已察觉敌人有多远（不算精英），每次扫描更新
         int assistOrders;
         float nextAssistTime;
+        string exfilGoal;          // 撤离阶段现在朝哪走："exfil beacon" / "landing pad"
         int parryAttempts;
         DogAI parryDog;
         float parryAt;
@@ -251,6 +253,13 @@ namespace FPSGan
             EliteAI.Died += e => eliteOutcome = "killed";
             EliteAI.Left += e => eliteOutcome = "retreated";
             SupplyCrate.Opened += c => cratesOpened++;
+            ExfilController.StageChanged += stage =>
+            {
+                if (stage == ExfilController.Stage.Prep) ReportCheckpoint($"reached the exfil beacon | hp={playerHP.currentHP:F0} matesStanding={MatesStanding()}");
+                else if (stage == ExfilController.Stage.Boarding)
+                    ReportCheckpoint($"defense held | hp={playerHP.currentHP:F0} matesStanding={MatesStanding()} " +
+                                     $"pulses={(Director.AIDirector.Instance != null ? Director.AIDirector.Instance.PulsesPlayed : 0)}");
+            };
             // 谁什么时候倒地、被谁扶起来、有没有流血流完：看小队顶不顶得住
             Downable.WentDown += d =>
             {
@@ -326,6 +335,18 @@ namespace FPSGan
                 Finish("LOSE", gs != null ? gs.LoseReason : "player dead");
                 return;
             }
+            if (gs != null && gs.CurrentPhase == GameState.Phase.Won)
+            {
+                var ex = ExfilController.Instance;
+                string detail = "";
+                if (ex != null && ex.HasResult)
+                {
+                    var r = ex.LastResult;
+                    detail = $"grade {r.grade} ({r.score}/10) matesAlive={r.matesAlive}/{r.matesTotal} timesDowned={r.timesDowned} eliteKilled={r.eliteKilled} time={r.seconds:F0} s";
+                }
+                Finish("WIN", detail);
+                return;
+            }
             if (Time.time - startTime > timeoutSeconds) { Finish("TIMEOUT", $"{timeoutSeconds:F0} s"); return; }
 
             if (aid != null) aid.ExternalHold = false; // 每帧先松开 E：只有 TickRevive 判定"现在该扶"才按住
@@ -343,6 +364,14 @@ namespace FPSGan
 
             TickParry();
             if (Evade()) return;
+
+            // 登船窗口只有 20 s：别的都放下，跑去着陆台按住 E（倒地的队友来不及扶就丢下，SPEC §4.2）
+            var exfil = ExfilController.Instance;
+            if (exfil != null && exfil.Current == ExfilController.Stage.Boarding)
+            {
+                DriveBoarding(exfil);
+                return;
+            }
 
             scanTimer -= Time.deltaTime;
             if (scanTimer <= 0f || Gone(threat))
@@ -384,7 +413,7 @@ namespace FPSGan
             if (TickResupply()) return;
 
             if (current == null || current.IsCut) SelectNextRelay();
-            if (current == null) { Finish("ALL_RELAYS_CUT", ""); return; }
+            if (current == null) { DriveExfil(); return; }
 
             float dist = FlatDistance(player.transform.position, current.transform.position);
             if (dist <= current.InteractRadius - 0.4f)
@@ -400,6 +429,72 @@ namespace FPSGan
                 MoveToward(current.transform.position);
                 TrackProgress(dist, $"relay {current.relayId}");
             }
+        }
+
+        int MatesStanding()
+        {
+            int n = 0;
+            foreach (var m in SquadMate.All)
+                if (m != null && m.isActiveAndEnabled && !m.GetComponent<Health>().IsOut) n++;
+            return n;
+        }
+
+        /// <summary>
+        /// 三个 relay 都切完了（SPEC §4.2）：走到撤离信标，站在它旁边守到登船窗口打开。
+        /// 交战、扶人、补给都排在这之前照常做；被追着打出了信标周围（计时会暂停）就走回来。
+        /// </summary>
+        void DriveExfil()
+        {
+            var ex = ExfilController.Instance;
+            if (ex == null) { Finish("ALL_RELAYS_CUT", "no ExfilController in this scene"); return; }
+
+            float d = FlatDistance(player.transform.position, ex.beacon);
+            if (d > 3f)
+            {
+                MoveToward(ex.beacon);
+                if (ex.Current == ExfilController.Stage.Prep || ex.Current == ExfilController.Stage.Hold) lastProgressTime = Time.time;
+                else TrackExfil("exfil beacon", d);
+            }
+            else
+            {
+                motor.ExternalMove = Vector3.zero;
+                lastProgressTime = Time.time; // 守着不算卡死
+            }
+        }
+
+        void DriveBoarding(ExfilController ex)
+        {
+            weapon.ExternalAim = false;
+            if (current != null) current.ExternalHold = false;
+            float d = FlatDistance(player.transform.position, ex.landingPad);
+            if (d > 1.2f)
+            {
+                ex.ExternalHold = false;
+                motor.ExternalSprint = true;
+                MoveToward(ex.landingPad);
+                TrackExfil("landing pad", d);
+            }
+            else
+            {
+                motor.ExternalMove = Vector3.zero;
+                motor.ExternalSprint = false;
+                ex.ExternalHold = true;
+                lastProgressTime = Time.time;
+            }
+        }
+
+        /// <summary>撤离阶段的"朝目标走"：换了目标就重新计"有没有在靠近"。</summary>
+        void TrackExfil(string goal, float dist)
+        {
+            if (goal != exfilGoal)
+            {
+                exfilGoal = goal;
+                bestDist = float.MaxValue;
+                lastProgressTime = Time.time;
+                repathTimer = 0f;
+                Log($"[BOT] objective: {goal} ({dist:F0} m away)");
+            }
+            TrackProgress(dist, goal);
         }
 
         /// <summary>
@@ -923,6 +1018,7 @@ namespace FPSGan
             finished = true;
             if (motor != null) { motor.ExternalMove = Vector3.zero; motor.ExternalSprint = false; }
             if (current != null) current.ExternalHold = false;
+            if (ExfilController.Instance != null) ExfilController.Instance.ExternalHold = false;
 
             if (player != null)
             {

@@ -75,6 +75,8 @@ namespace FPSGan.Core
         public float beaconLightRadius = 10f;
         public Vector3 landingPad;
         public PointDef[] defenseEntrances = Array.Empty<PointDef>();
+        [Tooltip("撤离防守的刷怪点：label 写它属于哪个入口（和 defenseEntrances 的 label 一样）。脉冲从被点名的入口外面的这些点进来")]
+        public PointDef[] defenseSpawns = Array.Empty<PointDef>();
 
         [Header("敌人与队友")]
         public PointDef[] enemySpawnPoints = Array.Empty<PointDef>();

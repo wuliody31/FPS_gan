@@ -39,7 +39,7 @@ namespace FPSGan.Core
         public event Action<string> RelayCut;
         public event Action<Phase> PhaseChanged;
 
-        float lostAt;
+        float overAt;
 
         void Awake()
         {
@@ -55,12 +55,12 @@ namespace FPSGan.Core
 
         void Update()
         {
-            // 失败后按 R 重开；任何时候按 F5 重开（试玩用）。自动化运行时不读真实键盘
+            // 结束（失败 / 胜利）后按 R 重开；任何时候按 F5 重开（试玩用）。自动化运行时不读真实键盘
             if (DevFlags.Automated) return;
             var kb = Keyboard.current;
             if (kb == null) return;
-            bool lostRestart = CurrentPhase == Phase.Lost && kb.rKey.wasPressedThisFrame && Time.time - lostAt > 0.5f;
-            if (lostRestart || kb.f5Key.wasPressedThisFrame) Restart();
+            bool overRestart = IsOver && kb.rKey.wasPressedThisFrame && Time.time - overAt > 0.5f;
+            if (overRestart || kb.f5Key.wasPressedThisFrame) Restart();
         }
 
         public void SetPhase(Phase phase)
@@ -105,9 +105,25 @@ namespace FPSGan.Core
         {
             if (IsOver) return;
             LoseReason = reason;
-            lostAt = Time.time;
+            overAt = Time.time;
             Debug.Log($"[MISSION] LOST: {reason}");
             SetPhase(Phase.Lost);
+        }
+
+        /// <summary>登船成功（SPEC §4.2）。之后按 R 重开。</summary>
+        public void Win()
+        {
+            if (IsOver) return;
+            overAt = Time.time;
+            Debug.Log("[MISSION] WON");
+            SetPhase(Phase.Won);
+        }
+
+        /// <summary>测试用：把已经结束（胜 / 负）的一局重新拨回某个阶段，好在同一局里接着测别的。</summary>
+        public void DebugReopen(Phase phase)
+        {
+            LoseReason = "";
+            SetPhase(phase);
         }
 
         /// <summary>重新加载当前场景，从头再来。</summary>

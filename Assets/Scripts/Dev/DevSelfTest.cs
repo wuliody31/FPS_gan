@@ -121,6 +121,7 @@ namespace FPSGan.Dev
             yield return EliteProbe();
             yield return EliteMovesProbe();
             yield return LightProbe();
+            yield return ExfilProbe();
             yield return SurvivalProbe();
             yield return DeathAndRestartProbe();
 
@@ -2650,6 +2651,218 @@ namespace FPSGan.Dev
             while (e.IsAlive && e.IsUnaware && Time.time < deadline) yield return null;
             lines.Add($"{label}: flashlight off unaware={darkUnaware} suspicion={darkSuspicion:F2}, on -> aware={!e.IsUnaware} ({reason()})");
             torch.Set(false);
+        }
+
+        // ---------- 撤离防守 / 登船 / 结算（SPEC §4.2、§4.3、§6.7）----------
+
+        /// <summary>
+        /// 三个 relay 在前面的探针里都切完了，阶段已经是 Defense。
+        /// A 走到信标 → 预备（第一波的预警）→ 计时开始，第一波从被点名的入口外面进来。
+        /// B 走出信标周围计时暂停；后两波各有预警，三波点名三个不同的入口；船在结束前开始降落。
+        /// C 登船窗口：指令收回到跟随；终局卡不超过硬上限；不在着陆台上按 E 没用；松手进度清零；窗口超时 = 失败。
+        /// D 再走一遍：在着陆台上按住 E → 胜利，剩下的敌人关掉；结算的分数和评级按 §4.3 的算法核对。
+        /// 等待都用 DebugJump 跳过：真实的 60 s 全程和按键（E）只有 bot / 人工覆盖。
+        /// </summary>
+        IEnumerator ExfilProbe()
+        {
+            var ex = ExfilController.Instance;
+            var dir = AIDirector.Instance;
+            var gs = GameState.Instance;
+            if (ex == null || dir == null || ex.entrances.Length == 0)
+            {
+                Log($"exfil: skipped: controller={(ex != null)} director={(dir != null)} (rebuild the scene: BakeNav.Run)");
+                yield break;
+            }
+            var X = weapon.config != null ? weapon.config.exfil : ExfilTuning.Default;
+            var AT = dir.config != null ? dir.config.alarm : AlarmTuning.Default;
+            Vector3 atBeacon = Ground(ex.beacon.x, ex.beacon.z - 3f), outside = Ground(ex.beacon.x + 30f, ex.beacon.z);
+
+            ClearEnemies();
+            MateActive(false);
+            playerHP.ResetHP();
+            weapon.RefillAll();
+            motor.ExternalCrouch = false;
+            SquadOrders.Hold(ex.beacon);     // 看登船时会不会被收回到"跟随"
+            dir.DebugFreeze(false);
+            dir.DebugRestart(false);         // 不补散兵：下面数到的敌人都是脉冲 / 终局卡刷出来的
+
+            int landed = 0, landedCount = -1;
+            string landedLabel = "";
+            System.Action<ExfilController.Entrance, int> onPulse = (e, n) => { landed++; landedLabel = e.label; landedCount = n; };
+            ExfilController.PulseLanded += onPulse;
+
+            // A
+            PlacePlayer(outside, ex.beacon);
+            yield return null;
+            yield return null;
+            var stage0 = ex.Current;
+            bool zone0 = ex.PlayerInZone, defense0 = dir.DefenseMode;
+            PlacePlayer(atBeacon, ex.beacon);
+            yield return null;
+            yield return null;
+            var stage1 = ex.Current;
+            float hold1 = ex.HoldTime, in1 = ex.NextPulseIn;
+            bool warn1 = ex.HasWarning, defense1 = dir.DefenseMode;
+            string first = ex.NextEntrance.label;
+
+            float deadline = Time.time + X.prepSeconds + 2f;
+            while (landed == 0 && Time.time < deadline) yield return null;
+            float holdAtPulse = ex.HoldTime;
+            var stage2 = ex.Current;
+            yield return null;
+            var wave = EnemyRegistry.All.Where(e => IsDirectorSpawn(e)).ToList();
+            int waveAware = wave.Count(e => !e.IsUnaware);
+            float farthest = 0f;
+            var named = ex.entrances.FirstOrDefault(e => e.label == landedLabel);
+            if (named.spawnPoints != null && named.spawnPoints.Length > 0)
+                foreach (var e in wave)
+                    farthest = Mathf.Max(farthest, named.spawnPoints.Min(p => FlatDist(p, e.transform.position)));
+            Log($"exfil A: 30 m out: stage={stage0} inZone={zone0} directorDefense={defense0}; at the beacon: stage={stage1} holdTime={hold1:F1} " +
+                $"warning={warn1} ({first} in {in1:F1} s) directorDefense={defense1}; first pulse at holdTime={holdAtPulse:F1} stage={stage2} from {landedLabel}: " +
+                $"spawned {landedCount} aware={waveAware} farthest from that entrance's spawn points {farthest:F1} m " +
+                $"(expect Travel False False; Prep ~-{X.prepSeconds:F1} True (an entrance in ~{X.prepSeconds:F1} s) True; ~0.0 Hold from the same entrance: > 0, all aware, < 7 m)");
+
+            // B
+            ClearEnemies();
+            yield return null;
+            float h0 = ex.HoldTime;
+            PlacePlayer(outside, ex.beacon);
+            yield return new WaitForSeconds(1f);
+            float pausedBy = ex.HoldTime - h0;
+            bool zoneOut = ex.PlayerInZone;
+            PlacePlayer(atBeacon, ex.beacon);
+            yield return new WaitForSeconds(1f);
+            float resumedBy = ex.HoldTime - h0 - pausedBy;
+
+            var labels = new List<string> { landedLabel };
+            var later = new List<string>();
+            bool overCap = false;
+            for (int i = 1; i < X.pulseTimes.Length; i++)
+            {
+                float at = X.pulseTimes[i];
+                ex.DebugJump(at - X.pulseWarnSeconds - 0.5f, false);
+                yield return null;
+                yield return null;
+                bool before = ex.HasWarning;
+                ex.DebugJump(at - X.pulseWarnSeconds + 0.2f, false);
+                yield return null;
+                yield return null;
+                bool during = ex.HasWarning;
+                string who = ex.NextEntrance.label;
+                int landedBefore = landed;
+                ex.DebugJump(at - 0.05f, false);
+                deadline = Time.time + 2f;
+                while (landed == landedBefore && Time.time < deadline) yield return null;
+                yield return null;
+                labels.Add(landedLabel);
+                later.Add($"pulse {i + 1}: warning {before}->{during} ({who}), came from {landedLabel} x{landedCount}");
+                if (EnemyRegistry.AwareThreatPoints() > AT.maxAwareThreat) overCap = true;
+                ClearEnemies();
+                yield return null;
+            }
+
+            float descendAt = X.holdSeconds - X.shipDescendSeconds;
+            ex.DebugJump(descendAt - 0.5f, true);
+            yield return null;
+            yield return null;
+            bool ship0 = ex.ShipDescending;
+            ex.DebugJump(descendAt + 0.5f, true);
+            yield return null;
+            yield return null;
+            bool ship1 = ex.ShipDescending;
+            Log($"exfil B: outside the zone for 1 s: holdTime +{pausedBy:F2} inZone={zoneOut}; back for 1 s: +{resumedBy:F2}; {string.Join("; ", later)}; " +
+                $"entrances [{string.Join(",", labels)}] distinct={labels.Distinct().Count()} threatOverCap={overCap}; " +
+                $"ship descending at {descendAt - 0.5f:F1} s={ship0}, at {descendAt + 0.5f:F1} s={ship1} " +
+                $"(expect +0.00 False; ~+1.00; each pulse: warning False->True (X), came from the same X, > 0; {Mathf.Min(X.pulseTimes.Length, ex.entrances.Length)} distinct, False; False, True)");
+
+            // C
+            var orderBefore = SquadOrders.Current;
+            ex.DebugJump(X.holdSeconds - 0.05f, true);
+            deadline = Time.time + 2f;
+            while (ex.Current != ExfilController.Stage.Boarding && Time.time < deadline) yield return null;
+            var phaseBoarding = gs.CurrentPhase;
+            float window = ex.BoardRemaining;
+            var orderAfter = SquadOrders.Current;
+            deadline = Time.time + X.finaleDelay + 2f;
+            while (!ex.FinalePlayed && Time.time < deadline) yield return null;
+            yield return null;
+            int finale = EnemyRegistry.All.Count(e => IsDirectorSpawn(e));
+            int finaleThreat = EnemyRegistry.AwareThreatPoints();
+            ClearEnemies();
+            yield return null;
+
+            ex.ExternalHold = true;          // 还站在信标旁边：按 E 没用
+            yield return new WaitForSeconds(0.5f);
+            bool onPad0 = ex.PlayerOnPad;
+            float progAway = ex.BoardProgress;
+            PlacePlayer(Ground(ex.landingPad.x, ex.landingPad.z - 1f), ex.landingPad);
+            yield return new WaitForSeconds(1f);
+            bool onPad1 = ex.PlayerOnPad;
+            float progPad = ex.BoardProgress;
+            ex.ExternalHold = false;
+            yield return null;
+            yield return null;
+            float progReleased = ex.BoardProgress;
+            ex.DebugSetBoardRemaining(0.3f);
+            yield return new WaitForSeconds(0.6f);
+            Log($"exfil C: boarding: phase={phaseBoarding} window={window:F1} s order {orderBefore}->{orderAfter}; finale: {finale} enemies, threat {finaleThreat}; " +
+                $"E away from the pad: onPad={onPad0} progress={progAway:F2}; on the pad for 1 s: onPad={onPad1} progress={progPad:F2}; released: {progReleased:F2}; " +
+                $"window runs out: phase={gs.CurrentPhase} reasonGiven={(gs.LoseReason.Length > 0)} stage={ex.Current} directorDefense={dir.DefenseMode} " +
+                $"(expect Boarding ~{X.boardWindowSeconds:F1} Hold->Follow; {X.finaleDogs + X.finaleDrones} enemies when nothing else is alive, threat <= {AT.maxAwareThreat}; " +
+                $"False 0.00; True ~{1f / X.boardHoldSeconds:F2}; 0.00; Lost True Done False)");
+
+            // D
+            gs.DebugReopen(GameState.Phase.Defense);
+            ex.DebugReset();
+            MateActive(true);                // 一名队友活着跟着：结算里是"带回 1 / 2"
+            yield return null;
+            var mateHP = mate != null ? mate.GetComponent<Health>() : null;
+            if (mateHP != null && mateHP.IsDead) mate.Redeploy(Ground(ex.beacon.x + 2f, ex.beacon.z - 4f));
+            yield return null;
+            if (mateHP != null) mateHP.ResetHP();
+            playerHP.ResetHP();
+            PlacePlayer(atBeacon, ex.beacon);
+            if (mate != null) mate.DebugPlace(Ground(ex.beacon.x + 2f, ex.beacon.z - 4f));
+            yield return null;
+            yield return null;
+            var stageAgain = ex.Current;
+            ex.DebugJump(X.holdSeconds - 0.05f, true);
+            deadline = Time.time + 2f;
+            while (ex.Current != ExfilController.Stage.Boarding && Time.time < deadline) yield return null;
+            PlacePlayer(Ground(ex.landingPad.x, ex.landingPad.z - 1f), ex.landingPad);
+            if (mate != null) mate.DebugPlace(Ground(ex.landingPad.x + 2f, ex.landingPad.z - 2f));
+            var witness = Spawn(Ground(ex.landingPad.x - 30f, ex.landingPad.z - 5f), Vector3.left); // 30 m 外一只背对着的狗：胜利时应该被关掉
+            ex.ExternalHold = true;
+            float tWin = Time.time;
+            deadline = Time.time + X.boardHoldSeconds + 2f;
+            while (gs.CurrentPhase != GameState.Phase.Won && Time.time < deadline) yield return null;
+            float took = Time.time - tWin;
+            ex.ExternalHold = false;
+            yield return null;
+            var r = ex.LastResult;
+            int expectScore = Mathf.Min(2, r.matesAlive) * 2 + (r.timesDowned == 0 ? 2 : r.timesDowned == 1 ? 1 : 0) + (r.eliteKilled ? 2 : 0) +
+                              (r.seconds <= X.parSeconds ? 2 : r.seconds <= X.parSeconds * 1.5f ? 1 : 0);
+            string expectGrade = expectScore >= X.gradeS ? "S" : expectScore >= X.gradeA ? "A" : expectScore >= X.gradeB ? "B" : "C";
+            bool witnessOff = witness != null && !witness.gameObject.activeSelf;
+            Log($"exfil D: second run: stage at the beacon={stageAgain}; held E on the pad: phase={gs.CurrentPhase} after {took:F1} s hasResult={ex.HasResult} " +
+                $"matesAlive={r.matesAlive}/{r.matesTotal} timesDowned={r.timesDowned} eliteKilled={r.eliteKilled} time={r.seconds:F0} s score={r.score} grade={r.grade} " +
+                $"enemySwitchedOff={witnessOff} " +
+                $"(expect Prep; Won ~{X.boardHoldSeconds:F1} True 1/2, the player's downed count, True = an elite died earlier in this run; score {expectScore} grade {expectGrade} " +
+                $"= 2 per mate + 2/1/0 for 0/1/more downs + 2 for the elite + 2/1/0 for time vs par {X.parSeconds:F0} s; True)");
+
+            // 把这一局拨回"三个 relay 切完、还没去信标"，后面的探针接着用
+            if (witness != null) Destroy(witness.gameObject);
+            ExfilController.PulseLanded -= onPulse;
+            gs.DebugReopen(GameState.Phase.Defense);
+            ex.DebugReset();
+            dir.DebugFreeze(true);
+            SquadOrders.Follow();
+            ClearEnemies();
+            MateActive(false);
+            playerHP.ResetHP();
+            weapon.RefillAll();
+            PlacePlayer(Ground(100f, -90f), Ground(100f, -80f));
+            yield return null;
         }
 
         // ---------- 10. 治疗针与补给箱 ----------

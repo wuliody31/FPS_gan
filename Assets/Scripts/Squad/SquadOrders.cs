@@ -52,6 +52,15 @@ namespace FPSGan.Squad
 
         public static void Follow() => Set(SquadOrder.Follow, true);
 
+        /// <summary>不是玩家下的：游戏自己把指令收回到"跟随"（登船窗口打开时，坚守 / 协助的队友得跟着走）。</summary>
+        public static void ReturnToFollow()
+        {
+            FocusTarget = null;
+            AssistRelay = null;
+            beforeFocus = SquadOrder.Follow;
+            if (Current != SquadOrder.Follow) Set(SquadOrder.Follow, false);
+        }
+
         public static void Hold(Vector3 point)
         {
             HoldPoint = point;
