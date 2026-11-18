@@ -445,7 +445,7 @@ namespace FPSGan.Director
             // relay 触发的卡围着 relay 刷；别的触发点围着玩家当时的位置刷
             Vector3 focus = peakRelay != null ? peakFocus : PlayerPosition();
             var want = new[] { card.dogs, card.drones, card.gunners };
-            var made = SpawnGroup(want, focus, $"c{PeakCount}", cardEnemies);
+            var made = SpawnGroup(want, focus, $"c{PeakCount}", cardEnemies, !card.unaware);
             if (Sum(made) == 0)
             {
                 tellEndTime = Time.time + T.checkInterval; // 没有合适的刷怪点：过一会儿再试
@@ -541,7 +541,7 @@ namespace FPSGan.Director
             int n = Mathf.Min(Random.Range(pick.min, pick.max + 1), room / Cost(pick.kind));
             var want = new int[3];
             want[pick.kind] = n;
-            var made = SpawnGroup(want, PlayerPosition(), "t", null);
+            var made = SpawnGroup(want, PlayerPosition(), "t", null, true);
             if (Sum(made) == 0) return;
 
             TrickleGroups++;

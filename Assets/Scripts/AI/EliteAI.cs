@@ -384,18 +384,17 @@ namespace FPSGan.AI
             laser.enabled = false;
         }
 
-        float PerceiveRadius()
+        /// <summary>感知 m 的距离。断电后缩得很短，除非刚听到枪声，或者 m 身上有光（开着手电 / 站在光圈里）。</summary>
+        float PerceiveRadius(Health m)
         {
-            var gs = GameState.Instance;
-            if (gs != null && gs.Blackout && !SquadNoise.LoudHeardAt(transform.position, T.perceiveRadius, T.loudMemory))
-                return T.blackoutPerceiveRadius;
-            return T.perceiveRadius;
+            if (SquadLight.IsLit(m.transform.position)) return T.perceiveRadius; // 没断电时一律算有光
+            if (SquadNoise.LoudHeardAt(transform.position, T.perceiveRadius, T.loudMemory)) return T.perceiveRadius;
+            return T.blackoutPerceiveRadius;
         }
 
         /// <summary>感知范围内：正在读 relay 的人优先（SPEC §7.3），其次最近的小队成员。</summary>
         Health PickTarget()
         {
-            float range = PerceiveRadius();
             bool reading = false;
             foreach (var r in RelayObjective.All)
                 if (r != null && r.IsInteracting) { reading = true; break; }
@@ -406,7 +405,7 @@ namespace FPSGan.AI
             {
                 if (m == null || m.IsDead) continue;
                 float d = FlatDistance(transform.position, m.transform.position);
-                if (d > range) continue;
+                if (d > PerceiveRadius(m)) continue;
                 if (reading && m.CompareTag("Player")) return m; // 读条的只能是玩家
                 if (d < bestDist) { bestDist = d; best = m; }
             }
@@ -496,11 +495,10 @@ namespace FPSGan.AI
 
                 // 第三发打另一名感知得到的队员；没有就打第二发的另一侧
                 Health other = null;
-                float range = PerceiveRadius();
                 foreach (var m in SquadRegistry.Members)
                 {
                     if (m == null || m.IsDead || m == aim) continue;
-                    if (FlatDistance(transform.position, m.transform.position) > range) continue;
+                    if (FlatDistance(transform.position, m.transform.position) > PerceiveRadius(m)) continue;
                     other = m;
                     break;
                 }

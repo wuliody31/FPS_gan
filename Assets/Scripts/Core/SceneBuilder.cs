@@ -295,7 +295,9 @@ namespace FPSGan.Core
         {
             var markers = new GameObject("Markers").transform;
             markers.SetParent(root, false);
-            Marker(markers, "ExfilBeacon", config.exfilBeacon, Color.white, 1f);
+            var beacon = Marker(markers, "ExfilBeacon", config.exfilBeacon, Color.white, 1f);
+            // 信标的光圈：断电后站在圈里的人，敌人照常看得见（SPEC §7.4）
+            beacon.AddComponent<LightZone>().radius = config.beaconLightRadius;
             Marker(markers, "LandingPad", config.landingPad, Color.white, 1f);
             foreach (var p in config.defenseEntrances)
                 Marker(markers, "Entrance_" + p.label, p.position, new Color(0.3f, 0.6f, 1f), 0.6f);
@@ -396,6 +398,7 @@ namespace FPSGan.Core
             playerRoot.AddComponent<MeleeSlam>().config = combat;
             playerRoot.AddComponent<StimPack>().config = combat;
             playerRoot.AddComponent<GrenadeThrower>().config = combat;
+            playerRoot.AddComponent<Flashlight>().beam = Torch(camGo.transform, new Vector3(0.15f, -0.12f, 0.2f));
 
             // 身体胶囊占位（从外面截图时能看见玩家在哪；自己的相机在胶囊里面，看不到它）
             var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
@@ -437,7 +440,28 @@ namespace FPSGan.Core
 
             go.AddComponent<UnityEngine.AI.NavMeshAgent>();
             go.AddComponent<Health>();
-            go.AddComponent<Squad.SquadMate>().config = combat;
+            var mate = go.AddComponent<Squad.SquadMate>();
+            mate.config = combat;
+            // 胸口高度、朝前。胶囊是非等比缩放的（0.65, 0.9, 0.65），局部坐标要除掉
+            mate.beam = Torch(go.transform, new Vector3(0f, 0.55f, 0.6f));
+        }
+
+        /// <summary>手电：一盏聚光灯，默认关着。亮度和角度只是代码基线，最终效果由用户手调。</summary>
+        static Light Torch(Transform parent, Vector3 localPos)
+        {
+            var go = new GameObject("Flashlight");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            var light = go.AddComponent<Light>();
+            light.type = LightType.Spot;
+            light.range = 32f;
+            light.spotAngle = 62f;
+            light.innerSpotAngle = 38f;
+            light.intensity = 900f;
+            light.color = new Color(1f, 0.96f, 0.88f);
+            light.shadows = LightShadows.None; // 核显：不投影
+            light.enabled = false;
+            return light;
         }
 
         /// <summary>巡逻狗：一条巡逻路线一只，出生在路线的第一个点、面朝第二个点。</summary>
@@ -719,7 +743,7 @@ namespace FPSGan.Core
             return go;
         }
 
-        static void Marker(Transform root, string name, Vector3 pos, Color color, float scale)
+        static GameObject Marker(Transform root, string name, Vector3 pos, Color color, float scale)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
@@ -728,6 +752,7 @@ namespace FPSGan.Core
             go.transform.localScale = Vector3.one * scale;
             DestroyImmediate(go.GetComponent<Collider>()); // 占位标记不参与物理与 NavMesh
             go.GetComponent<MeshRenderer>().sharedMaterial = Mat(color, 0.35f);
+            return go;
         }
 
         static readonly Dictionary<string, Material> Materials = new Dictionary<string, Material>();

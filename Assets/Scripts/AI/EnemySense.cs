@@ -37,8 +37,7 @@ namespace FPSGan.AI
             found = null;
             reason = null;
 
-            var gs = GameState.Instance;
-            float vision = gs != null && gs.Blackout ? p.blackoutVisionRadius : p.visionRadius; // 手电在 M2b 接入
+            float vision = 0f; // 看得见的那个目标对应的视觉距离：断电后，没开手电、也不在光圈里的目标只有很短的距离
             float footstep = SquadNoise.CurrentStance == SquadNoise.Stance.Crouch ? p.hearCrouch
                 : SquadNoise.CurrentStance == SquadNoise.Stance.Sprint ? p.hearSprint
                 : p.hearWalk;
@@ -50,10 +49,12 @@ namespace FPSGan.AI
                 if (m == null || m.IsDead) continue;
                 float d = FlatDistance(eye, m.transform.position);
                 if (d < nearestD) { nearestD = d; nearest = m; }
-                if (d <= vision && d < visibleD && InCone(eye, forward, m, p.visionHalfAngle) && CanSee(eye, m))
+                float reach = SquadLight.IsLit(m.transform.position) ? p.visionRadius : p.blackoutVisionRadius;
+                if (d <= reach && d < visibleD && InCone(eye, forward, m, p.visionHalfAngle) && CanSee(eye, m))
                 {
                     visibleD = d;
                     visible = m;
+                    vision = reach;
                 }
             }
             if (nearest == null) return false;

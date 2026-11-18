@@ -21,6 +21,8 @@ namespace FPSGan.Squad
 
         [Tooltip("数值来源，由 SceneBuilder 赋值；为空时用代码默认值")]
         public CombatConfig config;
+        [Tooltip("身上的手电（聚光灯），由 SceneBuilder 赋值；跟着队长的手电一起开关")]
+        public Light beam;
 
         public static event System.Action<SquadMate> Fired;
         public static event System.Action<SquadMate> Redeployed;
@@ -127,6 +129,9 @@ namespace FPSGan.Squad
 
         void Update()
         {
+            // 手电跟着队长开关（SPEC §5.2：队友使用手电，灯光计入暴露规则）
+            if (beam != null) beam.enabled = SquadLight.FlashlightOn && !health.IsDead;
+
             if (health.IsDead || Leader == null || !OnMesh) return;
 
             scanTimer -= Time.deltaTime;
@@ -313,6 +318,7 @@ namespace FPSGan.Squad
             if (OnMesh) agent.isStopped = true;
             agent.enabled = false;
             enabled = false;
+            if (beam != null) beam.enabled = false; // 组件禁用后 Update 不再跑，这里手动关
             transform.rotation *= Quaternion.Euler(90f, 0f, 0f); // 占位：倒下
             Debug.Log($"[SQUAD] {name} down — redeploys when the next relay is cut (downed / revive arrive in M2b)");
         }

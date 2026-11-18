@@ -45,6 +45,7 @@ public static class LevelData
             new LevelConfig.RelayDef { id = "C", position = new Vector3(0, 0, 60) },
         };
         cfg.exfilBeacon = new Vector3(0, 0, 90);
+        cfg.beaconLightRadius = 10f;
         cfg.landingPad = new Vector3(0, 0, 115);
         cfg.defenseEntrances = new[] { P("West", -18, 90), P("North", 0, 100), P("East", 18, 90) };
 

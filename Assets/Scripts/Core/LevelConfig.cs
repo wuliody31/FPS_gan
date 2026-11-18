@@ -71,6 +71,8 @@ namespace FPSGan.Core
         public Vector3 playerSpawn = new Vector3(0f, 0f, -80f);
         public RelayDef[] relays = Array.Empty<RelayDef>();
         public Vector3 exfilBeacon;
+        [Tooltip("撤离信标的光圈半径（SPEC §7.4）：断电后站在圈里的人，敌人按\"灯亮\"的距离看得见")]
+        public float beaconLightRadius = 10f;
         public Vector3 landingPad;
         public PointDef[] defenseEntrances = Array.Empty<PointDef>();
 

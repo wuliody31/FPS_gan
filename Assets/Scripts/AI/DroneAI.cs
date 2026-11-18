@@ -262,7 +262,7 @@ namespace FPSGan.AI
             reason = null;
 
             float footstep = FootstepRadius();
-            float vision = VisionRadius();
+            float vision = 0f; // 看得见的那个目标对应的视觉距离
             Health nearest = null, visible = null;
             float nearestD = float.MaxValue, visibleD = float.MaxValue;
 
@@ -271,10 +271,12 @@ namespace FPSGan.AI
                 if (m == null || m.IsDead) continue;
                 float d = FlatDistance(transform.position, m.transform.position);
                 if (d < nearestD) { nearestD = d; nearest = m; }
-                if (d <= vision && d < visibleD && InVisionCone(m) && HasLineOfSight(m))
+                float reach = VisionRadius(m);
+                if (d <= reach && d < visibleD && InVisionCone(m) && HasLineOfSight(m))
                 {
                     visibleD = d;
                     visible = m;
+                    vision = reach;
                 }
             }
             if (nearest == null) return false;
@@ -333,12 +335,9 @@ namespace FPSGan.AI
             }
         }
 
-        /// <summary>断电后视觉距离缩短（SPEC §7.4）。手电在 M2b 接入，目前断电一律按"目标无光"算。</summary>
-        float VisionRadius()
-        {
-            var gs = GameState.Instance;
-            return gs != null && gs.Blackout ? T.blackoutVisionRadius : T.visionRadius;
-        }
+        /// <summary>看 m 能看多远（SPEC §7.4）：断电后，没开手电、也不在光圈里的目标只有很短的距离。</summary>
+        float VisionRadius(Health m) =>
+            SquadLight.IsLit(m.transform.position) ? T.visionRadius : T.blackoutVisionRadius;
 
         bool HasLineOfSight(Health m)
         {

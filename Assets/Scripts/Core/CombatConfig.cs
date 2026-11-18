@@ -593,6 +593,8 @@ namespace FPSGan.Core
         public int gunners;
         [Tooltip("只有断电之后才会抽到（暗伏）")]
         public bool blackoutOnly;
+        [Tooltip("刷出来时还没察觉小队：原地潜伏，被看见 / 听见 / 打到才动（暗伏）。可以绕开，也可以摸过去暗杀")]
+        public bool unaware;
 
         public EncounterCard() { }
 
@@ -674,6 +676,7 @@ namespace FPSGan.Core
             new EncounterCard("pincer", "夹击", 3, 1, 0),
             new EncounterCard("suppress", "压制", 0, 1, 2),
             new EncounterCard("fire_team", "火力组", 2, 0, 2),
+            new EncounterCard("ambush", "暗伏", 4, 0, 0) { blackoutOnly = true, unaware = true },
         };
         [Tooltip("本局还没出现过的卡，权重乘这个数")]
         public float unseenBonus = 1.5f;
