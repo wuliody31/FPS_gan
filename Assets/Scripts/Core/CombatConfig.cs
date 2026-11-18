@@ -17,6 +17,8 @@ namespace FPSGan.Core
         public EliteTuning elite = new EliteTuning();
         public GunnerTuning gunner = new GunnerTuning();
         public MateTuning mate = new MateTuning();
+        public SupportTuning support = new SupportTuning();
+        public SquadTuning squad = new SquadTuning();
         public RelayTuning relay = new RelayTuning();
         public AlarmTuning alarm = new AlarmTuning();
         public DirectorTuning director = new DirectorTuning();
@@ -544,12 +546,54 @@ namespace FPSGan.Core
         public float aimErrorDeg = 4.5f;
         public float reactionDelay = 0.35f;
         public float engageRange = 25f;
+        [Tooltip("目标比 射程 × 这个比例 还远就往前靠。突击位 0.7 = 会主动推进；1 = 不推进，只打射程内的（支援位）")]
+        [Range(0.1f, 1f)] public float advanceBeyond = 0.7f;
         public float followMax = 8f;
         public float moveSpeed = 5.5f;
         [Tooltip("阵亡的队友在下一次切断 relay 时重新部署，血量为上限的这个比例（SPEC §5.4）")]
         [Range(0.1f, 1f)] public float redeployHealthFraction = 0.5f;
         [Tooltip("玩家打开补给箱时，活着的队友回这么多血（M2b 做出队友自己的治疗针之前的占位）")]
         public float supplyHeal = 50f;
+    }
+
+    /// <summary>
+    /// 队友「支援位」（SPEC §5.2）：字段和突击位一样，初始值不同。半自动、打得远、不推进、血少。
+    /// 原文是 伤害 28、约 3 发 / 秒、误差 1.5°（名义约 84 伤害 / 秒）。按 v0.7 削弱突击位的比例（×0.55）折下来约 46；
+    /// 单发伤害压到 17，低于狗和枪兵的硬直阈值 18——"队友的子弹打不出硬直，控场靠玩家"这条对两名队友都成立。
+    /// </summary>
+    [Serializable]
+    public class SupportTuning : MateTuning
+    {
+        public new static readonly SupportTuning Default = new SupportTuning();
+
+        public SupportTuning()
+        {
+            maxHP = 80f;
+            damage = 17f;
+            roundsPerMinute = 160f;  // 17 × 2.67 发 / 秒 ≈ 45 伤害 / 秒（突击位约 41）
+            burstLength = 1;         // 半自动：一发一发地打，没有点射间歇
+            burstPause = 0f;
+            aimErrorDeg = 2f;        // 原文 1.5°，按突击位 3.5 → 4.5 的比例放宽
+            reactionDelay = 0.5f;
+            engageRange = 30f;       // 比突击位远 5 m
+            advanceBeyond = 1f;      // 不推进
+        }
+    }
+
+    /// <summary>小队指令与掩护（SPEC §5.3）。</summary>
+    [Serializable]
+    public class SquadTuning
+    {
+        public static readonly SquadTuning Default = new SquadTuning();
+
+        [Tooltip("集火持续多久，之后回到上一条指令（SPEC §5.3）")]
+        public float focusSeconds = 8f;
+        [Tooltip("坚守：追击时离坚守点不超过这么远（SPEC §5.3）")]
+        public float holdLeash = 12f;
+        [Tooltip("坚守 / 掩护时，在中心点周围这么远以内找掩护位（LevelConfig.coverPoints）；找不到就站在中心点旁边")]
+        public float coverSearchRadius = 10f;
+        [Tooltip("协助：队友走到离 relay 这么近才算在帮忙读条。比 relay 的交互半径（2.5）大一点，两个人站得开")]
+        public float assistRadius = 3.5f;
     }
 
     /// <summary>relay 读条（SPEC §4.1）。</summary>

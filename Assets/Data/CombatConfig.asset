@@ -284,10 +284,30 @@ MonoBehaviour:
     aimErrorDeg: 4.5
     reactionDelay: 0.35
     engageRange: 25
+    advanceBeyond: 0.7
     followMax: 8
     moveSpeed: 5.5
     redeployHealthFraction: 0.5
     supplyHeal: 50
+  support:
+    maxHP: 80
+    damage: 17
+    roundsPerMinute: 160
+    burstLength: 1
+    burstPause: 0
+    aimErrorDeg: 2
+    reactionDelay: 0.5
+    engageRange: 30
+    advanceBeyond: 1
+    followMax: 8
+    moveSpeed: 5.5
+    redeployHealthFraction: 0.5
+    supplyHeal: 50
+  squad:
+    focusSeconds: 8
+    holdLeash: 12
+    coverSearchRadius: 10
+    assistRadius: 3.5
   relay:
     baseTime: 8
     assistBonusPerTeammate: 1.5

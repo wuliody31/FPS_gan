@@ -8,7 +8,7 @@ namespace FPSGan.Objectives
 {
     /// <summary>
     /// relay 交互（SPEC §4.1）。数值来自 CombatConfig.relay。
-    /// - 靠近后按住 E 读条；每名"协助"队友缩短读条时间（M2b 接入指令后生效）。
+    /// - 靠近后按住 E 读条；每名正在"协助"的队友缩短读条时间（指令见 Squad.SquadOrders）。
     /// - 第一次开始读条会拉响警报（AlarmRaised）：预兆之后一波敌人赶来。
     /// - 松手 / 离开不清零，进度按比例衰减；读条时挨打会被打断一小段时间。
     /// - 读条完成 → GameState.CutRelay(id)，触发对应 flag（alert / blackout / reinforce_cancel）。
@@ -46,7 +46,6 @@ namespace FPSGan.Objectives
         Health playerHealth;
         Renderer lamp;
         MaterialPropertyBlock mpb;
-        int assistingTeammates;
         bool automated;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -74,11 +73,11 @@ namespace FPSGan.Objectives
             if (playerHealth != null) playerHealth.Damaged -= OnPlayerDamaged;
         }
 
-        /// <summary>队友"协助"人数（§5.3）。指令轮盘在 M2b 接入，接口先留着。</summary>
-        public void SetAssistingCount(int count) => assistingTeammates = Mathf.Max(0, count);
+        /// <summary>现在有几名队友站在旁边帮忙读条（§5.3 的"协助"指令；走到跟前才算）。</summary>
+        public int AssistingTeammates => Squad.SquadOrders.AssistingCount(this);
 
-        /// <summary>当前读满一次需要的秒数。</summary>
-        public float Duration => Mathf.Max(T.minTime, T.baseTime - assistingTeammates * T.assistBonusPerTeammate);
+        /// <summary>当前读满一次需要的秒数：每名协助的队友缩短 assistBonusPerTeammate，不低于 minTime。</summary>
+        public float Duration => Mathf.Max(T.minTime, T.baseTime - AssistingTeammates * T.assistBonusPerTeammate);
 
         void Update()
         {

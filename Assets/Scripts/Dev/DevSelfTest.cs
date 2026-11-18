@@ -52,7 +52,8 @@ namespace FPSGan.Dev
         MeleeSlam melee;
         StimPack stim;
         Flashlight torch;
-        SquadMate mate;
+        SquadMate mate;     // 突击位：原有的探针都只用它一个人
+        SquadMate support;  // 支援位：平时禁用，只在指令探针里出场
         readonly List<DogAI> sceneDogs = new List<DogAI>();
         readonly List<DroneAI> sceneDrones = new List<DroneAI>();
         readonly List<EliteAI> sceneElites = new List<EliteAI>();
@@ -75,7 +76,11 @@ namespace FPSGan.Dev
             yield return new WaitForSeconds(1f);
 
             if (!BindPlayer()) { Log("FAIL no player"); yield break; }
-            mate = FindFirstObjectByType<SquadMate>(FindObjectsInactive.Include);
+            foreach (var m in FindObjectsByType<SquadMate>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (m.role == SquadMate.MateRole.Support) support = m;
+                else mate = m;
+            }
             sceneDogs.AddRange(DogAI.All);
             sceneDrones.AddRange(DroneAI.All);
             sceneElites.AddRange(EliteAI.All);
@@ -84,7 +89,7 @@ namespace FPSGan.Dev
             if (AIDirector.Instance != null) AIDirector.Instance.DebugFreeze(true);
 
             Log($"setup: hp={playerHP.currentHP}/{playerHP.maxHP} mag={weapon.MagAmmo} reserve={weapon.Reserve} stims={stim.Count} " +
-                $"sceneDogs={sceneDogs.Count} sceneDrones={sceneDrones.Count} sceneElites={sceneElites.Count} sceneGunners={sceneGunners.Count} mate={(mate != null)} relays={RelayObjective.All.Count} crates={SupplyCrate.All.Count} " +
+                $"sceneDogs={sceneDogs.Count} sceneDrones={sceneDrones.Count} sceneElites={sceneElites.Count} sceneGunners={sceneGunners.Count} mate={(mate != null)} support={(support != null)} relays={RelayObjective.All.Count} crates={SupplyCrate.All.Count} " +
                 $"phase={GameState.Instance.CurrentPhase} hud={(FindFirstObjectByType<UI.GameHud>() != null)} " +
                 $"audio={(FindFirstObjectByType<Audio.GameAudio>() != null)} director={(AIDirector.Instance != null)} " +
                 $"combatConfig={(weapon.config != null)}");
@@ -94,6 +99,7 @@ namespace FPSGan.Dev
             foreach (var d in sceneDrones) if (d != null) d.gameObject.SetActive(false);
             foreach (var d in sceneElites) if (d != null) d.gameObject.SetActive(false);
             foreach (var d in sceneGunners) if (d != null) d.gameObject.SetActive(false);
+            if (support != null) support.gameObject.SetActive(false);
 
             yield return StealthProbe();
             yield return SenseProbe();
@@ -104,6 +110,7 @@ namespace FPSGan.Dev
             yield return AlarmProbe();
             yield return DirectorProbe();
             yield return SquadProbe();
+            yield return CommandProbe();
             yield return RedeployProbe();
             yield return BarrelProbe();
             yield return EmpProbe();
@@ -275,7 +282,8 @@ namespace FPSGan.Dev
             Log($"spawn: unawareDogs={unaware}/{sceneDogs.Count} unawareDrones={unawareDrones}/{sceneDrones.Count} " +
                 $"unawareGunners={sceneGunners.Count(g => g != null && g.IsUnaware)}/{sceneGunners.Count} " +
                 $"dormantElites={sceneElites.Count(e => e != null && e.State == EliteAI.EliteState.Dormant)}/{sceneElites.Count} maxSuspicion={maxSuspicion:F2} phase={GameState.Instance.CurrentPhase} " +
-                $"mateShots={(mate != null ? mate.ShotsFired : -1)} (expect all unaware, suspicion 0, Infiltration, 0 shots)");
+                $"mateShots={(mate != null ? mate.ShotsFired : -1)}+{(support != null ? support.ShotsFired : -1)} squadMembers={SquadRegistry.Members.Count} " +
+                $"(expect all unaware, suspicion 0, Infiltration, 0+0 shots, 3 members)");
         }
 
         // ---------- 1. 潜行：脚步 / 枪声 / 暗杀 / 处决 ----------
@@ -987,6 +995,236 @@ namespace FPSGan.Dev
             ClearEnemies();
         }
 
+        // ---------- 8b. 小队指令：跟随 / 坚守 / 集火 / 轮盘 / 掩护 / 协助（SPEC §5.3）----------
+
+        /// <summary>
+        /// 两名队友一起出场（别的探针里只有突击位，支援位是禁用的）。
+        /// A 跟随：两个人都跟上来；支援位的血量按 CombatConfig.support。
+        /// B 坚守：守在坚守点，队长走远了也不跟；点名远处的目标时追出去打，但不离开坚守点 holdLeash 以外。
+        /// C 集火：没下令时不打没察觉的敌人；点名之后两个人都打那一只，哪怕有更近的；目标死了 / 到时间，自动回到上一条指令。
+        /// D 轮盘：四个方向各选一次。走的是和按键同一套"选中 → 按准星下指令"的代码，不含按键本身。
+        /// E 掩护：指令是"跟随"、玩家读 relay C 时，两个人各占一个掩护位；玩家走开就回到跟随。
+        /// F 协助：两个人走到 relay 旁边，读条变快；协助期间不开火。
+        /// </summary>
+        IEnumerator CommandProbe()
+        {
+            var wheel = player.GetComponent<CommandWheel>();
+            var c = RelayObjective.All.FirstOrDefault(r => r.relayId == "C");
+            if (mate == null || support == null || wheel == null || c == null || c.IsCut)
+            {
+                Log($"command: skipped: mate={(mate != null)} support={(support != null)} wheel={(wheel != null)} " +
+                    $"relayCUncut={(c != null && !c.IsCut)} (rebuild the scene: BakeNav.Run)");
+                yield break;
+            }
+            var SQ = weapon.config != null ? weapon.config.squad : SquadTuning.Default;
+            var SU = weapon.config != null ? weapon.config.support : SupportTuning.Default;
+            var RT = weapon.config != null ? weapon.config.relay : RelayTuning.Default;
+            var mateHP = mate.GetComponent<Health>();
+            var supportHP = support.GetComponent<Health>();
+            const SquadMate.MateState Cover = SquadMate.MateState.Cover;
+
+            ClearEnemies();
+            MateActive(true);
+            support.gameObject.SetActive(true);
+            motor.ExternalCrouch = false;
+            yield return null;
+            if (mateHP.IsDead) mate.Redeploy(Ground(98f, -106f));
+            if (supportHP.IsDead) support.Redeploy(Ground(102f, -106f));
+            yield return null;
+
+            // A
+            SquadOrders.Follow();
+            playerHP.ResetHP(); mateHP.ResetHP(); supportHP.ResetHP();
+            Vector3 pp = Ground(100f, -90f);
+            PlacePlayer(pp, pp + Vector3.forward);
+            mate.DebugPlace(Ground(98f, -106f));      // 两个人都在 16 m 外
+            support.DebugPlace(Ground(102f, -106f));
+            yield return new WaitForSeconds(3.5f);
+            Log($"command A: order={SquadOrders.Current}: assault {mate.State} {FlatDist(mate.transform.position, pp):F1} m, " +
+                $"support {support.State} {FlatDist(support.transform.position, pp):F1} m from the leader; " +
+                $"support maxHP={supportHP.maxHP} squadMembers={SquadRegistry.Members.Count} " +
+                $"(expect Follow: Follow <= {M.followMax}, Follow <= {SU.followMax}; {SU.maxHP}, 3)");
+
+            // B
+            Vector3 hold = Ground(100f, -70f);
+            SquadOrders.Hold(hold);
+            float deadline = Time.time + 7f;
+            while (Time.time < deadline && !(mate.AtPost && support.AtPost)) yield return null;
+            bool reached = mate.AtPost && support.AtPost;
+            bool realCover = mate.PostIsCover || support.PostIsCover;
+            PlacePlayer(Ground(80f, -100f), hold);    // 队长走到 36 m 外
+            yield return new WaitForSeconds(2f);
+            string stayed = $"{mate.State} {FlatDist(mate.transform.position, hold):F1} m, {support.State} {FlatDist(support.transform.position, hold):F1} m";
+            float apart = FlatDist(mate.transform.position, support.transform.position);
+
+            // 31 m 外一只打不死的、还没察觉的狗：点名之后追出去打
+            var far = Spawn(Ground(100f, -39f), Vector3.forward);
+            var farHP = far.GetComponent<Health>();
+            farHP.maxHP = 9999f;
+            farHP.ResetHP();
+            yield return null;
+            int shotsB0 = mate.ShotsFired + support.ShotsFired;
+            SquadOrders.Focus(far, SQ.focusSeconds);
+            var positioning = SquadOrders.Positioning;
+            float maxOut = 0f;
+            deadline = Time.time + 3f;
+            while (Time.time < deadline)
+            {
+                maxOut = Mathf.Max(maxOut, Mathf.Max(FlatDist(mate.transform.position, hold), FlatDist(support.transform.position, hold)));
+                yield return null;
+            }
+            int shotsB = mate.ShotsFired + support.ShotsFired - shotsB0;
+            ClearEnemies();
+            yield return null;
+            yield return null;
+            Log($"command B: hold at 20 m: bothAtPost={reached} onRealCoverPoints={realCover}; leader 36 m away for 2 s: {stayed} from the hold point, {apart:F1} m apart; " +
+                $"focus on a dog 31 m out: standing order={positioning} shots +{shotsB} farthest from the hold point {maxOut:F1} m; target gone -> order={SquadOrders.Current} " +
+                $"(expect True False = no cover points in the test area; Hold and Hold within 2.5 m, > 1 m apart; Hold, > 0, more than 4 and at most {SQ.holdLeash + 1f:F0} m; Hold)");
+
+            // C
+            SquadOrders.Follow();
+            PlacePlayer(pp, pp + Vector3.forward);
+            mate.DebugPlace(Ground(98f, -93f));
+            support.DebugPlace(Ground(102f, -93f));
+            playerHP.ResetHP(); mateHP.ResetHP(); supportHP.ResetHP();
+            // 等 B 里的枪声过去，不然新造的狗是被"听见"惊动的
+            yield return new WaitForSeconds(Mathf.Max(0f, D.loudMemory - (Time.time - SquadNoise.LastLoudTime)) + 0.5f);
+            var near = Spawn(Ground(94f, -80f), Vector3.forward);
+            var target = Spawn(Ground(104f, -70f), Vector3.forward);
+            var nearHP = near.GetComponent<Health>();
+            var targetHP = target.GetComponent<Health>();
+            nearHP.maxHP = 600f;                      // 两只都加厚：要看的是"打谁"，不是"打不打得死"
+            nearHP.ResetHP();
+            targetHP.maxHP = 600f;
+            targetHP.ResetHP();
+            int shotsC0 = mate.ShotsFired + support.ShotsFired;
+            yield return new WaitForSeconds(1f);
+            int idleShots = mate.ShotsFired + support.ShotsFired - shotsC0;
+            bool unawareBefore = near.IsUnaware && target.IsUnaware;
+
+            bool accepted = SquadOrders.Focus(target, SQ.focusSeconds);
+            float remaining = SquadOrders.FocusRemaining;
+            bool assaultOn = false, supportOn = false;
+            int strayFrames = 0;
+            deadline = Time.time + 2f;
+            while (Time.time < deadline)
+            {
+                if (ReferenceEquals(mate.Target, target)) assaultOn = true;
+                if (ReferenceEquals(support.Target, target)) supportOn = true;
+                if (ReferenceEquals(mate.Target, near) || ReferenceEquals(support.Target, near)) strayFrames++;
+                yield return null;
+            }
+            float targetLeft = targetHP.currentHP;
+            bool nearAwake = !near.IsUnaware;
+            targetHP.TakeDamage(99999f, target.transform.position, Vector3.up, gameObject);
+            yield return null;
+            yield return null;
+            var afterKill = SquadOrders.Current;
+            bool again = near.IsAlive && SquadOrders.Focus(near, 0.5f);
+            yield return new WaitForSeconds(0.8f);
+            var afterExpiry = SquadOrders.Current;
+            bool nearStillAlive = near != null && near.IsAlive;
+            ClearEnemies();
+            Log($"command C: two unaware dogs in range, no order for 1 s: shots +{idleShots} stillUnaware={unawareBefore}; focus on the farther one: accepted={accepted} " +
+                $"remaining={remaining:F1} s assaultOnIt={assaultOn} supportOnIt={supportOn} framesAimedAtTheNearerDog={strayFrames} its HP 600->{targetLeft:F0} nearerDogAwake={nearAwake}; " +
+                $"it dies -> order={afterKill}; 0.5 s focus on the other: accepted={again}, 0.8 s later order={afterExpiry} thatDogStillAlive={nearStillAlive} " +
+                $"(expect +0 True; True {SQ.focusSeconds:F1} True True 0, HP drops, True; Follow; True, Follow, True = the focus timed out)");
+
+            // D
+            SquadOrders.Follow();
+            PlacePlayer(pp, pp + Vector3.forward);
+            mate.DebugPlace(Ground(98f, -96f));       // 都在队长身后，不挡准星
+            support.DebugPlace(Ground(102f, -96f));
+            playerHP.ResetHP(); mateHP.ResetHP(); supportHP.ResetHP();
+            yield return null;
+            yield return null;
+            int issued0 = SquadOrders.Issued;
+            bool centre = wheel.DebugWheel(Vector2.zero, out bool locked);
+            var afterCentre = SquadOrders.Current;
+            bool right = wheel.DebugWheel(new Vector2(100f, 0f), out _);
+            var afterRight = SquadOrders.Current;
+            float holdAhead = FlatDist(SquadOrders.HoldPoint, pp);
+            bool upEmpty = wheel.DebugWheel(new Vector2(0f, 100f), out _);
+            bool refused = Time.time - wheel.RefusedAt < 0.1f;
+            var afterUpEmpty = SquadOrders.Current;
+            var dogD = Spawn(Ground(100f, -70f), Vector3.forward);   // 正前方 20 m
+            Physics.SyncTransforms();
+            bool up = wheel.DebugWheel(new Vector2(0f, 100f), out _);
+            bool onDog = ReferenceEquals(SquadOrders.FocusTarget, dogD);
+            bool left = wheel.DebugWheel(new Vector2(-100f, 0f), out _);
+            bool down = wheel.DebugWheel(new Vector2(0f, -100f), out _);
+            var afterDown = SquadOrders.Current;
+            ClearEnemies();
+            Log($"command D: wheel: centre -> issued={centre} order={afterCentre} lookLockedWhileOpen={locked} openAfter={wheel.IsOpen}; right -> {right} {afterRight} {holdAhead:F1} m ahead; " +
+                $"up with nothing under the crosshair -> {upEmpty} refused={refused} order={afterUpEmpty}; up with a dog 20 m ahead -> {up} focusOnThatDog={onDog}; " +
+                $"left away from any relay -> {left}; down -> {down} {afterDown}; orders issued +{SquadOrders.Issued - issued0} " +
+                $"(expect False Follow True False; True Hold ~15.0 = nothing hit, so 15 m straight ahead; False True Hold; True True; False; True Follow; +3)");
+
+            // E
+            Vector3 rc = c.transform.position;
+            rc.y = 0f;
+            PlacePlayer(Ground(rc.x, rc.z - 2f), rc);
+            mate.DebugPlace(Ground(rc.x - 2f, rc.z - 9f));
+            support.DebugPlace(Ground(rc.x + 2f, rc.z - 9f));
+            yield return null;
+            yield return null;
+            float baseRead = c.Duration;
+            c.ExternalHold = true;
+            deadline = Time.time + 6f;
+            while (Time.time < deadline && !(mate.State == Cover && support.State == Cover && mate.AtPost && support.AtPost)) yield return null;
+            bool covering = mate.State == Cover && support.State == Cover;
+            bool atPosts = mate.AtPost && support.AtPost;
+            bool realPoints = mate.PostIsCover && support.PostIsCover;
+            float postsApart = FlatDist(mate.Post, support.Post);
+            float post1 = FlatDist(mate.Post, rc), post2 = FlatDist(support.Post, rc);
+            bool reading = c.IsInteracting;
+            float coverRead = c.Duration;
+            c.ExternalHold = false;
+            PlacePlayer(Ground(rc.x, rc.z - 20f), rc);
+            yield return new WaitForSeconds(1f);
+            string awayStates = $"{mate.State},{support.State}";
+            c.DebugRelease(20f);
+            Log($"command E: order follow, reading relay C={reading}: bothCovering={covering} atPost={atPosts} onRealCoverPoints={realPoints} posts {postsApart:F1} m apart, " +
+                $"{post1:F1} / {post2:F1} m from the relay; read time {coverRead:F1} s; leader walked 20 m away -> {awayStates} " +
+                $"(expect True: True True True, > 2, both <= {SQ.coverSearchRadius}; {baseRead:F1} = no bonus for covering; Follow,Follow)");
+
+            // F
+            PlacePlayer(Ground(rc.x, rc.z - 2f), rc);
+            yield return null;
+            yield return null;                        // PlayerInRange 要等 relay 的下一次 Update
+            bool available = wheel.AssistAvailable;
+            bool ordered = wheel.DebugWheel(new Vector2(-100f, 0f), out _);
+            deadline = Time.time + 7f;
+            while (Time.time < deadline && c.AssistingTeammates < 2) yield return null;
+            int helping = c.AssistingTeammates;
+            float assistRead = c.Duration;
+            float p0 = c.Progress;
+            c.ExternalHold = true;
+            yield return new WaitForSeconds(1f);
+            float gain = c.Progress - p0;
+            // 一只已经察觉的狗冲过来 1.2 s（还没咬到人）：协助的人不开火
+            int shotsF0 = mate.ShotsFired + support.ShotsFired;
+            var dogF = Spawn(Ground(rc.x, rc.z - 16f), Vector3.forward);
+            dogF.ForceAware(playerHP, "test");
+            yield return new WaitForSeconds(1.2f);
+            int shotsF = mate.ShotsFired + support.ShotsFired - shotsF0;
+            var orderF = SquadOrders.Current;
+            string statesF = $"{mate.State},{support.State}";
+            ClearEnemies();
+            c.ExternalHold = false;
+            yield return null;
+            c.DebugRelease(20f);
+            SquadOrders.Follow();
+            float expectRead = Mathf.Max(RT.minTime, RT.baseTime - 2f * RT.assistBonusPerTeammate);
+            Log($"command F: beside relay C: assistAvailable={available} ordered={ordered} helping={helping} read time {baseRead:F1}->{assistRead:F1} s, 1 s of reading +{gain:F2}; " +
+                $"an aware dog charging for 1.2 s: mate shots +{shotsF} order={orderF} states={statesF} " +
+                $"(expect True True 2, {RT.baseTime:F1}->{expectRead:F1}, +{1f / expectRead:F2}; +0 Assist Assist,Assist)");
+
+            playerHP.ResetHP(); mateHP.ResetHP(); supportHP.ResetHP();
+            support.gameObject.SetActive(false);      // 后面的探针还是只用突击位
+            PlacePlayer(pp, pp + Vector3.forward);
+        }
+
         /// <summary>队友阵亡后退出小队名单；切断下一个 relay 时在那里以半血重新部署。</summary>
         IEnumerator RedeployProbe()
         {
@@ -1002,11 +1240,13 @@ namespace FPSGan.Dev
             bool dead = mh.IsDead;
             int membersWhileDead = SquadRegistry.Members.Count;
 
+            bool assistOrdered = SquadOrders.Assist(c); // relay 一切断，"协助"自己回到"跟随"
             c.DebugHold(c.Duration);
             yield return new WaitForSeconds(0.2f);
             float dist = Vector3.Distance(mate.transform.position, c.transform.position);
             Log($"redeploy: mateDead={dead} squadMembers={membersWhileDead}; after cutting C: hp={mh.currentHP} squadMembers={SquadRegistry.Members.Count} " +
-                $"distToRelayC={dist:F1} m state={mate.State} (expect True, 1; {M.maxHP * M.redeployHealthFraction:F0}, 2, < 6, Follow)");
+                $"distToRelayC={dist:F1} m state={mate.State} order Assist({assistOrdered})->{SquadOrders.Current} " +
+                $"(expect True, 1; {M.maxHP * M.redeployHealthFraction:F0}, 2, < 6, Follow, Assist(True)->Follow)");
         }
 
         // ---------- 9. 爆炸油桶 ----------
@@ -2290,7 +2530,7 @@ namespace FPSGan.Dev
                 $"relays={RelayObjective.All.Count} crates={SupplyCrate.All.Count} squadMembers={SquadRegistry.Members.Count} " +
                 $"hud={(FindFirstObjectByType<UI.GameHud>() != null)} director={(AIDirector.Instance != null)} " +
                 $"blackout={(gs != null && gs.Blackout)} flashlightOn={(torch != null && torch.IsOn)} " +
-                $"(expect True, Infiltration, True, full hp and mag, same counts as setup, 2 members, True, True, False, False)");
+                $"(expect True, Infiltration, True, full hp and mag, same counts as setup, 3 members, True, True, False, False)");
         }
     }
 }

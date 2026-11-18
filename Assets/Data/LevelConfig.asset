@@ -24,6 +24,7 @@ MonoBehaviour:
     position: {x: 0, y: 0, z: 60}
     fixedFirst: 0
   exfilBeacon: {x: 0, y: 0, z: 90}
+  beaconLightRadius: 10
   landingPad: {x: 0, y: 0, z: 115}
   defenseEntrances:
   - label: West
@@ -59,7 +60,21 @@ MonoBehaviour:
     position: {x: -20, y: 0, z: 75}
   - label: D2
     position: {x: 20, y: 0, z: 75}
-  coverPoints: []
+  coverPoints:
+  - label: A_LowS
+    position: {x: -3.5, y: 0, z: -12.4}
+  - label: A_LowN
+    position: {x: 3.5, y: 0, z: -7.6}
+  - label: B_Crate
+    position: {x: 57.7, y: 0, z: -18.5}
+  - label: B_Low
+    position: {x: 62.8, y: 0, z: -22}
+  - label: C_LowS
+    position: {x: -4, y: 0, z: 56.7}
+  - label: C_LowN
+    position: {x: 4, y: 0, z: 63.8}
+  - label: C_LowW
+    position: {x: -4.3, y: 0, z: 63}
   patrolRoutes:
   - label: YardWest
     waypoints:

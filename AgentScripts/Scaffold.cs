@@ -31,7 +31,7 @@ public static class LevelData
         EditorUtility.SetDirty(cfg);
         AssetDatabase.SaveAssets();
         return $"OK relays={cfg.relays.Length} obstacles={cfg.obstacles.Length} patrols={cfg.patrolRoutes.Length} dronePatrols={cfg.dronePatrols.Length} gunnerPatrols={cfg.gunnerPatrols.Length} elites={cfg.elitePosts.Length} " +
-               $"spawnPoints={cfg.enemySpawnPoints.Length} supplies={cfg.supplyPoints.Length} barrels={cfg.barrelPoints.Length} lights={cfg.lights.Length}";
+               $"cover={cfg.coverPoints.Length} spawnPoints={cfg.enemySpawnPoints.Length} supplies={cfg.supplyPoints.Length} barrels={cfg.barrelPoints.Length} lights={cfg.lights.Length}";
     }
 
     public static void Apply(LevelConfig cfg)
@@ -56,6 +56,15 @@ public static class LevelData
             P("A1", -25, -5), P("A2", 25, -5), P("AN", 0, 20),
             P("B1", 50, -35), P("B2", 50, -5), P("B3", 62, 2), P("B4", 76, -36),
             P("C1", -20, 55), P("C2", 20, 55), P("D1", -20, 75), P("D2", 20, 75),
+        };
+
+        // 掩护位（SPEC §5.3）：队友"坚守"和读条时"掩护"站的位置。每个 relay 周围 10 m 内至少两个，贴着矮掩体 / 箱子、
+        // 站在 relay 和来敌方向之间。离掩体中心 1.1 m 以上（掩体半厚 0.3 + NavMesh 的代理半径 0.5）
+        cfg.coverPoints = new[]
+        {
+            P("A_LowS", -3.5f, -12.4f), P("A_LowN", 3.5f, -7.6f),                 // A 院内两块矮掩体的内侧：一个朝南门，一个朝北
+            P("B_Crate", 57.7f, -18.5f), P("B_Low", 62.8f, -22f),                 // 配电室：箱子东侧（朝西门）、矮掩体西侧
+            P("C_LowS", -4f, 56.7f), P("C_LowN", 4f, 63.8f), P("C_LowW", -4.3f, 63f), // 通信塔下：朝南入口、朝北（精英来的方向）、朝西
         };
 
         cfg.supplyPoints = new[]

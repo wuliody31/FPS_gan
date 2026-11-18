@@ -31,7 +31,8 @@ namespace FPSGan.UI
         Flashlight flashlight;
         Camera cam;
         CombatFeedback feedback;
-        SquadMate mate;
+        readonly List<SquadMate> mates = new List<SquadMate>();
+        CommandWheel wheel;
 
         Texture2D pixel;
         Texture2D vignette;
@@ -117,7 +118,10 @@ namespace FPSGan.UI
             flashlight = player.GetComponent<Flashlight>();
             cam = weapon != null ? weapon.cam : Camera.main;
             feedback = FindFirstObjectByType<CombatFeedback>();
-            mate = FindFirstObjectByType<SquadMate>(FindObjectsInactive.Include);
+            mates.Clear();
+            mates.AddRange(FindObjectsByType<SquadMate>(FindObjectsInactive.Include, FindObjectsSortMode.None));
+            mates.Sort((a, b) => a.role.CompareTo(b.role)); // 突击位在上，支援位在下
+            wheel = player.GetComponent<CommandWheel>();
             if (hp != null) hp.DamagedFrom += OnDamaged;
         }
 
@@ -170,6 +174,7 @@ namespace FPSGan.UI
                 DrawVitals();
                 DrawAmmo();
                 DrawPrompts(gs);
+                DrawWheel();
                 DrawAlarm();
                 DrawDroneWarning();
                 DrawElite();
@@ -285,15 +290,95 @@ namespace FPSGan.UI
                 }
             }
 
-            if (mate != null)
+            // 队友：一人一行（角色、状态、血条），下面是小队当前的指令
+            float my = 60f;
+            bool anyMate = false;
+            foreach (var m in mates)
             {
-                var mh = mate.GetComponent<Health>();
-                float mt = mh.Normalized;
-                string state = mh.IsDead ? "阵亡" : mate.State == SquadMate.MateState.Combat ? "交战" : "跟随";
-                Label(new Rect(x, 60f, 320f, 24f), $"突击位  {state}", 18, mh.IsDead ? new Color(1f, 0.4f, 0.35f) : Color.white, TextAnchor.UpperLeft);
-                Box(new Rect(x - 2f, 88f, 204f, 10f), new Color(0f, 0f, 0f, 0.55f));
-                Box(new Rect(x, 90f, 200f * mt, 6f), new Color(0.4f, 0.85f, 0.5f));
+                if (m == null || !m.gameObject.activeInHierarchy) continue;
+                anyMate = true;
+                var mh = m.GetComponent<Health>();
+                string state = mh.IsDead ? "阵亡" : MateStateName(m);
+                Label(new Rect(x, my, 360f, 24f), $"{m.RoleName}  {state}", 18, mh.IsDead ? new Color(1f, 0.4f, 0.35f) : Color.white, TextAnchor.UpperLeft);
+                Box(new Rect(x - 2f, my + 28f, 204f, 10f), new Color(0f, 0f, 0f, 0.55f));
+                Box(new Rect(x, my + 30f, 200f * mh.Normalized, 6f), new Color(0.4f, 0.85f, 0.5f));
+                my += 46f;
             }
+            if (anyMate && wheel != null)
+            {
+                var oc = SquadOrders.Current == SquadOrder.Follow ? new Color(1f, 1f, 1f, 0.7f) : new Color(1f, 0.85f, 0.4f);
+                Label(new Rect(x, my + 2f, 420f, 24f), $"指令：{OrderStatus()}   [Q]", 18, oc, TextAnchor.UpperLeft);
+            }
+        }
+
+        static string MateStateName(SquadMate m)
+        {
+            switch (m.State)
+            {
+                case SquadMate.MateState.Combat: return "交战";
+                case SquadMate.MateState.Hold: return m.AtPost ? "坚守" : "前往坚守点";
+                case SquadMate.MateState.Cover: return m.AtPost ? "掩护" : "前往掩护位";
+                case SquadMate.MateState.Assist: return m.AtPost ? "协助读条" : "前往中继器";
+                default: return "跟随";
+            }
+        }
+
+        static string OrderTitle(SquadOrder order)
+        {
+            switch (order)
+            {
+                case SquadOrder.Hold: return "坚守";
+                case SquadOrder.Focus: return "集火";
+                case SquadOrder.Assist: return "协助";
+                default: return "跟随";
+            }
+        }
+
+        static string OrderStatus()
+        {
+            if (SquadOrders.Current == SquadOrder.Focus) return $"集火 {Mathf.CeilToInt(SquadOrders.FocusRemaining)} s";
+            return OrderTitle(SquadOrders.Current);
+        }
+
+        /// <summary>
+        /// 指令轮盘（按住 Q）：上 集火 / 右 坚守 / 下 跟随 / 左 协助。鼠标往哪边移就选哪项，松开确认。
+        /// 下不了的指令（没指着敌人、旁边没有 relay）松开后在屏幕中间说明原因。
+        /// </summary>
+        void DrawWheel()
+        {
+            if (wheel == null) return;
+            float cx = vw * 0.5f, cy = VH * 0.5f;
+            if (!wheel.IsOpen)
+            {
+                if (Time.time - wheel.RefusedAt < 2f)
+                    Label(new Rect(0f, VH * 0.56f, vw, 28f), wheel.Refusal, 22, new Color(1f, 0.7f, 0.4f), TextAnchor.UpperCenter);
+                return;
+            }
+
+            Box(new Rect(cx - 330f, cy - 200f, 660f, 400f), new Color(0f, 0f, 0f, 0.5f));
+            Label(new Rect(cx - 330f, cy - 196f, 660f, 26f), "小队指令 — 移动鼠标选择，松开 [Q] 确认", 18, new Color(1f, 1f, 1f, 0.75f), TextAnchor.UpperCenter);
+            for (int i = 0; i < CommandWheel.Slots.Length; i++)
+            {
+                var order = CommandWheel.Slots[i];
+                bool available = order != SquadOrder.Assist || wheel.AssistAvailable;
+                bool selected = wheel.Selected == i;
+                // 顺序：上 / 右 / 下 / 左（屏幕坐标 y 向下）
+                float ox = i == 1 ? 210f : i == 3 ? -210f : 0f;
+                float oy = i == 0 ? -110f : i == 2 ? 110f : 0f;
+                var c = !available ? new Color(1f, 1f, 1f, 0.35f) : selected ? new Color(1f, 0.85f, 0.3f) : Color.white;
+                string hint;
+                switch (order)
+                {
+                    case SquadOrder.Focus: hint = "优先打准星指着的敌人"; break;
+                    case SquadOrder.Hold: hint = "守住准星指着的位置"; break;
+                    case SquadOrder.Assist: hint = available ? "一起读条：更快，但没人掩护" : "要站在中继器旁边"; break;
+                    default: hint = "跟着我"; break;
+                }
+                Label(new Rect(cx + ox - 160f, cy + oy - 30f, 320f, 40f), OrderTitle(order), selected ? 34 : 28, c, TextAnchor.MiddleCenter);
+                Label(new Rect(cx + ox - 160f, cy + oy + 8f, 320f, 24f), hint, 16, new Color(c.r, c.g, c.b, c.a * 0.8f), TextAnchor.MiddleCenter);
+            }
+            if (wheel.Selected < 0)
+                Label(new Rect(cx - 160f, cy - 12f, 320f, 24f), "松开 = 取消", 16, new Color(1f, 1f, 1f, 0.5f), TextAnchor.MiddleCenter);
         }
 
         void DrawAmmo()
@@ -578,8 +663,14 @@ namespace FPSGan.UI
                 }
                 else if (r.IsInteracting)
                 {
+                    // 读条时把"协助还是掩护"这个取舍写在进度条下面
+                    int helping = r.AssistingTeammates;
                     Label(new Rect(0f, y, vw, 30f), $"切断中 {r.Progress * 100f:F0}%", 24, Color.white, TextAnchor.UpperCenter);
                     Bar(y + 36f, r.Progress, new Color(1f, 0.65f, 0.15f));
+                    string squadLine = helping > 0 ? $"队友协助 ×{helping}：读条 {r.Duration:F1} s，没人掩护"
+                        : SquadOrders.Current == SquadOrder.Assist ? "队友正在赶来协助…"
+                        : "队友在掩护 — 按住 [Q] 选「协助」读得更快";
+                    Label(new Rect(0f, y + 56f, vw, 24f), squadLine, 18, new Color(1f, 1f, 1f, 0.75f), TextAnchor.UpperCenter);
                 }
                 else if (r.Progress > 0f)
                 {

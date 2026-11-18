@@ -1,42 +1,75 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 using FPSGan.AI;
 using FPSGan.Core;
 using FPSGan.Gameplay;
+using FPSGan.Objectives;
 
 namespace FPSGan.Squad
 {
     /// <summary>
-    /// 队友「突击位」（SPEC §5.2）。数值来自 CombatConfig.mate。
-    /// 目前两个状态：跟随（离队长超过 followMax 就跟上）+ 交战（射程内点射最近的已察觉敌人）。
-    /// 阵亡后在下一次切断 relay 时重新部署（SPEC §5.4）；玩家开补给箱时回血。
-    /// 掩护 / 扶人 / 撤退重整 / 倒地在 M2b 接入。
+    /// 队友（SPEC §5.2–§5.4）：突击位（数值在 CombatConfig.mate）和支援位（CombatConfig.support）是同一个组件，role 不同。
+    /// 站在哪由小队指令（SquadOrders）决定：
+    ///   跟随   离队长超过 followMax 就跟上；有已察觉的敌人就打（State = Combat）。
+    ///   坚守   守在坚守点附近的掩护位，追击不离开坚守点 holdLeash 以外。
+    ///   掩护   不是指令：指令是"跟随"、而玩家正在读 relay 时，自己占住 relay 周围的掩护位，读完回到跟随。
+    ///   协助   走到 relay 旁边帮忙读条，期间不开火。
+    /// 打谁：集火指令指定的目标优先（够得着的话）；否则最近的已察觉敌人，精英排在最后。不打还没察觉的敌人。
+    /// 阵亡后在下一次切断 relay 时重新部署（SPEC §5.4）；玩家开补给箱时回血。扶人 / 撤退重整 / 倒地在 M2b-4 接入。
     ///
-    /// 队友输出刻意低于玩家：点射、有瞄准误差与反应延迟，子弹也打不出硬直。
+    /// 队友输出刻意低于玩家：有瞄准误差与反应延迟，子弹也打不出硬直。
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent), typeof(Health))]
     public class SquadMate : MonoBehaviour
     {
-        public enum MateState { Follow, Combat }
+        public enum MateRole { Assault, Support }
+        public enum MateState { Follow, Combat, Hold, Cover, Assist }
 
         [Tooltip("数值来源，由 SceneBuilder 赋值；为空时用代码默认值")]
         public CombatConfig config;
+        [Tooltip("突击位用 CombatConfig.mate，支援位用 CombatConfig.support")]
+        public MateRole role = MateRole.Assault;
         [Tooltip("身上的手电（聚光灯），由 SceneBuilder 赋值；跟着队长的手电一起开关")]
         public Light beam;
 
+        /// <summary>场景里所有的队友，阵亡的、被禁用的也在里面。</summary>
+        public static readonly List<SquadMate> All = new List<SquadMate>();
         public static event System.Action<SquadMate> Fired;
         public static event System.Action<SquadMate> Redeployed;
 
         public MateState State { get; private set; } = MateState.Follow;
         public IEnemy Target { get; private set; }
         public Transform Leader { get; private set; }
+        public string RoleName => role == MateRole.Support ? "支援位" : "突击位";
+
+        /// <summary>坚守 / 掩护 / 协助时要站的位置，和现在是不是已经站到了。跟随时没有意义。</summary>
+        public Vector3 Post { get; private set; }
+        public bool AtPost { get; private set; }
+        /// <summary>Post 是不是一个真的掩护位（LevelConfig.coverPoints）；false = 附近没有掩护位，站在中心点旁边凑合。</summary>
+        public bool PostIsCover { get; private set; }
 
         /// <summary>诊断用：开火次数、命中敌人次数、最后一次射线打到了什么。</summary>
         public int ShotsFired { get; private set; }
         public int ShotsHit { get; private set; }
         public string LastHitName { get; private set; } = "-";
 
-        MateTuning T => config != null ? config.mate : MateTuning.Default;
+        MateTuning T
+        {
+            get
+            {
+                if (role == MateRole.Support) return config != null ? config.support : SupportTuning.Default;
+                return config != null ? config.mate : MateTuning.Default;
+            }
+        }
+
+        SquadTuning S => config != null ? config.squad : SquadTuning.Default;
+
+        /// <summary>分掩护位 / 站位用：每名队友一个号，不会挤到同一个位子上。</summary>
+        int Slot => role == MateRole.Support ? 1 : 0;
+
+        const float PostReach = 1.2f;   // 离 Post 这么近算站到了
+        const float FocusReach = 1.3f;  // 集火目标在 射程 × 这个数 以内才去打它，更远的够不着，照常打身边的
 
         NavMeshAgent agent;
         Health health;
@@ -47,15 +80,21 @@ namespace FPSGan.Squad
         float sidestepUntil;
         float sidestepSign = 1f;
 
+        MateState mode = MateState.Follow; // 站位方式：Follow / Hold / Cover / Assist（Combat 只是 Follow 下的一个显示状态）
+        Vector3 postCenter;
+        RelayObjective postRelay;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
+            All.Clear();
             Fired = null;
             Redeployed = null;
         }
 
         void Awake()
         {
+            if (!All.Contains(this)) All.Add(this);
             agent = GetComponent<NavMeshAgent>();
             health = GetComponent<Health>();
             health.maxHP = T.maxHP;
@@ -81,6 +120,7 @@ namespace FPSGan.Squad
 
         void OnDestroy()
         {
+            All.Remove(this);
             if (GameState.Instance != null) GameState.Instance.RelayCut -= OnRelayCut;
             SupplyCrate.Opened -= OnSupplyOpened;
         }
@@ -91,14 +131,15 @@ namespace FPSGan.Squad
             if (!health.IsDead) return;
 
             Vector3 pos = Leader != null ? Leader.position : transform.position;
-            foreach (var r in Objectives.RelayObjective.All)
+            foreach (var r in RelayObjective.All)
                 if (r != null && r.relayId == relayId) pos = r.transform.position;
             if (Leader != null)
             {
-                // 落在 relay 朝队长方向 2 m 处，别和 relay 的塔身重叠
+                // 落在 relay 朝队长方向 2 m 处，别和 relay 的塔身重叠；两个人错开一点
                 Vector3 toLeader = Leader.position - pos;
                 toLeader.y = 0f;
-                if (toLeader.sqrMagnitude > 0.01f) pos += toLeader.normalized * 2f;
+                if (toLeader.sqrMagnitude > 0.01f)
+                    pos += toLeader.normalized * 2f + Vector3.Cross(Vector3.up, toLeader.normalized) * (Slot == 0 ? -0.8f : 0.8f);
             }
             if (NavMesh.SamplePosition(pos, out var hit, 6f, NavMesh.AllAreas)) pos = hit.position;
 
@@ -116,6 +157,8 @@ namespace FPSGan.Squad
             health.Revive(T.maxHP * T.redeployHealthFraction);
             Target = null;
             State = MateState.Follow;
+            mode = MateState.Follow;
+            AtPost = false;
             enabled = true; // OnEnable 会把它重新登记进小队
             Redeployed?.Invoke(this);
         }
@@ -127,6 +170,14 @@ namespace FPSGan.Squad
 
         bool OnMesh => agent.enabled && agent.isOnNavMesh;
 
+        /// <summary>这名队友是不是正在 relay 旁边帮忙读条（指令是"协助"、人活着、已经走到跟前）。</summary>
+        public bool IsAssisting(RelayObjective relay)
+        {
+            if (relay == null || !isActiveAndEnabled || health.IsDead) return false;
+            if (SquadOrders.Current != SquadOrder.Assist || SquadOrders.AssistRelay != relay) return false;
+            return Flat(transform.position, relay.transform.position) <= S.assistRadius;
+        }
+
         void Update()
         {
             // 手电跟着队长开关（SPEC §5.2：队友使用手电，灯光计入暴露规则）
@@ -134,16 +185,17 @@ namespace FPSGan.Squad
 
             if (health.IsDead || Leader == null || !OnMesh) return;
 
+            SquadOrders.Tick();
+            ResolvePost();
+
             scanTimer -= Time.deltaTime;
             if (scanTimer <= 0f || Gone(Target))
             {
                 scanTimer = 0.3f;
-                var next = FindNearestEnemy();
+                var next = PickTarget();
                 if (next != Target) acquiredAt = Time.time; // 换目标要重新反应
                 Target = next;
             }
-
-            float leaderDist = Vector3.Distance(transform.position, Leader.position);
 
             // 站在迫击炮预警圈里：别的都先放下，走出去
             if (MortarShell.Threatens(transform.position, 1f, out var shellCenter, out float shellRadius))
@@ -164,16 +216,112 @@ namespace FPSGan.Squad
                 return;
             }
 
-            if (!Gone(Target))
+            switch (mode)
             {
-                State = MateState.Combat;
-                TickCombat(leaderDist > T.followMax + 6f);
+                case MateState.Assist:
+                    TickAssist();
+                    break;
+                case MateState.Hold:
+                    TickPost(S.holdLeash);
+                    break;
+                case MateState.Cover:
+                    TickPost(0f);
+                    break;
+                default:
+                    float leaderDist = Vector3.Distance(transform.position, Leader.position);
+                    if (!Gone(Target))
+                    {
+                        State = MateState.Combat;
+                        TickCombat(leaderDist > T.followMax + 6f);
+                    }
+                    else
+                    {
+                        State = MateState.Follow;
+                        TickFollow(leaderDist);
+                    }
+                    break;
+            }
+        }
+
+        // ---------- 站位 ----------
+
+        /// <summary>按指令（和"玩家是不是在读 relay"）决定站位方式；方式或者中心点变了就重新挑一个位置。</summary>
+        void ResolvePost()
+        {
+            MateState next = MateState.Follow;
+            Vector3 center = default;
+            RelayObjective relay = null;
+
+            var order = SquadOrders.Positioning;
+            if (order == SquadOrder.Assist && SquadOrders.AssistRelay != null)
+            {
+                next = MateState.Assist;
+                relay = SquadOrders.AssistRelay;
+                center = relay.transform.position;
+            }
+            else if (order == SquadOrder.Hold)
+            {
+                next = MateState.Hold;
+                center = SquadOrders.HoldPoint;
             }
             else
             {
-                State = MateState.Follow;
-                TickFollow(leaderDist);
+                relay = ReadingRelay();
+                if (relay != null)
+                {
+                    next = MateState.Cover;
+                    center = relay.transform.position;
+                }
             }
+
+            if (next == mode && (next == MateState.Follow || Flat(center, postCenter) < 0.1f)) return;
+
+            mode = next;
+            postCenter = center;
+            postRelay = relay;
+            AtPost = false;
+            PostIsCover = false;
+            if (next == MateState.Follow) return;
+
+            if (next == MateState.Assist) Post = Beside(center, 2.2f);
+            else if (CoverPoints.TryPick(center, S.coverSearchRadius, Slot, out var cover))
+            {
+                Post = OnNav(cover, 2f);
+                PostIsCover = true;
+            }
+            else Post = Beside(center, next == MateState.Cover ? 3.5f : 1.8f); // 附近没有掩护位：站在中心点两侧
+        }
+
+        /// <summary>玩家正在读的 relay：按着 E，或者人还在旁边、进度还没掉光（松手打两枪不算读完）。</summary>
+        static RelayObjective ReadingRelay()
+        {
+            foreach (var r in RelayObjective.All)
+                if (r != null && !r.IsCut && r.PlayerInRange && (r.IsInteracting || r.Progress > 0f)) return r;
+            return null;
+        }
+
+        /// <summary>center 旁边 distance 米的一个位置：相对"center → 队长"的方向，两名队友一左一右、略靠后。</summary>
+        Vector3 Beside(Vector3 center, float distance)
+        {
+            Vector3 toLeader = Leader.position - center;
+            toLeader.y = 0f;
+            if (toLeader.sqrMagnitude < 0.25f) toLeader = Vector3.back;
+            Vector3 dir = Quaternion.Euler(0f, Slot == 0 ? 110f : -110f, 0f) * toLeader.normalized;
+            return OnNav(center + dir * distance, 3f);
+        }
+
+        static Vector3 OnNav(Vector3 p, float maxDistance) =>
+            NavMesh.SamplePosition(p, out var hit, maxDistance, NavMesh.AllAreas) ? hit.position : p;
+
+        void MoveTo(Vector3 destination)
+        {
+            if (Flat(transform.position, destination) <= 0.5f)
+            {
+                agent.isStopped = true;
+                return;
+            }
+            agent.isStopped = false;
+            agent.SetDestination(destination);
         }
 
         void TickFollow(float leaderDist)
@@ -186,6 +334,51 @@ namespace FPSGan.Squad
             agent.isStopped = false;
             agent.SetDestination(Leader.position);
         }
+
+        /// <summary>
+        /// 坚守 / 掩护：守着 Post 打。leash > 0（坚守）时，够不着的目标可以往前追，但不离开中心点 leash 以外；
+        /// leash = 0（掩护）时不离开掩护位。
+        /// </summary>
+        void TickPost(float leash)
+        {
+            State = mode;
+            AtPost = Flat(transform.position, Post) <= PostReach;
+
+            Vector3 destination = Post;
+            bool hasTarget = !Gone(Target);
+            float dist = 0f;
+            if (hasTarget)
+            {
+                Vector3 toTarget = Target.AimPoint - transform.position;
+                dist = toTarget.magnitude;
+                FaceTarget(toTarget);
+                if (leash > 0f && dist > T.engageRange * T.advanceBeyond)
+                {
+                    Vector3 fromCenter = Target.transform.position - postCenter;
+                    fromCenter.y = 0f;
+                    destination = postCenter + Vector3.ClampMagnitude(fromCenter, leash);
+                }
+                // 追出去之后够得着了：就地站住打。不这样的话它会掉头走回 Post，一出射程又追，在射程边上来回抖
+                else if (leash > 0f && Flat(transform.position, postCenter) <= leash) destination = transform.position;
+            }
+            else if (AtPost) FaceTarget(transform.position - postCenter); // 没有目标：背对要守的东西，朝外看
+
+            if (Time.time < sidestepUntil) agent.isStopped = false; // 正在给队友让射界
+            else MoveTo(destination);
+
+            if (hasTarget) TryShoot(dist);
+        }
+
+        /// <summary>协助：走到 relay 旁边站着，不开火（SPEC §4.1）。</summary>
+        void TickAssist()
+        {
+            State = MateState.Assist;
+            AtPost = Flat(transform.position, Post) <= PostReach;
+            MoveTo(Post);
+            if (AtPost) FaceTarget(postCenter - transform.position);
+        }
+
+        // ---------- 交战 ----------
 
         void TickCombat(bool tooFarFromLeader)
         {
@@ -206,7 +399,7 @@ namespace FPSGan.Squad
                 // 射界被队友挡住：横向挪两步再打
                 agent.isStopped = false;
             }
-            else if (dist > T.engageRange * 0.7f)
+            else if (dist > T.engageRange * T.advanceBeyond)
             {
                 // 目标可能在天上（无人机）：只取它的水平位置
                 Vector3 under = Target.transform.position;
@@ -216,10 +409,14 @@ namespace FPSGan.Squad
             }
             else agent.isStopped = true;
 
+            TryShoot(dist);
+        }
+
+        void TryShoot(float dist)
+        {
             if (Time.time < acquiredAt + T.reactionDelay) return;
             if (Time.time < nextShotTime) return;
             if (dist > T.engageRange) return;
-
             Shoot(Target.AimPoint);
         }
 
@@ -231,7 +428,7 @@ namespace FPSGan.Squad
             Vector3 origin = transform.position + Vector3.up * 0.5f + transform.right * 0.5f;
             Vector3 dir = Ballistics.Deviate(aimPoint - origin, T.aimErrorDeg);
 
-            if (!Physics.Raycast(origin, dir, out var hit, T.engageRange + 5f, ~0, QueryTriggerInteraction.Ignore))
+            if (!Physics.Raycast(origin, dir, out var hit, T.engageRange * FocusReach + 5f, ~0, QueryTriggerInteraction.Ignore))
             {
                 Fire();
                 LastHitName = "MISS";
@@ -264,8 +461,9 @@ namespace FPSGan.Squad
             ShotsFired++;
             if (++burstShots >= T.burstLength)
             {
+                // 点射打完停一下。半自动（burstLength 1、burstPause 0）时这里不改变射速
                 burstShots = 0;
-                nextShotTime = Time.time + T.burstPause;
+                nextShotTime = Mathf.Max(nextShotTime, Time.time + T.burstPause);
             }
             SquadNoise.ReportLoud(transform.position);
             Fired?.Invoke(this);
@@ -281,6 +479,19 @@ namespace FPSGan.Squad
 
         /// <summary>目标没了：被销毁（接口引用不会自动变 null，要按 Unity 对象来判）或者已经死了。</summary>
         static bool Gone(IEnemy e) => e == null || (e as Object) == null || !e.IsAlive;
+
+        IEnemy PickTarget()
+        {
+            if (mode == MateState.Assist) return null; // 协助的人不开火
+
+            // 集火：队长点了名的目标优先，还没察觉的也打（这一枪是队长下令开的）
+            if (SquadOrders.Current == SquadOrder.Focus)
+            {
+                var focus = SquadOrders.FocusTarget;
+                if (!Gone(focus) && Vector3.Distance(transform.position, focus.AimPoint) <= T.engageRange * FocusReach) return focus;
+            }
+            return FindNearestEnemy();
+        }
 
         IEnemy FindNearestEnemy()
         {
@@ -300,6 +511,12 @@ namespace FPSGan.Squad
                 else if (d < bestDist) { bestDist = d; best = e; }
             }
             return best ?? elite;
+        }
+
+        static float Flat(Vector3 a, Vector3 b)
+        {
+            a.y = 0f; b.y = 0f;
+            return Vector3.Distance(a, b);
         }
 
         /// <summary>测试用：把队友瞬移到指定位置。</summary>

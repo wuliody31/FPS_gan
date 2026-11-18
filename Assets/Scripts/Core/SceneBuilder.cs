@@ -399,6 +399,7 @@ namespace FPSGan.Core
             playerRoot.AddComponent<StimPack>().config = combat;
             playerRoot.AddComponent<GrenadeThrower>().config = combat;
             playerRoot.AddComponent<BlinkThrower>().config = combat;
+            playerRoot.AddComponent<Squad.CommandWheel>().config = combat;
             playerRoot.AddComponent<Flashlight>().beam = Torch(camGo.transform, new Vector3(0.15f, -0.12f, 0.2f));
 
             // 身体胶囊占位（从外面截图时能看见玩家在哪；自己的相机在胶囊里面，看不到它）
@@ -424,25 +425,33 @@ namespace FPSGan.Core
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
-        /// <summary>队友「突击位」：NavMeshAgent + 胶囊占位 + SquadMate。</summary>
+        /// <summary>两名队友（突击位 + 支援位）和掩护位表。队友 = NavMeshAgent + 胶囊占位 + SquadMate。</summary>
         void BuildSquad(Transform root)
         {
             var squadRoot = new GameObject("Squad").transform;
             squadRoot.SetParent(root, false);
+            squadRoot.gameObject.AddComponent<Squad.CoverPoints>().points = config.coverPoints.Select(p => p.position).ToArray();
 
+            // 一左一右站在玩家身后：开局不挡视线，也不压在左下角的血条上
+            BuildMate(squadRoot, "SquadMate_Assault", Squad.SquadMate.MateRole.Assault, new Vector3(-2.5f, 0f, -2f), new Color(0.35f, 0.7f, 0.45f));
+            BuildMate(squadRoot, "SquadMate_Support", Squad.SquadMate.MateRole.Support, new Vector3(2.5f, 0f, -2.5f), new Color(0.85f, 0.72f, 0.3f));
+        }
+
+        void BuildMate(Transform squadRoot, string name, Squad.SquadMate.MateRole role, Vector3 offsetFromSpawn, Color color)
+        {
             var go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            go.name = "SquadMate_Assault";
+            go.name = name;
             go.transform.SetParent(squadRoot, false);
-            // 站在玩家左后方：开局不挡视线，也不压在左下角的血条上
-            Vector3 pos = OnNavMesh(config.playerSpawn + new Vector3(-2.5f, 0f, -2f));
+            Vector3 pos = OnNavMesh(config.playerSpawn + offsetFromSpawn);
             go.transform.position = pos + Vector3.up * 0.9f; // 与 SquadMate 的 baseOffset 一致
             go.transform.localScale = new Vector3(0.65f, 0.9f, 0.65f);
-            go.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.35f, 0.7f, 0.45f), 0.1f);
+            go.GetComponent<MeshRenderer>().sharedMaterial = Mat(color, 0.1f);
 
             go.AddComponent<UnityEngine.AI.NavMeshAgent>();
             go.AddComponent<Health>();
             var mate = go.AddComponent<Squad.SquadMate>();
             mate.config = combat;
+            mate.role = role;
             // 胸口高度、朝前。胶囊是非等比缩放的（0.65, 0.9, 0.65），局部坐标要除掉
             mate.beam = Torch(go.transform, new Vector3(0f, 0.55f, 0.6f));
         }
@@ -781,6 +790,10 @@ namespace FPSGan.Core
             Gizmos.color = new Color(1f, 0.2f, 0.2f, 0.8f);
             foreach (var p in config.enemySpawnPoints)
                 Gizmos.DrawWireSphere(p.position + Vector3.up * 0.5f, 0.8f);
+
+            Gizmos.color = new Color(0.3f, 0.9f, 1f, 0.9f);
+            foreach (var p in config.coverPoints)
+                Gizmos.DrawWireCube(p.position + Vector3.up * 0.5f, new Vector3(0.6f, 1f, 0.6f));
 
             Gizmos.color = new Color(1f, 0.85f, 0.2f, 0.8f);
             foreach (var route in config.patrolRoutes)

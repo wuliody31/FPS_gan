@@ -2,17 +2,17 @@
 
 > **用户输入"继续"时：先读完本文件，然后从 §3"下一步"里第一条没打勾的做起，不要重新讨论已定的设计，不要向用户复述本文件。**
 > 每到一个检查点（编译通过 / 场景重建 / 自检全绿 / bot 跑完 / 提交）就更新 §0 和 §3 并提交。
-> 配套文件：`CLAUDE.md`（铁律、场景生成流程、反馈闭环、工具链用法）、`SPEC.md`（设计，当前 v0.8.2；v0.6 起各版都待确认）、`立项卡.md`。
+> 配套文件：`CLAUDE.md`（铁律、场景生成流程、反馈闭环、工具链用法）、`SPEC.md`（设计，当前 v0.8.3；v0.6 起各版都待确认）、`立项卡.md`。
 
-## 0. 现状（最后更新：2026-11-18 13:15，第 14 次存档＝M2b-2 收尾（bot 3 局 + 文档）；前一次是 M2b-2b 两个投掷能力，自检 69 行全绿）
+## 0. 现状（最后更新：2026-11-18 14:35，第 15 次存档＝M2b-3 第 2 名队友 + 指令轮盘，自检 75 行全绿，bot 4 局全过）
 
 | 项 | 值 |
 |---|---|
 | 当前分支 | 反馈的改动提交在 `m2a`；M2b 在 `m2b` 分支上做（从 `m2a` 切出）。**都没有合并进 `main`**（用户没有明确说合并） |
-| HEAD | 本次提交：M2b-2 收尾（只有文档）。它前面是 `2700dde` M2b-2b 两个投掷能力、`e071d36` M2b-2 接进场景 / HUD / 音效 / 自检 / bot、`9ee3ac8` 补完、`46897f5` WIP。`m2a` 的最后一个提交是 `2756303` 试玩反馈（二）精英加强 |
+| HEAD | 本次提交：M2b-3 第 2 名队友 + 指令轮盘。它前面是 `1c646e8` M2b-2 收尾（文档）、`2700dde` M2b-2b 两个投掷能力、`e071d36` M2b-2 接进场景 / HUD / 音效 / 自检 / bot、`9ee3ac8` 补完、`46897f5` WIP。`m2a` 的最后一个提交是 `2756303` 试玩反馈（二）精英加强 |
 | 工作区 | 干净 |
 | 稳定版本 | `main`，标签 `m1.5-accepted`：M1 + 紧张感 / 难度一轮 + 试玩反馈调整，用户已确认 |
-| 正在做 | **M2b**（分解在 §3 第 10 条）。M2b-1（Director v2）、**M2b-2（手电与暗处）、M2b-2b（两个投掷能力）都已完成，待试玩**。下一步是 **M2b-3**（第 2 名队友 + 指令轮盘） |
+| 正在做 | **M2b**（分解在 §3 第 10 条）。M2b-1（Director v2）、**M2b-2（手电与暗处）、M2b-2b（两个投掷能力）、M2b-3（第 2 名队友 + 指令轮盘）都已完成，待试玩**。下一步是 **M2b-4**（倒地 / 扶起 / 拖拽 + 手枪） |
 | Unity 编辑器 | 开着（2026-11-17 19:31 被正常关闭过，11-18 10:20 我按 §5 重开的）；`selfTest=False autoPlay=False order=nearest` |
 | 画质档 | Performant |
 
@@ -112,7 +112,15 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
     - 自检现在 69 行，全程约 215 s：`/tmp/selftest.sh` 的等待秒数要给到 **205**（给 135 时跑不到 DONE）。
     - bot 只跑了 1 局（`run_20261118_125247.log`，通关 229 s）。信标在 bot 手里只多挪了 4 m（它扔完还在往同方向冲刺）；要让 bot 用得更像样（比如被狗围住时往空地扔）留给 M2b-6。
     - `/tmp/botsum.sh` 的摘要多打印 `[BOT] blink` 行。
-  - [ ] **M2b-3 第 2 名队友 + 指令轮盘**（§5.2–§5.4）：支援位（80 HP、半自动、按 v0.7 的削弱比例定输出）；按住 Q 的轮盘（跟随 / 坚守 / 集火 / 协助）；`LevelConfig.coverPoints` 掩护位查询；读条时自动掩护；"协助"缩短读条。集火指令同时解决"队友只在散热口暴露时打精英"。
+  - [x] **M2b-3 第 2 名队友 + 指令轮盘**（§5.2–§5.4；本次提交）。**不要重做。** 设计和实测写在 SPEC §5.2 / §5.3 的"v0.8.3"段落和变更记录 v0.8.3，这里只记接手要知道的：
+    - 新文件 `Squad/SquadOrders.cs`（静态，全队共用一条指令）、`Squad/CommandWheel.cs`（玩家身上）、`Squad/CoverPoints.cs`（挂在 `Squad` 物体上）。`SquadMate` 一个组件两种 `role`；数值 `CombatConfig.mate` / `.support` / `.squad`。
+    - **自检里支援位平时是禁用的**（开头就 `SetActive(false)`），只在 `CommandProbe` 里出场；`MateActive()` 只管突击位。原有探针的期望值都是按"一名队友"写的，别顺手把支援位放出来。
+    - 自检现在 75 行、全程约 250 s：`/tmp/selftest.sh` 的等待秒数给 **245**。
+    - `SupportTuning` 继承 `MateTuning`、在构造函数里改初始值。Unity 序列化没问题（资产里 `support:` 一组的值是对的）；`Tune.Set '["support.damage", 17]'` 能用。
+    - 改布局数据走的是 `LevelData.ApplyToAsset`：跑之前确认过 `LevelConfig.asset` 没有未提交的手改，跑完 diff 里只多了 7 个掩护位。
+    - bot 4 局全过（数据在 SPEC 变更记录 v0.8.3）。bot 不下指令，"协助"留给 M2b-6。bot 日志现在有 `[SQUAD] … down / redeployed`，`/tmp/botsum.sh` 会打印。
+    - **没有任何自动化覆盖真实按键**：按住 Q 出轮盘、鼠标选、松开确认，以及 T / G / L，都要用户亲手试。轮盘开着时鼠标不转视角是 `PlayerMotor.LookSuppressed`，自检只核对了这个标志位。
+    - **留给后面的**：① 支援位的技能（治疗 / 战地补给 / 标记）在 M2b-5，扶人在 M2b-4；② 精英战变容易了，没有调（SPEC §15）；③ 跟随没有编队点、指令不能分人下、掩护位不看来敌方向（SPEC §15）。
   - [ ] **M2b-4 倒地 / 扶起 / 拖拽 + 手枪**（§5.5、§4.2 失败条件）：HP 归零倒地爬行、流血 30 s、扶起 4 s、F 拖拽；手枪（倒地时唯一可用）；队友的扶人状态；玩家倒地且无人能救 3 s 判负。取代现在"队友阵亡 → 下个 relay 重新部署"的占位（重新部署规则保留给真正死亡的队友）。
   - [ ] **M2b-5 标记 / callout + 空投三选一 + 支援位技能**（§5.6、§5.7）：relax 阶段刷空投（三选一、20 s 后消失）；精英战利品改成一次三选一；支援位治疗 / 战地补给 / 自动标记无人机；barks 先用 HUD 字幕占位。
   - [ ] **M2b-6 bot 适配与验收**：bot 会用轮盘的"协助"、会扶人、会捡空投；跑到 M2b 的退出标准；SPEC / CLAUDE.md / HANDOFF 更新；请用户试玩。
@@ -143,7 +151,7 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
 - 开关：`unity command "script run" --file AgentScripts/DevSwitch.cs --entry DevSwitch.Set --args '[自检, bot]'`。两个不能同时开；**每跑完一组立刻都关**。bot 切 B、C 的顺序：`DevSwitch.Order --args '["BC"]'` / `'["CB"]'`，用完改回 `'[""]'`。
 - 重建场景：`... --file AgentScripts/BakeNav.cs --entry BakeNav.Run`。改布局先跑 `... --file AgentScripts/Scaffold.cs --entry LevelData.ApplyToAsset`。
 - 调数值：`... --file AgentScripts/Tune.cs --entry Tune.Set --args '["dog.chaseSpeed", 9.5]'`，改完同步 `CombatConfig.cs` 里的初始值。
-- 自检约 1 分 50 秒（`selftest.sh 130 "."`），Console 搜 `[SELFTEST]`，另存几张带 HUD 的截图到 `Screenshots/selftest_*.png`；bot 一局现在 3–4 分钟（`botsum.sh 320`，放后台跑），日志在 `Autoplay/run_*.log`。
+- 自检 4 分多钟（`selftest.sh 245 "."`），Console 搜 `[SELFTEST]`，另存几张带 HUD 的截图到 `Screenshots/selftest_*.png`；bot 一局现在 3–4 分钟（`botsum.sh 320`，放后台跑），日志在 `Autoplay/run_*.log`。
 - **Play Mode 运行期间不要改 `Assets/` 下的文件**（会触发重编译，把 Play Mode 踢掉）；文档和 `AgentScripts/` 可以改。
 - `/tmp` 下的辅助脚本（会丢，丢了重写）：`readlog.py`、`rstatus.py`、`selftest.sh <秒> <grep>`、`botrun.sh`（全量日志，**别直接输出**；自己开关 bot 开关，发现已在 Play Mode 会拒绝）、`botline.sh`（摘要）、`botsum.sh`（最省，优先用）。
 - **bot / 自检开关用完立刻关，不要留到"收工前"**：2026-11-16 15:17 bot 跑完后开关还开着，用户手动进 Play Mode 时是 bot 在开车、键鼠没反应。每跑完一组就 `DevSwitch.Set '[false, false]'`，单独一条命令，不要和别的步骤串在一起（串在一起的那条被拒绝，开关就没关成）。

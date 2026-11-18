@@ -112,6 +112,7 @@ namespace FPSGan
         float damageTaken;
         int hitsTaken;
         int cratesOpened;
+        int matesDowned;
         int parryAttempts;
         DogAI parryDog;
         float parryAt;
@@ -227,6 +228,18 @@ namespace FPSGan
             EliteAI.Died += e => eliteOutcome = "killed";
             EliteAI.Left += e => eliteOutcome = "retreated";
             SupplyCrate.Opened += c => cratesOpened++;
+            // 队友什么时候倒下、什么时候重新部署：看精英战里队友顶不顶得住
+            foreach (var m in SquadMate.All)
+            {
+                if (m == null) continue;
+                var who = m;
+                who.GetComponent<Health>().Died += () =>
+                {
+                    matesDowned++;
+                    Log($"[SQUAD] {who.name} down ({(EliteAI.Engaged != null ? "elite fight" : "no elite")}, aware enemies {EnemyRegistry.AwareCount()})");
+                };
+            }
+            SquadMate.Redeployed += m => Log($"[SQUAD] {m.name} redeployed hp={m.GetComponent<Health>().currentHP:F0}");
             BlinkThrower.Blinked += (from, to) => Log($"[BOT] blinked {FlatDistance(from, to):F0} m");
             BlinkThrower.Fizzled += at => Log("[BOT] blink beacon refunded (no room to stand where it landed)");
             gs.PhaseChanged += phase => Log(phase == GameState.Phase.Relay && gs.StealthBrokenTime >= 0f
@@ -792,7 +805,7 @@ namespace FPSGan
                 LogStats();
                 var director = Director.AIDirector.Instance;
                 Log($"[BOT] hp={playerHP.currentHP:F0} damageTaken={damageTaken:F0} hitsTaken={hitsTaken} " +
-                    $"stimsUsed={(stim != null ? stim.Used : 0)} cratesOpened={cratesOpened} " +
+                    $"stimsUsed={(stim != null ? stim.Used : 0)} cratesOpened={cratesOpened} matesDowned={matesDowned} ordersIssued={SquadOrders.Issued} " +
                     $"parryAttempts={parryAttempts} perfectSlams={(melee != null ? melee.PerfectSlams : 0)}");
                 Log($"[BOT] kills={enemiesKilled} (dogs {dogsKilled}, drones {dronesKilled}, gunners {gunnersKilled}) enemiesAlive={EnemyRegistry.All.Count} " +
                     $"empThrown={(grenades != null ? grenades.Thrown : 0)} empDamage={EmpGrenade.DamageDealtTotal:F0} empKills={EmpGrenade.KillsTotal} " +

@@ -96,6 +96,7 @@ namespace FPSGan.Audio
             MortarShell.Exploded += OnMortarExploded;
             LootCrate.Taken += OnLoot;
             SquadMate.Fired += OnMateFired;
+            SquadOrders.Changed += OnSquadOrder;
             ExplosiveBarrel.Detonated += OnExplosion;
             AIDirector.TellStarted += OnTell;
             AIDirector.WaveSpawned += OnWave;
@@ -129,6 +130,7 @@ namespace FPSGan.Audio
             MortarShell.Exploded -= OnMortarExploded;
             LootCrate.Taken -= OnLoot;
             SquadMate.Fired -= OnMateFired;
+            SquadOrders.Changed -= OnSquadOrder;
             ExplosiveBarrel.Detonated -= OnExplosion;
             AIDirector.TellStarted -= OnTell;
             AIDirector.WaveSpawned -= OnWave;
@@ -260,7 +262,11 @@ namespace FPSGan.Audio
         void OnParry() => Play(parry, 0.8f);
         void OnExecute() => Play(execute, 0.8f);
         void OnStim() => Play(stimHiss, 0.5f);
-        void OnMateFired(SquadMate m) => PlayAt(mateShot, m.transform.position, 0.45f, Random.Range(0.85f, 0.95f), 6f, 70f);
+        // 支援位是半自动：同一个枪声压低一点，听得出是另一个人在打
+        void OnMateFired(SquadMate m) => PlayAt(mateShot, m.transform.position, 0.45f,
+            m.role == SquadMate.MateRole.Support ? Random.Range(0.68f, 0.74f) : Random.Range(0.85f, 0.95f), 6f, 70f);
+        // 指令确认：一声短促的提示音；回到跟随（含自动回退）低一点
+        void OnSquadOrder(SquadOrder order) => Play(parryCue, 0.35f, order == SquadOrder.Follow ? 0.7f : 0.95f);
         void OnExplosion(Vector3 at) => PlayAt(explosion, at, 1f, Random.Range(0.9f, 1.05f), 10f, 120f);
         void OnHowl(DogAI d) => PlayAt(howl, d.transform.position, 0.8f, Random.Range(0.9f, 1.1f), 8f, 80f);
         void OnFlashlight(bool on) => Play(dryClick, 0.45f, on ? 1.5f : 1.15f);

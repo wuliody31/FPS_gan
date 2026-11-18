@@ -52,6 +52,8 @@ namespace FPSGan.Gameplay
         public bool UseExternalMove { get; set; }
         /// <summary>bot / 测试用：外部蹲、跑开关，与按键是"或"的关系。</summary>
         public bool ExternalCrouch { get; set; }
+        /// <summary>指令轮盘开着时为 true：鼠标用来选指令，不转视角。</summary>
+        public bool LookSuppressed { get; set; }
         public bool ExternalSprint { get; set; }
 
         void Awake()
@@ -105,7 +107,7 @@ namespace FPSGan.Gameplay
                 else if (!cursorLocked && mouse != null && mouse.leftButton.wasPressedThisFrame)
                     LockCursor(true);
 
-                if (cursorLocked && mouse != null)
+                if (cursorLocked && mouse != null && !LookSuppressed)
                 {
                     // 开镜时视野变窄，灵敏度按比例降低，手感才一致
                     float fovScale = Mathf.Lerp(1f, T.adsFov / 60f, AimBlend);
