@@ -21,8 +21,11 @@ namespace FPSGan.Gameplay
         public float pitchLimit = 85f;
         public Transform cameraPivot; // 相机挂点（eye）
         public float crouchEyeHeight = 1.0f;
+        [Tooltip("倒地爬行时的眼睛高度")]
+        public float downedEyeHeight = 0.45f;
 
         PlayerTuning T => config != null ? config.player : PlayerTuning.Default;
+        SquadTuning S => config != null ? config.squad : SquadTuning.Default;
 
         CharacterController cc;
         Health health;
@@ -40,6 +43,8 @@ namespace FPSGan.Gameplay
         public bool IsCrouching { get; private set; }
         public bool IsMoving { get; private set; }
         public bool IsDead { get; private set; }
+        /// <summary>倒地了（SPEC §5.5）：只能爬，等队友来扶。</summary>
+        public bool IsDowned => health != null && health.IsDowned;
         public float WalkSpeed => T.walkSpeed;
         public float AimMoveSpeed => T.aimMoveSpeed;
         /// <summary>后坐力当前把镜头顶起了多少度。</summary>
@@ -55,6 +60,8 @@ namespace FPSGan.Gameplay
         /// <summary>指令轮盘开着时为 true：鼠标用来选指令，不转视角。</summary>
         public bool LookSuppressed { get; set; }
         public bool ExternalSprint { get; set; }
+        /// <summary>身体的碰撞体刚被关掉又打开（瞬移）。之前对它设过的 Physics.IgnoreCollision 都失效了，要重新设。</summary>
+        public event System.Action BodyReset;
 
         void Awake()
         {
@@ -65,6 +72,8 @@ namespace FPSGan.Gameplay
                 health.maxHP = T.maxHP;
                 health.currentHP = T.maxHP;
                 health.Died += OnDied;
+                health.Downed += OnDowned;
+                health.Revived += OnRevived;
             }
             if (cameraPivot == null && Camera.main != null)
                 cameraPivot = Camera.main.transform;
@@ -128,7 +137,8 @@ namespace FPSGan.Gameplay
             if (automated) kb = null; // 自检 / bot 在跑时不读真实键盘
 
             bool aiming = AimBlend > 0.01f;
-            IsCrouching = ExternalCrouch || (kb != null && kb.leftCtrlKey.isPressed);
+            bool downed = IsDowned;
+            IsCrouching = downed || ExternalCrouch || (kb != null && kb.leftCtrlKey.isPressed);
             IsSprinting = !IsCrouching && !aiming && (ExternalSprint || (kb != null && kb.leftShiftKey.isPressed));
 
             Vector3 move;
@@ -159,12 +169,13 @@ namespace FPSGan.Gameplay
             if (cameraPivot != null)
             {
                 var eye = cameraPivot.localPosition;
-                eye.y = Mathf.MoveTowards(eye.y, IsCrouching ? crouchEyeHeight : standEyeHeight, 4f * dt);
+                eye.y = Mathf.MoveTowards(eye.y, downed ? downedEyeHeight : IsCrouching ? crouchEyeHeight : standEyeHeight, 4f * dt);
                 cameraPivot.localPosition = eye;
             }
 
             float speed = IsCrouching ? T.crouchSpeed : IsSprinting ? T.sprintSpeed : T.walkSpeed;
             if (!IsCrouching) speed = Mathf.Lerp(speed, T.aimMoveSpeed, AimBlend);
+            if (downed) speed = S.crawlSpeed;
 
             if (cc.isGrounded && verticalVelocity < 0f) verticalVelocity = -2f;
             verticalVelocity += gravity * dt;
@@ -188,11 +199,24 @@ namespace FPSGan.Gameplay
         {
             IsDead = true;
             UseExternalMove = false;
-            var weapon = GetComponent<Weapon>();
-            if (weapon != null) weapon.Suppressed = true;
-            foreach (var b in GetComponents<Behaviour>())
-                if (b is MeleeSlam || b is StimPack || b is GrenadeThrower || b is BlinkThrower) b.enabled = false;
+            SetGear(false);
             GameState.Instance?.Lose("玩家阵亡");
+        }
+
+        /// <summary>
+        /// 倒地：只能爬。近战、治疗针、投掷物都用不了。SPEC §5.5 写的是"倒地时只能用手枪"——手枪还没做，所以现在倒地时枪也用不了。
+        /// </summary>
+        void OnDowned() => SetGear(false);
+
+        void OnRevived() => SetGear(true);
+
+        void SetGear(bool usable)
+        {
+            // 先停组件再锁枪：治疗针 / 投掷物被停掉的时候会自己把枪解锁
+            foreach (var b in GetComponents<Behaviour>())
+                if (b is MeleeSlam || b is StimPack || b is GrenadeThrower || b is BlinkThrower) b.enabled = usable;
+            var weapon = GetComponent<Weapon>();
+            if (weapon != null) weapon.Suppressed = !usable;
         }
 
         void LockCursor(bool locked)
@@ -213,6 +237,7 @@ namespace FPSGan.Gameplay
             cc.enabled = true;
             verticalVelocity = 0f;
             Physics.SyncTransforms();
+            BodyReset?.Invoke();
         }
     }
 }

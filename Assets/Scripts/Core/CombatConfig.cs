@@ -594,6 +594,26 @@ namespace FPSGan.Core
         public float coverSearchRadius = 10f;
         [Tooltip("协助：队友走到离 relay 这么近才算在帮忙读条。比 relay 的交互半径（2.5）大一点，两个人站得开")]
         public float assistRadius = 3.5f;
+
+        [Header("倒地与扶起（SPEC §5.5）：玩家和队友共用。拖拽和手枪还没做")]
+        [Tooltip("倒地后流血多久死亡。被扶的时候计时暂停")]
+        public float bleedSeconds = 30f;
+        [Tooltip("扶起要读多久")]
+        public float reviveSeconds = 4f;
+        [Tooltip("被扶起来之后的血量")]
+        public float reviveHP = 30f;
+        [Tooltip("离倒地的人这么近才能扶")]
+        public float reviveRange = 2f;
+        [Tooltip("没人在扶的时候，扶起进度每秒掉多少（0–1）。0.5 = 松手 2 s 掉光：被打断了不用从头来，但也不能扶一下打一枪")]
+        public float reviveDecay = 0.5f;
+        [Tooltip("倒地的人爬行的速度（m/s）")]
+        public float crawlSpeed = 1f;
+        [Tooltip("队友去扶人之前：倒地的人这个距离内有已察觉的敌人，就先打（SPEC §5.4）")]
+        public float reviveHoldBackRadius = 6f;
+        [Tooltip("……最多等这么久，之后硬着头皮去扶")]
+        public float reviveMaxWait = 6f;
+        [Tooltip("玩家倒地、而且没有一名队友能来救（都倒地 / 阵亡）：过这么久直接判负（SPEC §4.2）")]
+        public float soloLoseSeconds = 3f;
     }
 
     /// <summary>relay 读条（SPEC §4.1）。</summary>

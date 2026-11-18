@@ -312,7 +312,7 @@ namespace FPSGan.Director
                 if (m == null) continue;
                 members++;
                 fullHP += m.maxHP;
-                if (m.IsDead) dead++;
+                if (m.IsOut) dead++; // 倒地的和阵亡的都算（SPEC §6.1 c 项）
             }
 
             // a 失血：窗口内掉的血 ÷ (小队满血总和 × lossFullAt)
@@ -758,7 +758,7 @@ namespace FPSGan.Director
             float bestDist = float.MaxValue;
             foreach (var m in SquadRegistry.Members)
             {
-                if (m == null || m.IsDead) continue;
+                if (m == null || m.IsOut) continue; // 倒地的人不当目标
                 float d = Flat(from, m.transform.position);
                 if (d < bestDist) { bestDist = d; best = m; }
             }

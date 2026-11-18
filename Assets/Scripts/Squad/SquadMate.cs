@@ -16,7 +16,8 @@ namespace FPSGan.Squad
     ///   掩护   不是指令：指令是"跟随"、而玩家正在读 relay 时，自己占住 relay 周围的掩护位，读完回到跟随。
     ///   协助   走到 relay 旁边帮忙读条，期间不开火。
     /// 打谁：集火指令指定的目标优先（够得着的话）；否则最近的已察觉敌人，精英排在最后。不打还没察觉的敌人。
-    /// 阵亡后在下一次切断 relay 时重新部署（SPEC §5.4）；玩家开补给箱时回血。扶人 / 撤退重整 / 倒地在 M2b-4 接入。
+    /// HP 归零先倒地（躺着等人扶，流血归 Downable 管）；有人倒地时，离得最近的那名队友会去扶。
+    /// 流血流完才算阵亡，阵亡后在下一次切断 relay 时重新部署（SPEC §5.4）。玩家开补给箱时回血。撤退重整还没做。
     ///
     /// 队友输出刻意低于玩家：有瞄准误差与反应延迟，子弹也打不出硬直。
     /// </summary>
@@ -24,7 +25,7 @@ namespace FPSGan.Squad
     public class SquadMate : MonoBehaviour
     {
         public enum MateRole { Assault, Support }
-        public enum MateState { Follow, Combat, Hold, Cover, Assist }
+        public enum MateState { Follow, Combat, Hold, Cover, Assist, Revive, Downed }
 
         [Tooltip("数值来源，由 SceneBuilder 赋值；为空时用代码默认值")]
         public CombatConfig config;
@@ -84,6 +85,13 @@ namespace FPSGan.Squad
         Vector3 postCenter;
         RelayObjective postRelay;
 
+        Collider leaderBody;
+        PlayerMotor leaderMotor;
+        Downable patient;        // 我正要去扶的人
+        float reviveWaitSince;
+        bool lying;
+        float standYaw;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
@@ -100,16 +108,41 @@ namespace FPSGan.Squad
             health.maxHP = T.maxHP;
             health.currentHP = T.maxHP;
             health.Died += Die;
+            health.Downed += GoDown;
+            health.Revived += GetUp;
             agent.baseOffset = 0.9f; // 胶囊占位高 1.8 m，中心抬到 0.9 m
         }
 
-        void OnEnable() => SquadRegistry.Register(GetComponent<Health>());
+        void OnEnable()
+        {
+            SquadRegistry.Register(GetComponent<Health>());
+            PassThroughLeader(); // 物体被关掉再打开之后，忽略碰撞的设置会丢
+        }
+
         void OnDisable() => SquadRegistry.Unregister(GetComponent<Health>());
+
+        /// <summary>
+        /// 队长不会被队友的身体挡住：两名队友并排停在门口、或者有人倒在窄道里的时候，能把路堵死（bot 在配电室南门口就这样卡住过）。
+        /// 只是走得过去——子弹照样打得到队友，队友之间也照样互相避让。
+        /// </summary>
+        void PassThroughLeader()
+        {
+            if (leaderBody == null) return;
+            foreach (var c in GetComponentsInChildren<Collider>())
+                Physics.IgnoreCollision(leaderBody, c, true);
+        }
 
         void Start()
         {
             var p = GameObject.FindGameObjectWithTag("Player");
-            if (p != null) Leader = p.transform;
+            if (p != null)
+            {
+                Leader = p.transform;
+                leaderBody = p.GetComponent<CharacterController>();
+                leaderMotor = p.GetComponent<PlayerMotor>();
+                if (leaderMotor != null) leaderMotor.BodyReset += PassThroughLeader;
+                PassThroughLeader();
+            }
             agent.speed = T.moveSpeed;
             agent.stoppingDistance = 0.3f;
 
@@ -121,6 +154,7 @@ namespace FPSGan.Squad
         void OnDestroy()
         {
             All.Remove(this);
+            if (leaderMotor != null) leaderMotor.BodyReset -= PassThroughLeader;
             if (GameState.Instance != null) GameState.Instance.RelayCut -= OnRelayCut;
             SupplyCrate.Opened -= OnSupplyOpened;
         }
@@ -151,8 +185,10 @@ namespace FPSGan.Squad
         public void Redeploy(Vector3 pos)
         {
             if (!health.IsDead) return;
+            lying = false;
             transform.rotation = Quaternion.identity;
             agent.enabled = true;
+            agent.updateRotation = true;
             agent.Warp(pos);
             health.Revive(T.maxHP * T.redeployHealthFraction);
             Target = null;
@@ -173,7 +209,7 @@ namespace FPSGan.Squad
         /// <summary>这名队友是不是正在 relay 旁边帮忙读条（指令是"协助"、人活着、已经走到跟前）。</summary>
         public bool IsAssisting(RelayObjective relay)
         {
-            if (relay == null || !isActiveAndEnabled || health.IsDead) return false;
+            if (relay == null || !isActiveAndEnabled || health.IsOut) return false;
             if (SquadOrders.Current != SquadOrder.Assist || SquadOrders.AssistRelay != relay) return false;
             return Flat(transform.position, relay.transform.position) <= S.assistRadius;
         }
@@ -181,9 +217,15 @@ namespace FPSGan.Squad
         void Update()
         {
             // 手电跟着队长开关（SPEC §5.2：队友使用手电，灯光计入暴露规则）
-            if (beam != null) beam.enabled = SquadLight.FlashlightOn && !health.IsDead;
+            if (beam != null) beam.enabled = SquadLight.FlashlightOn && !health.IsOut;
 
-            if (health.IsDead || Leader == null || !OnMesh) return;
+            if (health.IsDead || Leader == null) return;
+            if (health.IsDowned)
+            {
+                State = MateState.Downed;
+                return;
+            }
+            if (!OnMesh) return;
 
             SquadOrders.Tick();
             ResolvePost();
@@ -215,6 +257,8 @@ namespace FPSGan.Squad
                 agent.SetDestination(transform.position + laneAway * 4f);
                 return;
             }
+
+            if (TickRevive()) return;
 
             switch (mode)
             {
@@ -378,6 +422,113 @@ namespace FPSGan.Squad
             if (AtPost) FaceTarget(postCenter - transform.position);
         }
 
+        // ---------- 倒地与扶人（SPEC §5.4、§5.5）----------
+
+        /// <summary>倒地：原地躺下，不打不动，等人来扶；流血归 Downable 管。原文的"只能爬行"对队友没有做——他们躺着不动。</summary>
+        void GoDown()
+        {
+            Target = null;
+            State = MateState.Downed;
+            mode = MateState.Follow;
+            AtPost = false;
+            patient = null;
+            if (OnMesh)
+            {
+                agent.ResetPath();
+                agent.isStopped = true;
+            }
+            Lie(true);
+        }
+
+        void GetUp()
+        {
+            Lie(false);
+            if (OnMesh) agent.isStopped = false;
+            State = MateState.Follow;
+            acquiredAt = Time.time;
+        }
+
+        /// <summary>占位表现：躺下 = 整个胶囊放倒。躺着的时候不让 NavMeshAgent 改朝向，不然它会把人扶正。</summary>
+        void Lie(bool down)
+        {
+            if (down == lying) return;
+            lying = down;
+            agent.updateRotation = !down;
+            if (down)
+            {
+                standYaw = transform.eulerAngles.y;
+                transform.rotation = Quaternion.Euler(0f, standYaw, 0f) * Quaternion.Euler(90f, 0f, 0f);
+            }
+            else transform.rotation = Quaternion.Euler(0f, standYaw, 0f);
+        }
+
+        /// <summary>
+        /// 扶人：有人倒地、而且轮到我去。他周围 reviveHoldBackRadius 内有已察觉的敌人就先照常交战，
+        /// 最多等 reviveMaxWait 秒，之后硬着头皮去扶；已经扶上了就不再停下来。
+        /// 返回 true 表示这一帧在扶人（或者正往那边走）。
+        /// </summary>
+        bool TickRevive()
+        {
+            var next = PatientForMe();
+            if (next != patient)
+            {
+                patient = next;
+                reviveWaitSince = Time.time;
+            }
+            if (patient == null) return false;
+
+            Vector3 at = patient.transform.position;
+            bool started = patient.ReviveProgress > 0f && patient.Reviver == gameObject;
+            if (!started && Time.time - reviveWaitSince < S.reviveMaxWait && AwareEnemyNear(at, S.reviveHoldBackRadius)) return false;
+
+            State = MateState.Revive;
+            AtPost = false;
+            if (Flat(transform.position, at) > S.reviveRange * 0.8f)
+            {
+                agent.isStopped = false;
+                agent.SetDestination(at);
+                return true;
+            }
+            agent.isStopped = true;
+            FaceTarget(at - transform.position);
+            patient.TickRevive(gameObject, Time.deltaTime);
+            return true;
+        }
+
+        /// <summary>我该去扶谁：队长优先，其余取最近的。只去一个人——离他最近的、还站着的那名队友；另一名接着打。</summary>
+        Downable PatientForMe()
+        {
+            Downable pick = null;
+            float best = float.MaxValue;
+            foreach (var d in Downable.All)
+            {
+                if (d == null || !d.IsDowned || d.gameObject == gameObject) continue;
+                float score = d.IsPlayer ? -1f : Flat(transform.position, d.transform.position);
+                if (score < best) { best = score; pick = d; }
+            }
+            if (pick == null) return null;
+
+            // 已经是我在管的话，别人要近出 1.5 m 才换人：两个人离得差不多时不来回让
+            float mine = Flat(transform.position, pick.transform.position) - (pick == patient ? 1.5f : 0f);
+            foreach (var m in All)
+            {
+                if (m == null || m == this || !m.isActiveAndEnabled || m.health.IsOut) continue;
+                float theirs = Flat(m.transform.position, pick.transform.position);
+                if (theirs < mine || (Mathf.Approximately(theirs, mine) && m.Slot < Slot)) return null;
+            }
+            return pick;
+        }
+
+        static bool AwareEnemyNear(Vector3 point, float radius)
+        {
+            foreach (var e in EnemyRegistry.All)
+            {
+                if (Gone(e) || e.IsUnaware) continue;
+                if (Flat(e.transform.position, point) <= radius) return true;
+            }
+            return false;
+        }
+
         // ---------- 交战 ----------
 
         void TickCombat(bool tooFarFromLeader)
@@ -536,8 +687,8 @@ namespace FPSGan.Squad
             agent.enabled = false;
             enabled = false;
             if (beam != null) beam.enabled = false; // 组件禁用后 Update 不再跑，这里手动关
-            transform.rotation *= Quaternion.Euler(90f, 0f, 0f); // 占位：倒下
-            Debug.Log($"[SQUAD] {name} down — redeploys when the next relay is cut (downed / revive arrive in M2b)");
+            Lie(true); // 占位：倒下（流血流完的本来就躺着）
+            Debug.Log($"[SQUAD] {name} dead — redeploys when the next relay is cut");
         }
     }
 }

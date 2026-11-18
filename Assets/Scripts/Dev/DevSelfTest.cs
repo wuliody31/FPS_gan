@@ -111,6 +111,7 @@ namespace FPSGan.Dev
             yield return DirectorProbe();
             yield return SquadProbe();
             yield return CommandProbe();
+            yield return DownedProbe();
             yield return RedeployProbe();
             yield return BarrelProbe();
             yield return EmpProbe();
@@ -993,6 +994,21 @@ namespace FPSGan.Dev
             Log($"squad: followState={followState} dist={followDist:F1} (expect Follow, <=8) combatSeen={combatSeen} " +
                 $"shots +{mate.ShotsFired - shots0} hits +{mate.ShotsHit - hits0} dogHP 60->{dogHP1} (expect True, shots > 0, hits > 0, HP drops)");
             ClearEnemies();
+
+            // 队友站在正前方 1.2 m：队长照直走，不会被他的身体挡住（两名队友并排停在门口时把 bot 堵死过）
+            yield return null;
+            PlacePlayer(pp, pp + Vector3.forward);
+            mate.DebugPlace(pp + Vector3.forward * 1.2f);
+            yield return null;
+            yield return null;
+            Vector3 w0 = player.transform.position;
+            motor.UseExternalMove = true;
+            motor.ExternalMove = Vector3.forward;
+            yield return new WaitForSeconds(1f);
+            motor.ExternalMove = Vector3.zero;
+            motor.UseExternalMove = false;
+            float walked = FlatDist(player.transform.position, w0);
+            Log($"squad pass: mate standing 1.2 m straight ahead, leader walks into him for 1 s: moved {walked:F2} m (expect ~{P.walkSpeed:F1} = not blocked by a teammate's body)");
         }
 
         // ---------- 8b. 小队指令：跟随 / 坚守 / 集火 / 轮盘 / 掩护 / 协助（SPEC §5.3）----------
@@ -1225,6 +1241,172 @@ namespace FPSGan.Dev
             PlacePlayer(pp, pp + Vector3.forward);
         }
 
+        // ---------- 8c. 倒地 / 流血 / 扶起（SPEC §5.5、§5.4 的"扶人"）----------
+
+        /// <summary>
+        /// A 队友挨了致命一击：倒地而不是阵亡，还在小队名单里，再打不掉血；正盯着他的狗改去找别人；流血在走。
+        /// B 玩家按住 E 扶：扶的时候流血暂停；松手进度往回掉；扶满 → 站起来，血量 reviveHP。
+        /// C 流血流完 → 阵亡，退出小队名单（之后才轮到"切断 relay 时重新部署"）。
+        /// D 玩家倒地：只能爬，枪和近战都用不了；离得最近的那名队友过来扶，另一名不来；扶起来之后装备恢复。
+        /// 玩家倒地而且没有人能救 → 判负，在最后的 death 探针里。队友"先打再扶"的等待规则这里没有覆盖。
+        /// </summary>
+        IEnumerator DownedProbe()
+        {
+            var aid = player.GetComponent<MateAid>();
+            var playerDown = player.GetComponent<Downable>();
+            if (mate == null || support == null || aid == null || playerDown == null)
+            {
+                Log($"downed: skipped: mate={(mate != null)} support={(support != null)} aid={(aid != null)} " +
+                    $"playerDownable={(playerDown != null)} (rebuild the scene: BakeNav.Run)");
+                yield break;
+            }
+            var SQ = weapon.config != null ? weapon.config.squad : SquadTuning.Default;
+            var mateHP = mate.GetComponent<Health>();
+            var supportHP = support.GetComponent<Health>();
+            var mateDown = mate.GetComponent<Downable>();
+
+            ClearEnemies();
+            MateActive(true);
+            support.gameObject.SetActive(false);   // A–C 只有玩家和突击位：不然支援位会抢着去扶
+            SquadOrders.Follow();
+            motor.ExternalCrouch = false;
+            yield return null;
+            if (mateHP.IsDead) mate.Redeploy(Ground(100f, -84f));
+            yield return null;
+            playerHP.ResetHP(); mateHP.ResetHP();
+
+            // A
+            Vector3 pp = Ground(100f, -90f), mp = Ground(100f, -84f);
+            PlacePlayer(pp, mp);
+            mate.DebugPlace(mp);
+            yield return null;
+            int members0 = SquadRegistry.Members.Count;
+            var dog = Spawn(Ground(100f, -82f), Vector3.back);   // 离队友 2 m、离玩家 8 m
+            dog.ForceAware(mateHP, "test");
+            yield return null;
+            bool dogOnMate = ReferenceEquals(dog.Target, mateHP);
+            mateHP.TakeDamage(9999f, mate.transform.position, Vector3.up, gameObject);
+            yield return null;
+            yield return null;
+            bool isDowned = mateHP.IsDowned, isDead = mateHP.IsDead;
+            var stateDown = mate.State;
+            int members1 = SquadRegistry.Members.Count;
+            mateHP.TakeDamage(50f, mate.transform.position, Vector3.up, gameObject);
+            bool stillDowned = mateHP.IsDowned && !mateHP.IsDead;
+            yield return new WaitForSeconds(0.7f);
+            bool dogOnPlayer = dog != null && ReferenceEquals(dog.Target, playerHP);
+            ClearEnemies();
+            float bleed = mateDown.BleedRemaining;
+            Log($"downed A: dog was on the mate={dogOnMate}; lethal hit -> downed={isDowned} dead={isDead} state={stateDown} squadMembers {members0}->{members1}; " +
+                $"hit again while down: stillDowned={stillDowned}; 0.7 s later the dog targets the player={dogOnPlayer}; bleed {SQ.bleedSeconds:F0}->{bleed:F1} s " +
+                $"(expect True; True False Downed {members0}->{members0}; True; True; ->~{SQ.bleedSeconds - 0.75f:F1})");
+            playerHP.ResetHP();
+
+            // B
+            PlacePlayer(Ground(100f, -85.5f), mp);   // 1.5 m 外
+            yield return null;
+            yield return null;
+            bool inReach = aid.Target == mateDown;
+            int revives0 = aid.Revives;
+            float bleedB0 = mateDown.BleedRemaining;
+            aid.ExternalHold = true;
+            yield return new WaitForSeconds(2f);
+            float prog2 = mateDown.ReviveProgress;
+            bool reviving = aid.IsReviving;
+            float bleedB1 = mateDown.BleedRemaining;
+            aid.ExternalHold = false;
+            yield return new WaitForSeconds(0.75f);
+            float progReleased = mateDown.ReviveProgress;
+            aid.ExternalHold = true;
+            float deadline = Time.time + SQ.reviveSeconds + 2f;
+            float tB = Time.time;
+            while (mateHP.IsDowned && Time.time < deadline) yield return null;
+            float tookB = Time.time - tB;
+            aid.ExternalHold = false;
+            yield return null;
+            yield return null;
+            Log($"downed B: mate in reach={inReach}; hold E 2 s: reviving={reviving} progress={prog2:F2} bleed {bleedB0:F1}->{bleedB1:F1} s; released 0.75 s: progress={progReleased:F2}; " +
+                $"hold again: up after {tookB:F1} s downed={mateHP.IsDowned} hp={mateHP.currentHP:F0} state={mate.State} revives +{aid.Revives - revives0} " +
+                $"(expect True; True ~{2f / SQ.reviveSeconds:F2}, bleed paused; ~{2f / SQ.reviveSeconds - 0.5f * SQ.reviveDecay:F2} = it slips back; " +
+                $"~{SQ.reviveSeconds * (1f - 2f / SQ.reviveSeconds + 0.5f * SQ.reviveDecay):F1} s False {SQ.reviveHP:F0} Follow +1)");
+
+            // C
+            PlacePlayer(pp, mp);   // 退到 6 m 外：别让 MateAid 够得着
+            mateHP.ResetHP();
+            yield return null;
+            mateHP.TakeDamage(9999f, mate.transform.position, Vector3.up, gameObject);
+            yield return null;
+            int membersC0 = SquadRegistry.Members.Count;
+            mateDown.DebugSetBleed(0.3f);
+            yield return new WaitForSeconds(0.6f);
+            bool deadC = mateHP.IsDead, downedC = mateHP.IsDowned;
+            int membersC1 = SquadRegistry.Members.Count;
+            var phaseC = GameState.Instance.CurrentPhase;
+            mate.Redeploy(mp);
+            yield return null;
+            mateHP.ResetHP();
+            Log($"downed C: bleed runs out: dead={deadC} downed={downedC} squadMembers {membersC0}->{membersC1} phase={phaseC}; redeployed for the next step: alive={!mateHP.IsOut} " +
+                $"(expect True False {membersC0}->{membersC0 - 1}, not Lost = a mate bleeding out does not end the mission; True)");
+
+            // D
+            support.gameObject.SetActive(true);
+            yield return null;
+            if (supportHP.IsDead) support.Redeploy(Ground(100f, -102f));
+            yield return null;
+            supportHP.ResetHP();
+            PlacePlayer(pp, mp);
+            mate.DebugPlace(mp);                         // 6 m
+            support.DebugPlace(Ground(100f, -102f));     // 12 m
+            yield return null;
+            playerHP.TakeDamage(9999f, player.transform.position, Vector3.up, gameObject);
+            yield return null;
+            yield return null;
+            bool pDowned = playerHP.IsDowned;
+            var phaseD = GameState.Instance.CurrentPhase;
+            bool gearOff = weapon.Suppressed && !melee.enabled && !stim.enabled;
+            bool firedDown = weapon.FireAt(pp + Vector3.forward * 20f + Vector3.up);
+            float hopeless = playerDown.HopelessRemaining;
+            // 往东爬 1 s
+            Vector3 crawl0 = player.transform.position;
+            motor.UseExternalMove = true;
+            motor.ExternalMove = Vector3.right;
+            motor.ExternalSprint = true;
+            bool assaultCame = false, supportCame = false;
+            float t1 = Time.time;
+            while (Time.time - t1 < 1f)
+            {
+                if (mate.State == SquadMate.MateState.Revive) assaultCame = true;
+                if (support.State == SquadMate.MateState.Revive) supportCame = true;
+                yield return null;
+            }
+            float crawled = FlatDist(player.transform.position, crawl0);
+            motor.ExternalMove = Vector3.zero;
+            motor.ExternalSprint = false;
+            motor.UseExternalMove = false;
+            float tD = Time.time;
+            deadline = Time.time + SQ.reviveSeconds + 8f;
+            while (playerHP.IsDowned && Time.time < deadline)
+            {
+                if (mate.State == SquadMate.MateState.Revive) assaultCame = true;
+                if (support.State == SquadMate.MateState.Revive) supportCame = true;
+                yield return null;
+            }
+            float tookD = Time.time - tD + 1f;
+            yield return null;
+            yield return null;
+            string by = playerDown.LastReviver != null ? playerDown.LastReviver.name : "nobody";
+            bool gearBack = !weapon.Suppressed && melee.enabled && stim.enabled;
+            Log($"downed D: player lethal hit -> downed={pDowned} phase={phaseD} gearOff={gearOff} canFire={firedDown} hopeless={hopeless:F0}; crawled {crawled:F2} m in 1 s (sprint held); " +
+                $"assaultWentToRevive={assaultCame} supportWentToRevive={supportCame}; up after {tookD:F1} s by {by} hp={playerHP.currentHP:F0} gearBack={gearBack} timesDowned={playerDown.TimesDowned} " +
+                $"(expect True, not Lost, True False -1 = someone can help; ~{SQ.crawlSpeed:F2}; True False = only the nearest mate comes; " +
+                $"~{SQ.reviveSeconds + (6f - SQ.reviveRange * 0.8f) / M.moveSpeed + 0.4f:F1} s = walk over from 6 m + {SQ.reviveSeconds:F0} s of reviving, by SquadMate_Assault {SQ.reviveHP:F0} True 1)");
+
+            playerHP.ResetHP(); mateHP.ResetHP(); supportHP.ResetHP();
+            support.gameObject.SetActive(false);
+            ClearEnemies();
+            PlacePlayer(pp, pp + Vector3.forward);
+        }
+
         /// <summary>队友阵亡后退出小队名单；切断下一个 relay 时在那里以半血重新部署。</summary>
         IEnumerator RedeployProbe()
         {
@@ -1235,7 +1417,7 @@ namespace FPSGan.Dev
             MateActive(true);
             yield return null;
             var mh = mate.GetComponent<Health>();
-            mh.TakeDamage(9999f, mate.transform.position, Vector3.up, gameObject);
+            mh.Kill(); // 直接阵亡：致命伤害现在是先倒地，倒地的那一段在 DownedProbe 里
             yield return null;
             bool dead = mh.IsDead;
             int membersWhileDead = SquadRegistry.Members.Count;
@@ -2512,13 +2694,27 @@ namespace FPSGan.Dev
             if (torch != null) torch.Set(true);
             yield return null;
             bool torchBefore = torch != null && torch.IsOn;
+            // 这时候两名队友都是禁用的：玩家倒地之后没有人能救，soloLoseSeconds 后判负（SPEC §4.2）
+            var gs = GameState.Instance;
+            var SQ = weapon.config != null ? weapon.config.squad : SquadTuning.Default;
+            var down = player.GetComponent<Downable>();
+            int members = SquadRegistry.Members.Count;
             playerHP.TakeDamage(9999f, player.transform.position, Vector3.up, gameObject);
             yield return null;
             yield return null;
-            var gs = GameState.Instance;
-            Log($"death: phase={gs.CurrentPhase} reason='{gs.LoseReason}' motorDead={motor.IsDead} weaponSuppressed={weapon.Suppressed} " +
+            bool downedFirst = playerHP.IsDowned;
+            var phaseDowned = gs.CurrentPhase;
+            float hopeless = down != null ? down.HopelessRemaining : -1f;
+            float t0 = Time.time;
+            float deadline = Time.time + SQ.soloLoseSeconds + 3f;
+            while (gs.CurrentPhase != GameState.Phase.Lost && Time.time < deadline) yield return null;
+            float lostAfter = Time.time - t0;
+            yield return null;
+            yield return null;
+            Log($"death: squadMembers={members}; lethal hit -> downed={downedFirst} phase={phaseDowned} hopelessIn={hopeless:F1} s; {lostAfter:F1} s later phase={gs.CurrentPhase} " +
+                $"reason='{gs.LoseReason}' motorDead={motor.IsDead} weaponSuppressed={weapon.Suppressed} " +
                 $"flashlight {torchBefore}->{(torch != null && torch.IsOn)} squadLit={SquadLight.FlashlightOn} " +
-                $"(expect Lost, non-empty, True, True, True->False, False)");
+                $"(expect 1; True, not Lost, ~{SQ.soloLoseSeconds:F1}; ~{SQ.soloLoseSeconds:F1} s Lost, non-empty, True, True, True->False, False)");
 
             gs.Restart();
             yield return new WaitForSeconds(1.5f);

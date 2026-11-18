@@ -308,6 +308,15 @@ MonoBehaviour:
     holdLeash: 12
     coverSearchRadius: 10
     assistRadius: 3.5
+    bleedSeconds: 30
+    reviveSeconds: 4
+    reviveHP: 30
+    reviveRange: 2
+    reviveDecay: 0.5
+    crawlSpeed: 1
+    reviveHoldBackRadius: 6
+    reviveMaxWait: 6
+    soloLoseSeconds: 3
   relay:
     baseTime: 8
     assistBonusPerTeammate: 1.5

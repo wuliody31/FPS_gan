@@ -113,6 +113,9 @@ namespace FPSGan
         int hitsTaken;
         int cratesOpened;
         int matesDowned;
+        int matesDied;
+        int timesDowned;
+        float downedAt;
         int parryAttempts;
         DogAI parryDog;
         float parryAt;
@@ -228,17 +231,34 @@ namespace FPSGan
             EliteAI.Died += e => eliteOutcome = "killed";
             EliteAI.Left += e => eliteOutcome = "retreated";
             SupplyCrate.Opened += c => cratesOpened++;
-            // 队友什么时候倒下、什么时候重新部署：看精英战里队友顶不顶得住
-            foreach (var m in SquadMate.All)
+            // 谁什么时候倒地、被谁扶起来、有没有流血流完：看小队顶不顶得住
+            Downable.WentDown += d =>
             {
-                if (m == null) continue;
-                var who = m;
-                who.GetComponent<Health>().Died += () =>
+                string where = $"{(EliteAI.Engaged != null ? "elite fight" : "no elite")}, aware enemies {EnemyRegistry.AwareCount()}";
+                if (d.IsPlayer)
+                {
+                    timesDowned++;
+                    downedAt = Time.time;
+                    Log($"[BOT] downed ({where})");
+                }
+                else
                 {
                     matesDowned++;
-                    Log($"[SQUAD] {who.name} down ({(EliteAI.Engaged != null ? "elite fight" : "no elite")}, aware enemies {EnemyRegistry.AwareCount()})");
-                };
-            }
+                    Log($"[SQUAD] {d.name} down ({where})");
+                }
+            };
+            Downable.GotUp += d =>
+            {
+                string by = d.LastReviver != null ? d.LastReviver.name : "nobody";
+                Log(d.IsPlayer ? $"[BOT] revived by {by} after {Time.time - downedAt:F0} s on the ground, hp={playerHP.currentHP:F0}"
+                    : $"[SQUAD] {d.name} revived by {by}");
+            };
+            Downable.BledOut += d =>
+            {
+                if (d.IsPlayer) return;
+                matesDied++;
+                Log($"[SQUAD] {d.name} bled out");
+            };
             SquadMate.Redeployed += m => Log($"[SQUAD] {m.name} redeployed hp={m.GetComponent<Health>().currentHP:F0}");
             BlinkThrower.Blinked += (from, to) => Log($"[BOT] blinked {FlatDistance(from, to):F0} m");
             BlinkThrower.Fizzled += at => Log("[BOT] blink beacon refunded (no room to stand where it landed)");
@@ -287,6 +307,17 @@ namespace FPSGan
                 return;
             }
             if (Time.time - startTime > timeoutSeconds) { Finish("TIMEOUT", $"{timeoutSeconds:F0} s"); return; }
+
+            // 倒地了：只能等队友来扶（倒地时本该能用手枪，手枪还没做）
+            if (playerHP.IsDowned)
+            {
+                motor.ExternalMove = Vector3.zero;
+                motor.ExternalSprint = false;
+                weapon.ExternalAim = false;
+                if (current != null) current.ExternalHold = false;
+                lastProgressTime = Time.time; // 躺着不算卡死
+                return;
+            }
 
             TickParry();
             if (Evade()) return;
@@ -805,7 +836,7 @@ namespace FPSGan
                 LogStats();
                 var director = Director.AIDirector.Instance;
                 Log($"[BOT] hp={playerHP.currentHP:F0} damageTaken={damageTaken:F0} hitsTaken={hitsTaken} " +
-                    $"stimsUsed={(stim != null ? stim.Used : 0)} cratesOpened={cratesOpened} matesDowned={matesDowned} ordersIssued={SquadOrders.Issued} " +
+                    $"stimsUsed={(stim != null ? stim.Used : 0)} cratesOpened={cratesOpened} downed={timesDowned} matesDowned={matesDowned} matesDied={matesDied} ordersIssued={SquadOrders.Issued} " +
                     $"parryAttempts={parryAttempts} perfectSlams={(melee != null ? melee.PerfectSlams : 0)}");
                 Log($"[BOT] kills={enemiesKilled} (dogs {dogsKilled}, drones {dronesKilled}, gunners {gunnersKilled}) enemiesAlive={EnemyRegistry.All.Count} " +
                     $"empThrown={(grenades != null ? grenades.Thrown : 0)} empDamage={EmpGrenade.DamageDealtTotal:F0} empKills={EmpGrenade.KillsTotal} " +

@@ -33,6 +33,8 @@ namespace FPSGan.UI
         CombatFeedback feedback;
         readonly List<SquadMate> mates = new List<SquadMate>();
         CommandWheel wheel;
+        Downable playerDown;
+        MateAid aid;
 
         Texture2D pixel;
         Texture2D vignette;
@@ -122,6 +124,8 @@ namespace FPSGan.UI
             mates.AddRange(FindObjectsByType<SquadMate>(FindObjectsInactive.Include, FindObjectsSortMode.None));
             mates.Sort((a, b) => a.role.CompareTo(b.role)); // 突击位在上，支援位在下
             wheel = player.GetComponent<CommandWheel>();
+            playerDown = player.GetComponent<Downable>();
+            aid = player.GetComponent<MateAid>();
             if (hp != null) hp.DamagedFrom += OnDamaged;
         }
 
@@ -169,6 +173,7 @@ namespace FPSGan.UI
             if (gs.CurrentPhase != GameState.Phase.Lost)
             {
                 DrawRelayMarkers(gs, s);
+                DrawDowned(s);
                 DrawAwareness(gs);
                 DrawCrosshair();
                 DrawVitals();
@@ -299,7 +304,7 @@ namespace FPSGan.UI
                 anyMate = true;
                 var mh = m.GetComponent<Health>();
                 string state = mh.IsDead ? "阵亡" : MateStateName(m);
-                Label(new Rect(x, my, 360f, 24f), $"{m.RoleName}  {state}", 18, mh.IsDead ? new Color(1f, 0.4f, 0.35f) : Color.white, TextAnchor.UpperLeft);
+                Label(new Rect(x, my, 360f, 24f), $"{m.RoleName}  {state}", 18, mh.IsOut ? new Color(1f, 0.4f, 0.35f) : Color.white, TextAnchor.UpperLeft);
                 Box(new Rect(x - 2f, my + 28f, 204f, 10f), new Color(0f, 0f, 0f, 0.55f));
                 Box(new Rect(x, my + 30f, 200f * mh.Normalized, 6f), new Color(0.4f, 0.85f, 0.5f));
                 my += 46f;
@@ -311,6 +316,58 @@ namespace FPSGan.UI
             }
         }
 
+        /// <summary>
+        /// 倒地（SPEC §5.5）。自己倒地：屏幕中间写流血还剩几秒、有没有人在扶、没人能救时的判负倒计时。
+        /// 队友倒地：在他身上（或者屏幕边缘）挂一个标记，写流血秒数和距离——要不要去救，得先知道他在哪、还剩多久。
+        /// </summary>
+        void DrawDowned(float scale)
+        {
+            if (playerDown != null && playerDown.IsDowned)
+            {
+                var red = new Color(1f, 0.35f, 0.3f, 0.85f + 0.15f * Mathf.Sin(Time.time * 8f));
+                Label(new Rect(0f, VH * 0.4f, vw, 50f), $"你倒下了 — 流血 {Mathf.CeilToInt(playerDown.BleedRemaining)} s", 38, red, TextAnchor.UpperCenter);
+                if (playerDown.BeingRevived)
+                {
+                    Label(new Rect(0f, VH * 0.4f + 56f, vw, 30f), "队友正在扶你…", 24, new Color(0.6f, 1f, 0.65f), TextAnchor.UpperCenter);
+                    Bar(VH * 0.4f + 92f, playerDown.ReviveProgress, new Color(0.6f, 1f, 0.65f));
+                }
+                else if (playerDown.HopelessRemaining >= 0f)
+                    Label(new Rect(0f, VH * 0.4f + 56f, vw, 30f), $"没有人能来救你 — {playerDown.HopelessRemaining:F1} s 后任务失败", 24, red, TextAnchor.UpperCenter);
+                else
+                    Label(new Rect(0f, VH * 0.4f + 56f, vw, 30f), "只能爬行 — 等队友来扶", 24, new Color(1f, 1f, 1f, 0.8f), TextAnchor.UpperCenter);
+            }
+
+            foreach (var d in Downable.All)
+            {
+                if (d == null || !d.IsDowned || d.IsPlayer) continue;
+                Vector3 sp = cam.WorldToScreenPoint(d.transform.position + Vector3.up * 1.2f);
+                float x = sp.x / scale, y = (Screen.height - sp.y) / scale;
+                bool behind = sp.z <= 0f;
+                if (behind) { x = vw - x; y = VH - y; }
+                const float m = 90f;
+                if (behind || x < m || x > vw - m || y < m || y > VH - m)
+                {
+                    // 不在画面里：压到屏幕边缘
+                    Vector2 c = new Vector2(vw * 0.5f, VH * 0.5f);
+                    Vector2 dir = new Vector2(x, y) - c;
+                    if (dir.sqrMagnitude < 1f) dir = Vector2.down;
+                    dir.Normalize();
+                    float kx = dir.x != 0f ? (vw * 0.5f - m) / Mathf.Abs(dir.x) : float.MaxValue;
+                    float ky = dir.y != 0f ? (VH * 0.5f - m) / Mathf.Abs(dir.y) : float.MaxValue;
+                    Vector2 p = c + dir * Mathf.Min(kx, ky);
+                    x = p.x; y = p.y;
+                }
+                var col = new Color(1f, 0.3f, 0.25f, 0.9f);
+                Box(new Rect(x - 9f, y - 3f, 18f, 6f), col);
+                Box(new Rect(x - 3f, y - 9f, 6f, 18f), col);
+                float dist = Vector3.Distance(player.transform.position, d.transform.position);
+                var mate = d.GetComponent<SquadMate>();
+                string who = mate != null ? mate.RoleName : d.name;
+                string what = d.BeingRevived ? $"扶起中 {d.ReviveProgress * 100f:F0}%" : $"倒地 {Mathf.CeilToInt(d.BleedRemaining)} s";
+                Label(new Rect(x - 120f, y - 38f, 240f, 24f), $"{who} {what}  {dist:F0} m", 18, col, TextAnchor.LowerCenter);
+            }
+        }
+
         static string MateStateName(SquadMate m)
         {
             switch (m.State)
@@ -319,6 +376,8 @@ namespace FPSGan.UI
                 case SquadMate.MateState.Hold: return m.AtPost ? "坚守" : "前往坚守点";
                 case SquadMate.MateState.Cover: return m.AtPost ? "掩护" : "前往掩护位";
                 case SquadMate.MateState.Assist: return m.AtPost ? "协助读条" : "前往中继器";
+                case SquadMate.MateState.Revive: return "扶人";
+                case SquadMate.MateState.Downed: return "倒地";
                 default: return "跟随";
             }
         }
@@ -643,6 +702,18 @@ namespace FPSGan.UI
             float y = VH * 0.66f;
 
             DrawParryTiming();
+
+            // 扶人排在最前面：倒地的队友就在 relay 旁边时，E 是先扶人
+            if (aid != null && aid.Target != null)
+            {
+                var patient = aid.Target;
+                var pm = patient.GetComponent<SquadMate>();
+                string who = pm != null ? pm.RoleName : patient.name;
+                var green = new Color(0.6f, 1f, 0.65f);
+                Label(new Rect(0f, y, vw, 30f), aid.IsReviving ? $"正在扶起{who}…" : $"按住 [E] 扶起{who}（流血还剩 {Mathf.CeilToInt(patient.BleedRemaining)} s）", 24, green, TextAnchor.UpperCenter);
+                if (patient.ReviveProgress > 0f) Bar(y + 36f, patient.ReviveProgress, green);
+                return;
+            }
 
             if (melee != null && melee.HasExecuteTarget)
             {

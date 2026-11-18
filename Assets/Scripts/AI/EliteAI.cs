@@ -294,7 +294,7 @@ namespace FPSGan.AI
         {
             foreach (var m in SquadRegistry.Members)
             {
-                if (m == null || m.IsDead) continue;
+                if (m == null || m.IsOut) continue;
                 if (FlatDistance(m.transform.position, guardPoint) <= T.wakeRadius) return true;
             }
             return false;
@@ -322,7 +322,7 @@ namespace FPSGan.AI
         void TickActive(float dt)
         {
             retargetTimer -= dt;
-            if (retargetTimer <= 0f || (target != null && target.IsDead))
+            if (retargetTimer <= 0f || (target != null && target.IsOut))
             {
                 retargetTimer = 0.4f;
                 target = PickTarget();
@@ -403,7 +403,7 @@ namespace FPSGan.AI
             float bestDist = float.MaxValue;
             foreach (var m in SquadRegistry.Members)
             {
-                if (m == null || m.IsDead) continue;
+                if (m == null || m.IsOut) continue;
                 float d = FlatDistance(transform.position, m.transform.position);
                 if (d > PerceiveRadius(m)) continue;
                 if (reading && m.CompareTag("Player")) return m; // 读条的只能是玩家
@@ -476,7 +476,7 @@ namespace FPSGan.AI
         {
             launched = true;
             var aim = PickTarget() ?? target; // 出膛那一刻再选一次：有人开始读条就改打他
-            if (aim == null || aim.IsDead) return;
+            if (aim == null || aim.IsOut) return;
             Vector3 at = aim.transform.position;
             Shell(at, 0f);
 
@@ -497,7 +497,7 @@ namespace FPSGan.AI
                 Health other = null;
                 foreach (var m in SquadRegistry.Members)
                 {
-                    if (m == null || m.IsDead || m == aim) continue;
+                    if (m == null || m.IsOut || m == aim) continue;
                     if (FlatDistance(transform.position, m.transform.position) > PerceiveRadius(m)) continue;
                     other = m;
                     break;
@@ -621,7 +621,7 @@ namespace FPSGan.AI
             // 撞人：整次冲撞每人只结算一次
             foreach (var m in SquadRegistry.Members.ToArray()) // 拷贝：被撞死的队友会从名单里退出
             {
-                if (m == null || m.IsDead || chargeHit.Contains(m)) continue;
+                if (m == null || m.IsOut || chargeHit.Contains(m)) continue;
                 if (FlatDistance(transform.position, m.transform.position) > T.chargeHitRadius) continue;
                 chargeHit.Add(m);
                 ChargeHitsTotal++;
@@ -690,7 +690,7 @@ namespace FPSGan.AI
         void TickCannon(float dt)
         {
             Stop(true);
-            if (cannonTarget == null || cannonTarget.IsDead) { EndAction(); return; }
+            if (cannonTarget == null || cannonTarget.IsOut) { EndAction(); return; }
 
             // 瞄准点追人的速度有限：走着就能把它甩在身后，站着读条的人全吃
             cannonAim = Vector3.MoveTowards(cannonAim, EnemySense.Center(cannonTarget), T.cannonTrackSpeed * dt);
@@ -732,7 +732,7 @@ namespace FPSGan.AI
             bool close = false;
             foreach (var m in SquadRegistry.Members)
             {
-                if (m == null || m.IsDead) continue;
+                if (m == null || m.IsOut) continue;
                 if (FlatDistance(m.transform.position, transform.position) > T.stompTriggerRadius) continue;
                 close = true;
                 break;

@@ -400,6 +400,8 @@ namespace FPSGan.Core
             playerRoot.AddComponent<GrenadeThrower>().config = combat;
             playerRoot.AddComponent<BlinkThrower>().config = combat;
             playerRoot.AddComponent<Squad.CommandWheel>().config = combat;
+            playerRoot.AddComponent<Downable>().config = combat;
+            playerRoot.AddComponent<MateAid>().config = combat;
             playerRoot.AddComponent<Flashlight>().beam = Torch(camGo.transform, new Vector3(0.15f, -0.12f, 0.2f));
 
             // 身体胶囊占位（从外面截图时能看见玩家在哪；自己的相机在胶囊里面，看不到它）
@@ -452,6 +454,7 @@ namespace FPSGan.Core
             var mate = go.AddComponent<Squad.SquadMate>();
             mate.config = combat;
             mate.role = role;
+            go.AddComponent<Downable>().config = combat;
             // 胸口高度、朝前。胶囊是非等比缩放的（0.65, 0.9, 0.65），局部坐标要除掉
             mate.beam = Torch(go.transform, new Vector3(0f, 0.55f, 0.6f));
         }

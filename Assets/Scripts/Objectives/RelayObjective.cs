@@ -96,8 +96,9 @@ namespace FPSGan.Objectives
 
             var kb = automated ? null : Keyboard.current;
             bool held = ExternalHold || (kb != null && kb.eKey.isPressed);
+            // 倒地的人读不了条；正在扶人的时候 E 归扶人用（倒地的队友就躺在 relay 旁边时，先救人）
             IsInteracting = held && PlayerInRange && !IsLocked && InterruptRemaining <= 0f &&
-                            playerHealth != null && !playerHealth.IsDead;
+                            playerHealth != null && !playerHealth.IsOut && !Downable.PlayerReviving;
 
             if (IsInteracting)
             {

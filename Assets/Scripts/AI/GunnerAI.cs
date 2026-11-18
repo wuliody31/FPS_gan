@@ -213,12 +213,12 @@ namespace FPSGan.AI
 
             retargetTimer -= dt;
             bool committed = State == GunnerState.Aim || State == GunnerState.Burst; // 瞄准和点射途中不换目标
-            if (!committed && (retargetTimer <= 0f || target == null || target.IsDead))
+            if (!committed && (retargetTimer <= 0f || target == null || target.IsOut))
             {
                 retargetTimer = 0.5f;
                 target = PickTarget() ?? target;
             }
-            if (target == null || (target.IsDead && !committed))
+            if (target == null || (target.IsOut && !committed))
             {
                 Stop(true); // 小队全灭：原地待着
                 laser.enabled = false;
@@ -359,7 +359,7 @@ namespace FPSGan.AI
             float bestDist = float.MaxValue;
             foreach (var m in SquadRegistry.Members)
             {
-                if (m == null || m.IsDead) continue;
+                if (m == null || m.IsOut) continue;
                 float d = FlatDistance(transform.position, m.transform.position);
                 if (d < bestDist) { bestDist = d; best = m; }
             }

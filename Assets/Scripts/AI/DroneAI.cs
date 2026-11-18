@@ -173,12 +173,12 @@ namespace FPSGan.AI
 
             retargetTimer -= dt;
             bool committed = State == DroneState.Warn || State == DroneState.Strafe; // 预警和俯冲途中不换目标
-            if (!committed && (retargetTimer <= 0f || target == null || target.IsDead))
+            if (!committed && (retargetTimer <= 0f || target == null || target.IsOut))
             {
                 retargetTimer = 0.5f;
                 target = PickTarget() ?? target;
             }
-            if (target == null || (target.IsDead && !committed))
+            if (target == null || (target.IsOut && !committed))
             {
                 Fly(transform.position, 0f, dt); // 小队全灭：原地悬停
                 UpdateEye();
@@ -268,7 +268,7 @@ namespace FPSGan.AI
 
             foreach (var m in SquadRegistry.Members)
             {
-                if (m == null || m.IsDead) continue;
+                if (m == null || m.IsOut) continue;
                 float d = FlatDistance(transform.position, m.transform.position);
                 if (d < nearestD) { nearestD = d; nearest = m; }
                 float reach = VisionRadius(m);
@@ -391,7 +391,7 @@ namespace FPSGan.AI
             float bestDist = float.MaxValue;
             foreach (var m in SquadRegistry.Members)
             {
-                if (m == null || m.IsDead) continue;
+                if (m == null || m.IsOut) continue;
                 if (reading && m.CompareTag("Player")) return m; // 读条的只能是玩家
                 float d = FlatDistance(transform.position, m.transform.position);
                 if (d < bestDist) { bestDist = d; best = m; }

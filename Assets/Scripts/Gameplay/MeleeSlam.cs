@@ -90,6 +90,14 @@ namespace FPSGan.Gameplay
             ExecuteProgress = 0f;
         }
 
+        void OnDisable()
+        {
+            // 前摇途中被停掉（倒地）：协程断了，别让 IsWindup 卡住——扶起来之后还要能用
+            IsWindup = false;
+            HasExecuteTarget = false;
+            CancelExecute();
+        }
+
         IEnumerator DoSlam()
         {
             // 弹反按"按下那一刻"算，而且立刻生效：按键时目标正在闪白，它当场被打翻，不等猛击落下。

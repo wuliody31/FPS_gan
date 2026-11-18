@@ -120,7 +120,7 @@ namespace FPSGan.Gameplay
             int victims = 0;
             foreach (var m in SquadRegistry.Members.ToArray()) // 拷贝：被炸死的队友会从名单里退出
             {
-                if (m == null || m.IsDead) continue;
+                if (m == null || m.IsOut) continue;
                 Vector3 to = m.transform.position - Center;
                 if (Mathf.Abs(to.y) > 3f) continue;
                 to.y = 0f;

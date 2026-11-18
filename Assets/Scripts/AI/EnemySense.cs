@@ -46,7 +46,7 @@ namespace FPSGan.AI
             float nearestD = float.MaxValue, visibleD = float.MaxValue;
             foreach (var m in SquadRegistry.Members)
             {
-                if (m == null || m.IsDead) continue;
+                if (m == null || m.IsOut) continue;
                 float d = FlatDistance(eye, m.transform.position);
                 if (d < nearestD) { nearestD = d; nearest = m; }
                 float reach = SquadLight.IsLit(m.transform.position) ? p.visionRadius : p.blackoutVisionRadius;
