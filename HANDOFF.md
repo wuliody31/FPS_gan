@@ -4,15 +4,15 @@
 > 每到一个检查点（编译通过 / 场景重建 / 自检全绿 / bot 跑完 / 提交）就更新 §0 和 §3 并提交。
 > 配套文件：`CLAUDE.md`（铁律、场景生成流程、反馈闭环、工具链用法）、`SPEC.md`（设计，当前 v0.8.2；v0.6 起各版都待确认）、`立项卡.md`。
 
-## 0. 现状（最后更新：2026-11-18 13:00，第 13 次存档＝M2b-2b 两个投掷能力（EMP 手雷加范围伤害 + 瞬移信标），自检 69 行全绿，bot 1 局通关）
+## 0. 现状（最后更新：2026-11-18 13:15，第 14 次存档＝M2b-2 收尾（bot 3 局 + 文档）；前一次是 M2b-2b 两个投掷能力，自检 69 行全绿）
 
 | 项 | 值 |
 |---|---|
 | 当前分支 | 反馈的改动提交在 `m2a`；M2b 在 `m2b` 分支上做（从 `m2a` 切出）。**都没有合并进 `main`**（用户没有明确说合并） |
-| HEAD | 本次提交：M2b-2b 两个投掷能力（在 `m2b` 上）。它前面是 `e071d36` M2b-2 接进场景 / HUD / 音效 / 自检 / bot、`9ee3ac8` 补完、`46897f5` WIP。`m2a` 的最后一个提交是 `2756303` 试玩反馈（二）精英加强 |
+| HEAD | 本次提交：M2b-2 收尾（只有文档）。它前面是 `2700dde` M2b-2b 两个投掷能力、`e071d36` M2b-2 接进场景 / HUD / 音效 / 自检 / bot、`9ee3ac8` 补完、`46897f5` WIP。`m2a` 的最后一个提交是 `2756303` 试玩反馈（二）精英加强 |
 | 工作区 | 干净 |
 | 稳定版本 | `main`，标签 `m1.5-accepted`：M1 + 紧张感 / 难度一轮 + 试玩反馈调整，用户已确认 |
-| 正在做 | **M2b**（分解在 §3 第 10 条）。M2b-1（Director v2）已完成。**M2b-2b（两个投掷能力）已完成，待试玩**。**M2b-2（手电与暗处）还剩 bot 2 局和文档**，做完接 M2b-3 |
+| 正在做 | **M2b**（分解在 §3 第 10 条）。M2b-1（Director v2）、**M2b-2（手电与暗处）、M2b-2b（两个投掷能力）都已完成，待试玩**。下一步是 **M2b-3**（第 2 名队友 + 指令轮盘） |
 | Unity 编辑器 | 开着（2026-11-17 19:31 被正常关闭过，11-18 10:20 我按 §5 重开的）；`selfTest=False autoPlay=False order=nearest` |
 | 画质档 | Performant |
 
@@ -96,14 +96,15 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
     - **bot 的通关率不好看，问题在精英战，不在 Director**：最终代码 5 局 = 2 通关 / 2 阵亡 / 1 超时（精英剩 33 血），失败全部发生在精英战；relay A、B 两段 8 局全过。详见 SPEC 变更记录 v0.8 的表和 §15"精英战对 bot 是五五开"。**用户还没试玩过 v0.7 的精英**，所以没有擅自削它。
     - `/tmp` 辅助脚本这一步改过：`console get` 要加 `--tail 600`（默认只回最近 100 条）；`readlog.py` 用 `raw_decode`；`botsum.sh` 打印 Director 的状态切换 / 发卡行。
     - **留给后面的**：① 精英的召唤不受 Director "P ≥ 0.8 暂停新增刷怪"的约束（它不是 Director 刷的），要不要管等用户试玩精英之后一起定；② bot 打精英有个陷阱——它会把精英打到狂暴，狂暴后躲着炮读不完 C，又不会绕背，只能耗；M2b-6 适配 bot 时让它二选一（要么不开火抢着读，要么打到底）；③ 无人机的"压制模式"和"暗伏"卡没做。
-  - [ ] **M2b-2 手电与暗处**（§7.4）：L 键手电（玩家 + 队友）；断电时"目标有光 → 视觉距离恢复灯亮数值"接进 `EnemySense` / `DogAI` / `DroneAI`；撤离信标光圈；暗伏卡。
+  - [x] **M2b-2 手电与暗处**（§7.4）：L 键手电（玩家 + 队友）；断电时"目标有光 → 视觉距离恢复灯亮数值"接进 `EnemySense` / `DogAI` / `DroneAI`；撤离信标光圈；暗伏卡。
     - [x] **代码落地、能编译**（`46897f5` WIP 存档 + 紧接着的"补完"提交）：新文件 `Flashlight`（玩家，L 键，开局关）/ `LightZone`（信标光圈）/ `SquadLight`（静态：`FlashlightOn`、`IsLit(pos)`）；`DogAI` / `DroneAI` / `EnemySense` / `EliteAI` 的视觉距离改成按目标逐个算（`SquadLight.IsLit`）；`SquadMate.beam` 跟着队长开关；`SceneBuilder.Torch`（玩家相机下 + 队友胸口各一盏聚光灯）、信标挂 `LightZone`；`LevelConfig.beaconLightRadius`；`EncounterCard.unaware` + 代码默认牌组里的 `ambush`；`AIDirector.SpawnGroup(..., aware)`，暗伏刷出来的敌人记在 `lurkers` 里、算预算时占位置（`Room()`），`CardIsAmbush` 给 HUD / 音效用。
       - WIP 存档当时是**编译不过的**（`SpawnGroup` 的调用改了、签名没改），补完后 `recompile_status` failed=False、`consoleErrors` 0。
     - [x] **接进场景 / HUD / 音效 / 自检 / bot**（本次提交）：① `Tune.AddMissingCards`（代码默认牌组里有、资产里没有的卡按 id 追加，已有的不动）→ 资产牌组 7 张，含 `ambush`（4 狗 = 8 点，blackout only，unaware）；② `BakeNav.Run` 重建，`VerifyScene`：missingScripts=0，`Flashlight=1 LightZone=1`；③ HUD：左下"手电 开 / 关 [L]"、断电后右上角说明现在敌人按哪个距离看你（手电 / 光圈 / 摸黑）、暗伏的预兆"黑暗里有东西在动……"和落地提示；音效：开关一声、暗伏的预兆不拉警报（压低的低吼）、落地没有号角；④ 自检 65 行全部符合期望：新增 `light A`（狗 18 m / 无人机 25 m / 枪兵 20 m：关灯没察觉、警觉度 0，开灯靠视觉发现）、`light B`（临时光圈 + 信标光圈内外）、`light C`（队友的灯跟着队长）、`light D`（暗伏卡：4 只全部没察觉，潜伏占 8 点；惊动一只后 潜伏 6 + 已察觉 2；清完进 relax）；`elite F` 加了开 / 关手电，`director D` 核对断电前抽不到暗伏，`death` / `restart` 核对手电熄灭和复位；⑤ bot 在切断 B 的那一刻开手电（`[BOT] flashlight on (blackout)`）。
       - `AIDirector` 新的测试入口：`DebugForceCard(id)`（只抽这一张，规则照旧）、`DebugCanDraw(id)`、`DebugAnyPhase(true)`（自检跑到 `LightProbe` 时三个 relay 都切完了、阶段是 Defense，Director 平时只在 Relay 阶段运转；第一次跑 `light D` 就是因为这个得到 `state=Frozen card 'none'`）。
       - bot 只跑了 1 局（`run_20261118_114155.log`）：A、B 通过，133 s 阵亡在精英战（和 M2b-1 记录的"精英战五五开"一致），帧率中位数 102。暗伏卡这局没抽到（断电后只进了一次 peak，而且是精英触发的，放不下卡）。
       - `/tmp/botsum.sh` 的摘要多打印 `[BOT] flashlight` 行。
-    - [ ] **还没做**：⑤ bot 再跑 2 局凑够 3 局（看断电后开着手电对 C 段难度的影响，以及暗伏卡在实战里出不出现）；⑥ SPEC §7.4 / §6.8、CLAUDE.md 更新。
+    - [x] **bot 3 局 + 文档**：SPEC §7.4"手电的落实"、§6.8"暗伏卡"、变更记录 v0.8.1、§15 新增一行；CLAUDE.md 目录 / `Tune.AddMissingCards` / bot 行为。3 局 = 上面那 1 局 + M2b-2b 之后跑的 2 局（`run_20261118_125247.log` 通关、`run_20261118_125950.log` 阵亡在精英战），1 胜 2 负，负的都在精英战。
+      - **暗伏卡 3 局都没出现，而且按现在的流程几乎出不来**（断电后精英在场、硬上限 5 点放不下 8 点的卡；先 C 后 B 时切完 B Director 就停了）。没有为此改规则，三个可选做法写在 SPEC §15，**等用户定**。
   - [x] **M2b-2b 投掷道具改成两个能力**（用户 2026-11-18 会话途中的新指示，原话："把扔出道具改为两个能力，一个道具负责瞬间移动产生位移，一个对范围产生伤害"）。单独提交。设计和实测写在 SPEC §7.6 / §7.6b 和变更记录 v0.8.2，这里只记接手要知道的：
     - **我的解读**：范围伤害 = 给原来的 EMP 手雷（G）加伤害（落点 40 / 边缘 20），脉冲保留；位移 = 新道具瞬移信标（T，`BlinkThrower` + `BlinkBeacon`）。用户原话没说要不要保留瘫痪；如果他要的是"手雷只有伤害"，得拆脉冲并重调精英战——已写进 SPEC §15，**等试玩反馈，别自己先改**。
     - `EmpGrenade.Pulse(center, radius, height)` 仍然是"只有脉冲、没有伤害"，自检的 `gunner D` / `elite B` 靠它；真手雷走 `EmpGrenade.Blast`。
