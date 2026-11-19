@@ -275,7 +275,9 @@ namespace FPSGan.Dev
         /// <summary>什么都不做站 6 秒：没有巡逻狗应该发现小队，阶段保持 Infiltration。</summary>
         IEnumerator SpawnQuietProbe()
         {
-            yield return new WaitForSeconds(6f);
+            yield return new WaitForSeconds(1f);
+            Shot("selftest_look_spawn.png"); // 画面基线：出生点看出去（月光、暖光灯、远处的 relay 光柱）
+            yield return new WaitForSeconds(5f);
             int unaware = sceneDogs.Count(d => d != null && d.IsUnaware);
             int unawareDrones = sceneDrones.Count(d => d != null && d.IsUnaware);
             float maxSuspicion = sceneDogs.Where(d => d != null).Select(d => d.Suspicion)
@@ -2581,6 +2583,8 @@ namespace FPSGan.Dev
                 torch.Set(true);
                 yield return null;
                 yield return null;
+                Shot("selftest_look_flashlight.png"); // 断电后开着手电
+                yield return new WaitForSeconds(0.3f); // 截图要到后面的帧才真正写盘：灯得一直亮着
                 bool beam1 = mate.beam != null && mate.beam.enabled;
                 bool own1 = torch.beam != null && torch.beam.enabled;
                 torch.Set(false);
@@ -2782,6 +2786,8 @@ namespace FPSGan.Dev
             while (ex.Current != ExfilController.Stage.Boarding && Time.time < deadline) yield return null;
             var phaseBoarding = gs.CurrentPhase;
             float window = ex.BoardRemaining;
+            yield return null;
+            Shot("selftest_look_boarding.png"); // 登船窗口：从信标往北看，着陆台亮了、船落定了
             var orderAfter = SquadOrders.Current;
             deadline = Time.time + X.finaleDelay + 2f;
             while (!ex.FinalePlayed && Time.time < deadline) yield return null;

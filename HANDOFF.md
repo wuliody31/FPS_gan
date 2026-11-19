@@ -2,21 +2,115 @@
 
 > **用户输入"继续"时：先读完本文件，然后从 §3"下一步"里第一条没打勾的做起，不要重新讨论已定的设计，不要向用户复述本文件。**
 > 每到一个检查点（编译通过 / 场景重建 / 自检全绿 / bot 跑完 / 提交）就更新 §0 和 §3 并提交。
-> 配套文件：`CLAUDE.md`（铁律、场景生成流程、反馈闭环、工具链用法）、`SPEC.md`（设计，当前 v0.9；v0.6 起各版都待确认）、`立项卡.md`。
+> 配套文件：`CLAUDE.md`（铁律、场景生成流程、反馈闭环、工具链用法）、`SPEC.md`（设计，当前 v0.9；v0.6 起各版都待确认；**v0.10 的改动还没写进去**）、`立项卡.md`。
+> **接手先看 §0 和 §0b**：上一次会话（2026-11-19 上午）是上下文耗尽、连续空响应断掉的。工作区停在 v0.10 画面基线做到一半、没有提交的状态，而且用户已经叫停了画面工作。
 
-## 0. 现状（最后更新：2026-11-19 10:45，第 20 次存档＝v0.9 枪兵 / 无人机加量加强 + 地图建筑：自检 84 行全绿，bot 3 局 = 2 胜（S / S）/ 1 负；§3 没有待办，等用户）
+## 0. 现状（最后更新：2026-11-19 12:50，第 21 次存档＝v0.10-1 画面基线做到一半被用户叫停：改动都在工作区、没有提交，能编译、能 Play；用户 11:50 提的三件事还没开始；待办从 §3 第 14 条起）
 
 | 项 | 值 |
 |---|---|
 | 当前分支 | 反馈的改动提交在 `m2a`；M2b 在 `m2b` 分支上做（从 `m2a` 切出）。**都没有合并进 `main`**（用户没有明确说合并） |
-| HEAD | 本次提交：v0.9 枪兵 / 无人机加量加强 + 地图建筑。它前面是 `f8340dc` M2d bot 3 局调参、`c1f1d3c` M2c 撤离防守 + 登船 + 结算、`fe863b0` M2b-6 bot 学会协助和扶人、`a51b5ac`（SPEC §13 进度）、`19cdb4f` M2b-4a 倒地 / 流血 / 扶起、`eabab8b` M2b-3 第 2 名队友 + 指令轮盘、`1c646e8` M2b-2 收尾（文档）、`2700dde` M2b-2b 两个投掷能力、`e071d36` M2b-2 接进场景 / HUD / 音效 / 自检 / bot、`9ee3ac8` 补完、`46897f5` WIP。`m2a` 的最后一个提交是 `2756303` 试玩反馈（二）精英加强 |
-| 工作区 | 干净 |
+| HEAD | `3640977` v0.9 枪兵 / 无人机加量加强 + 地图建筑（v0.10 的改动都没有提交）。它前面是 `f8340dc` M2d bot 3 局调参、`c1f1d3c` M2c 撤离防守 + 登船 + 结算、`fe863b0` M2b-6 bot 学会协助和扶人、`a51b5ac`（SPEC §13 进度）、`19cdb4f` M2b-4a 倒地 / 流血 / 扶起、`eabab8b` M2b-3 第 2 名队友 + 指令轮盘、`1c646e8` M2b-2 收尾（文档）、`2700dde` M2b-2b 两个投掷能力、`e071d36` M2b-2 接进场景 / HUD / 音效 / 自检 / bot、`9ee3ac8` 补完、`46897f5` WIP。`m2a` 的最后一个提交是 `2756303` 试玩反馈（二）精英加强 |
+| 工作区 | **不干净，全部是 v0.10 的半成品**：13 个文件有改动 + 6 个新文件（清单见 §0b.2），再加本文件。HEAD 之后没有任何提交。能编译（0 错）、能 Play；`LookProfile.asset` / `LevelConfig.asset` / `Bootstrap.unity` 比代码旧一步（§0b.4） |
 | 稳定版本 | `main`，标签 `m1.5-accepted`：M1 + 紧张感 / 难度一轮 + 试玩反馈调整，用户已确认 |
-| 正在做 | M2b-1 / 2 / 2b / 3 / 4a / 6、M2c（撤离防守 + 登船 + 结算）、M2d（bot 3 局调参）都已完成；**M2b-4b（手枪 + 拖拽）和 M2b-5（标记 / 空投 / 支援位技能）用户说跳过**。用户 2026-11-18 自己打过一次（登船，评级 S），随后要的"枪兵 / 无人机加量加强 + 地图建筑更丰富"（§3 第 13 条）**也做完了，待他试玩**。**§3 里现在没有没打勾的条目**：下一步等用户——试玩 v0.9 的反馈，或者指定下一个阶段（SPEC §13 里排在后面的是 M3 画面与音频、M4 性能与稳定；被跳过的 M2b-4b / M2b-5 要他再提才做） |
-| Unity 编辑器 | 开着：2026-11-19 10:05 左右我按 §5 重开的（它 11-18 约 21:39 被正常关掉过——`Editor.log` 结尾是完整的关闭流程，不是崩溃，也不是我关的）。之前的记录：11-17 19:31 被正常关闭过，11-18 10:20 我按 §5 重开的；`selfTest=False autoPlay=False order=nearest` |
+| 正在做 | **v0.10-1 画面基线做到一半，用户 12:40 叫停了一切画面工作（§0b）；他 11:50 提的三件事——队友指令更灵敏并写清每个模式的规则、灯光太亮、瞬移信标加到三个——都还没开始（§3 第 15–17 条）。** 更早的：M2b-1 / 2 / 2b / 3 / 4a / 6、M2c（撤离防守 + 登船 + 结算）、M2d（bot 3 局调参）都已完成；**M2b-4b（手枪 + 拖拽）和 M2b-5（标记 / 空投 / 支援位技能）用户说跳过**。用户 2026-11-18 自己打过一次（登船，评级 S），随后要的"枪兵 / 无人机加量加强 + 地图建筑更丰富"（§3 第 13 条）**也做完并提交了（v0.9）**。v0.10-2（打击感）和 v0.10-3（击杀播报与计分）已按他 12:40 的指示取消（SPEC §13 里排在后面的是 M3 画面与音频、M4 性能与稳定；被跳过的 M2b-4b / M2b-5 要他再提才做） |
+| Unity 编辑器 | 开着，不在 Play Mode。12:46 读到 `recompile_status` completed / failed=false、`console status` consoleErrors=0；12:47 读到 `selfTest=False autoPlay=False mute=False order=nearest playing=False`。2026-11-19 10:05 左右我按 §5 重开的（它 11-18 约 21:39 被正常关掉过——`Editor.log` 结尾是完整的关闭流程，不是崩溃，也不是我关的）。之前的记录：11-17 19:31 被正常关闭过，11-18 10:20 我按 §5 重开的；`selfTest=False autoPlay=False order=nearest` |
 | 画质档 | Performant |
 
 用户 2026-11-16 的两条指示：① 试玩反馈（狗伤害偏高、开镜和后坐力不明显、弹反来不及）→ 已改，用户答复"可以接受，保留改动"；② "继续做下一步" → 即 M2a，范围按 SPEC §13，没有另外约定。
+
+## 0b. 上一次会话最后一段的交接（2026-11-19 10:41–12:41，v0.10）
+
+这一节是 2026-11-19 12:50 整理的：材料是上一次会话记录（`~/.claude/projects/C--Users-Lenovo-FPS-gan/a74fa999-a272-4c73-8fc4-b8c1bcf4d448.jsonl`）的最后 100 条消息，逐项和工作区的 `git diff` 对过。那 100 条从 11:20 开始；v0.10-1 的前半段（10:41–11:20）是照 diff、代码注释和更早的几条消息补的。那次会话在上下文耗尽后连续 4 次空响应，**没来得及写文档，也没有提交**。这次存档只改了本文件。
+
+### 0b.1 用户在这一段里的指示（原话，按时间）
+
+| 时间 | 原话 | 落实情况 |
+|---|---|---|
+| 10:41 | "make it more fun and make it more interesting and attractive" | 我拆成三步：v0.10-1 画面基线（调色 Volume + 光照 + 发光点缀）、v0.10-2 打击感（镜头震动 / 枪口闪光 / 敌人死亡碎片）、v0.10-3 击杀播报 + 连杀计分。**只做了 -1 的大半**；-2、-3 一行代码都没写 |
+| 11:18 | "持枪敌人只发射子弹就好，不需要特效，狗和持枪敌人颜色设计稍微深一些" | 代码改完、场景重建过、自检里枪兵和狗的行符合期望。没提交，用户还没看过 |
+| 11:50 | "对队友的指令模块更灵敏一些设定规则，哪个模式是什么样的，灯光太亮了，瞬移增加至三个" | **三件都没开始**（这条之后会话只有空响应）。→ §3 第 15 / 16 / 17 条 |
+| 11:55 起，多次 | "请把当前会话的所有关键内容整理成一份交接文档，直接写入项目根目录 HANDOFF.md……写完后只回复文件路径" | 本次存档 |
+| 12:33 | "停止画面优化" | 见下一行 |
+| 12:40 | "停止一切画面工作。……暂停现有任务清单，只写入唯一任务「写 HANDOFF.md 交接文档」，其余任务全部标记 cancelled/移除。……除 HANDOFF.md 外，禁止改动任何其他文件。禁止继续 v0.10 系列画面任务。"（节选） | v0.10-2 / v0.10-3 取消；v0.10-1 原地停住，**用户明确说恢复之前不要接着做**。任务清单在新会话里是空的，不用清理 |
+
+### 0b.2 已完成的工作（全部在工作区，未提交）
+
+新文件：
+
+- `Assets/Scripts/Core/HdLight.cs`（+ `.meta`）：`HdLight.Add(go, type, intensity, color, range, shadows)`，代码里建灯的唯一入口（为什么见 0b.3 第 1 条）。
+- `AgentScripts/Look.cs`：画面基线的"作者脚本"。`Look.Apply` 生成 `LookProfile.asset`（已存在就整体覆盖），`Look.Describe` 列出资产里的组件。
+- `AgentScripts/LookProbe.cs`：`LookProbe.Lights`，只读，列出当前场景每盏灯的类型 / 单位 / 强度 / 是否投影 / 有没有 `HDAdditionalLightData`。
+- `Assets/Data/LookProfile.asset`（+ `.meta`）：一个 VolumeProfile，12 个组件（夜空渐变、固定曝光、ACES、Bloom、暗角、对比度 / 饱和度、分离调色、距离雾、阴影距离、接触阴影、关掉运动模糊）。
+
+改动的文件：
+
+- `Assets/Scripts/Core/AssetRefs.cs`：加 `LookProfilePath`。
+- `Assets/Scripts/Core/SceneBuilder.cs`：`look` 字段和 `SetLook`；`BuildLook` 在 `Generated` 下生成一个全局 Volume（priority 10）引用 LookProfile，资产不存在就不生成、打一条警告；月光、补光、点光、手电都改用 `HdLight.Add`（月光 8 lux 带软阴影，补光 3.2 lux，手电 3600 cd）；点光的高度读 `LightDef.height`；每个 relay 头顶加一根光柱 `Beam`；狗和枪兵的配色加深；`Marker` 的自发光 0.35 → 0.08。
+- `Assets/Scripts/Core/LevelConfig.cs`：`LightDef.intensity` 的单位改成坎德拉（滑条 0–2000，Tooltip 写了换算），新增 `height`（0 = 室外 4 m 灯杆）。
+- `AgentScripts/Scaffold.cs`：`cfg.lights` 从 8 盏变 14 盏、强度全部换成坎德拉数值；`Light(...)` 多一个 `height` 参数；`Scaffold.Create` 也会 `SetLook`。
+- `AgentScripts/BakeNav.cs`：重建时把 LookProfile 交给 SceneBuilder；返回值多一段 `look=attached` 或 `look=MISSING (run Look.Apply)`。
+- `Assets/Scripts/Objectives/RelayObjective.cs`：光柱只在这个 relay"现在能切"时亮（`!IsCut && !IsLocked`）。
+- `Assets/Scripts/Objectives/ExfilController.cs`：撤离信标的绿色光柱 `BeaconBeam`（Travel / Prep / Hold 三个阶段亮，登船窗口打开后熄灭）；船灯改用 `HdLight.Add`，1200 cd。
+- `Assets/Scripts/AI/GunnerAI.cs`：删掉瞄准激光（`LineRenderer`）和面罩的变亮 / 闪烁，面罩只剩三种不变化的暗色。
+- `Assets/Scripts/AI/DogAI.cs`：弹反窗口的闪白 `ParryGlow` ×40 → ×12。
+- `Assets/Scripts/AI/EliteAI.cs`：散热口暴露时的亮度 40 ± 15 → 14 ± 4。
+- `Assets/Scripts/Dev/DevSelfTest.cs`：加了三张画面截图（`selftest_look_spawn.png` / `selftest_look_flashlight.png` / `selftest_look_boarding.png`），探针和行数没变（84 行）。
+- `Assets/Data/LevelConfig.asset`、`Assets/Scenes/Bootstrap.unity`：11:27 用当时的代码跑 `ApplyToAsset` + `BakeNav` 生成的。
+
+这一段**没有动**的：`CombatConfig.asset` / `CombatConfig.cs`（一个战斗数值都没改）、玩家的武器和道具代码（`Weapon.cs`、`GrenadeThrower`、`BlinkThrower` 等）、`SPEC.md`、`CLAUDE.md`。
+
+### 0b.3 关键技术决策和理由
+
+光照：
+
+1. **代码里建灯只走 `HdLight.Add`。** 直接 `AddComponent<Light>()` 再写 `intensity` 不行：HDRP 之后给灯补 `HDAdditionalLightData` 时会把强度重置成默认值。`LookProbe.Lights` 实测，v0.9 及之前场景里的月光和补光各是 10 万 lux（两个"太阳"），8 盏点光全是 600 流明，代码里写的 0.6 / 0.25 / 400 这些数没有生效；画面是靠自动曝光压回来的，所以暖光灯、发光的 relay、"断电变暗"都看不出来。`HdLight.Add` 先加附加组件、再写强度。
+2. **单位固定**：方向光 lux，点光 / 聚光坎德拉（= 1 m 处的 lux）。灯挂 4 m 高时脚下的照度 = 坎德拉 ÷ 16。
+3. **曝光固定，不用自动曝光**：自动曝光会把"断电"补回来，切断 B 前后看不出差别。
+4. **固定曝光 EV −0.3（倍率约等于 1），让灯的强度去迁就它，不是反过来。** 工程里所有发光 / Unlit 的颜色（敌人的眼睛、预警圈、弹道、散热口）都是按倍率 1 调的。试过 EV −1.5（月光 1 lux）和 −2.3（月光 2 lux）：数值上更像夜晚，但那些发光物在 Play Mode 截图里过曝。最后回到 −0.3，把灯、天空、雾的数值全部 ×4：月光 8 lux、补光 3.2 lux、点光 56–320 cd、手电 3600 cd、船灯 1200 cd。**以后调亮度改灯，别动 `Look.cs` 里的 `FixedExposure`**——动它等于把所有发光物一起调。
+5. **只有月光投影**（软阴影；阴影距离 70 m、2 级级联，写在 LookProfile 里）；点光、手电、船灯都不投影（核显）。**加了投影之后的帧率还没量。**
+6. **天空换成夜空渐变（`GradientSky`），环境光跟着天空走（Dynamic）**：工程默认的天空是白天的亮度，配夜间曝光整片过曝；天空也决定影子里有多黑。
+7. **灯的摆放仍然是数据**（铁律 1）：`LevelConfig.lights`，作者脚本是 `Scaffold.cs`。配色的规矩：暖光 = 有人待过的地方，冷光 = 设备，红光 = 断电后还亮着的应急灯。新加的 6 盏：A → B、A → C 路上各一盏路灯，西仓库 / 泵房 / 废墟屋里各一盏（挂在屋顶下 2.6–2.8 m），变电站一盏冷光。
+8. **光柱当地标**：relay 头顶一根约 26 m 高的橙色细光柱，只在能切的时候亮（B、C 的位置要切断 A 之后才知道）；撤离信标一根约 40 m 高的绿色光柱，三个 relay 切完后亮、登船窗口打开后灭（那时亮的是着陆台和船）。都是自发光的圆柱体，不是灯，不占实时灯的预算。
+
+调色 / 后处理（数值在 `Look.cs`；只用 Performant 档允许的东西，没有 SSGI / SSR / 体积雾）：
+
+9. **画面设置放在一份资产里（`LookProfile.asset`），场景里的 Volume 只是引用它**：用户在 Inspector 里手调不会被重建场景冲掉。路径走 `AssetRefs.LookProfilePath`（铁律 2）。`BakeNav` 只负责挂，不负责建。**`Look.Apply` 会整体覆盖手调**，和 `ApplyToAsset` 是同一个坑。
+10. ACES；对比度 +14、饱和度 +8；分离调色：暗部偏冷 (0.40, 0.48, 0.62)、亮部偏暖 (0.62, 0.52, 0.40)、balance −10，要的是冷月光对暖灯光的反差；暗角 0.3 / 0.35；接触阴影开；**运动模糊关掉**（转身时看不清敌人）。
+11. 距离雾（不是体积雾）：`meanFreePath` 130、最高 60 m、固定颜色 (0.08, 0.14, 0.22)。远处沉进夜色里，也盖住地图边缘那圈墙。
+12. Bloom：阈值 1.1，强度 0.28 → 0.18、扩散 0.65 → 0.55（**代码里是新值，资产里还是旧值**，见 0b.4）。理由是贴脸的大面积发光不能把屏幕糊掉。同一轮把三处发光的倍数也压了：散热口 40 ± 15 → 14 ± 4（站在精英背后 3 m 时整屏一片黄，看不见散热口在哪）、狗的弹反闪白 ×40 → ×12（2.5 m 外泛光盖住三分之一个屏幕）、信标的标记方块 0.35 → 0.08（灯下是一块纯白）。**这一轮改完之后还没有截图验证。**
+
+敌人外观和武器：
+
+13. **枪兵"只发射子弹"**：去掉的是瞄准激光和面罩的变亮 / 闪烁。留下的：可见弹道（`EnemyBullet`）、瞄准时 HUD 的"被枪兵瞄准"和一声提示音、`IsAimingAt`（HUD 和 bot 靠它，所以行为没变）。面罩现在是三种都压在 1 以下的暗色（不泛光、不闪）：没察觉 = 暗琥珀，已察觉 = 暗红，被 EMP 瘫痪 = 暗青。战斗数值没动：自检里还是瞄准 0.60 s、4 发点射、每发 7。
+14. **配色加深**（都在 `SceneBuilder`）：狗的身体 (0.5, 0.28, 0.28) → (0.26, 0.13, 0.13)、头的底色 (0.9, 0.25, 0.2) → (0.5, 0.12, 0.1)，头上的状态灯照旧由 `DogAI` 按状态驱动；枪兵的身体 (0.3, 0.33, 0.2) → (0.15, 0.17, 0.11)、头 (1, 0.6, 0.15) → (0.4, 0.22, 0.06)。
+15. **玩家的武器系统这一段没有任何改动**（`Weapon.cs`、后坐力、散布、弹药、EMP 手雷、瞬移信标的代码和数值都和 v0.9 一样）。和武器 / 道具有关的只有一条还没做的要求：瞬移信标加到三个（§3 第 15 条）。
+
+### 0b.4 v0.10-1 停在哪里
+
+验证过的（11:27–11:33 那一轮，用的是上面第 4 条的 EV −0.3 版本，已包含枪兵去特效和配色加深）：
+
+- 编译 0 错；`Look.Apply`（12 个组件）→ `ApplyToAsset`（lights=14）→ `BakeNav`（`look=attached`）都成功；更早一轮（11:13）`VerifyScene` missingScripts=0。
+- 自检跑完 84 行（DONE）。**我只看了 spawn / dogs / gunner A–D / light A / restart 这几行**，都符合期望；其余的行没有逐行看。
+- 截图在 `Screenshots/`：`look_before_spawn.png`（改之前的 Game 视图）、`look_iter1.png`–`look_iter3.png`（前三轮曝光）、`selftest_look_spawn.png` / `selftest_look_flashlight.png` / `selftest_look_boarding.png` / `selftest_elite_mortar.png` / `selftest_parry.png` / `selftest_drone_warn.png`（11:27 那一轮）。
+
+之后（11:36）又改了一批代码，**只重新编译过（0 错），后面的步骤都没做**。所以现在：
+
+| 东西 | 代码里 | 资产 / 场景里 | 要跑什么才一致 |
+|---|---|---|---|
+| Bloom 强度 / 扩散 | 0.18 / 0.55（`Look.cs`） | 0.28 / 0.65（`LookProfile.asset`） | `Look.Apply` |
+| 撤离信标那盏灯 `Exfil` | 260 cd（`Scaffold.cs`） | 400 cd（`LevelConfig.asset` 和场景） | `LevelData.ApplyToAsset` → `BakeNav.Run` |
+| 标记方块的自发光 | 0.08（`SceneBuilder.Marker`） | 0.35（场景） | `BakeNav.Run` |
+| 散热口 / 弹反闪白的亮度 | 14 ± 4 / ×12 | 运行时才算，已经生效 | 不用 |
+| 手电那张自检截图 | 截完多等 0.3 s 再关灯 | 上一轮那张很可能是关灯之后才写盘的 | 再跑一次自检 |
+
+还没做的：最后一批改动之后的自检和截图；bot（v0.10 一局都没跑，月光投影和多出来的 6 盏灯对帧率的影响没有数据）；SPEC（没有 v0.10 的条目）；CLAUDE.md；提交。
+
+**用户 11:50 说的"灯光太亮了"，说的就是 11:27 重建的这一版**（月光 8 lux、补光 3.2 lux、点光 56–400 cd、手电 3600 cd、Bloom 0.28）。
+
+### 0b.5 下一步
+
+见 §3 第 14–17 条。顺序：先把工作区存成一个 WIP 提交 → 瞬移信标加到三个 → 队友指令 →（等用户说恢复画面工作）灯光太亮 + v0.10-1 收尾。
 
 ## 1. M2a 的范围与已定的设计
 
@@ -88,7 +182,7 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
   - 细节和实测都在 SPEC §7.3 的 v0.7 段落和变更记录里。
 - [x] 9. 6–8 的验收：自检 56 行全部符合期望；bot 新精英 7 局（B→C 3 局、C→B 4 局）6 局通关、1 局阵亡，整局掉血 54–236，帧率中位数 112–119；SPEC 升 v0.7、CLAUDE.md 已更新。
   - **留给后面的**：精英掉的血里玩家 / 队友 / 油桶各占多少没有量（`Health` 的事件不带来源）。有两局 bot 只打了 2–3 发散热口精英还是死了。M2b-1 里给 bot 日志加伤害归属。
-- [ ] 10. **进入 M2b**：`git switch -c m2b`（从 `m2a`，不合并 `main`）。SPEC §13 的 M2b 很大，拆成六步，一步一个提交；退出标准是"Director 日志出现完整三态循环，且出现 ≥ 4 种遭遇卡"，所以先做 M2b-1。
+- [x] 10. **进入 M2b**（分支已切，现在就在 `m2b` 上；下面各步都已做完或按用户指示跳过）：`git switch -c m2b`（从 `m2a`，不合并 `main`）。SPEC §13 的 M2b 很大，拆成六步，一步一个提交；退出标准是"Director 日志出现完整三态循环，且出现 ≥ 4 种遭遇卡"，所以先做 M2b-1。
   - [x] **M2b-1 Director v2 核心**（SPEC §6.1–§6.6、§6.8；本次提交）。**不要重做。**
     - 做了什么：`AlarmDirector.cs` 用 `git mv` 改名 `AIDirector.cs`（保住脚本 GUID）并整体重写——压力值 P、build-up / peak / relax、散兵预算、遭遇卡（先抽卡、放 3 s 预兆、再落地）、`[DIRECTOR]` 日志；`CombatConfig.director`（`DirectorTuning` + `EncounterCard`，牌组 6 张，是资产里的一个列表，不是单独的 ScriptableObject）；`alarm` 里删掉了三张波次表和 `holdReinforcementsBelowHP`；`Health.DamagedBy`（伤害归属）；`Weapon.DebugSetAmmo`；`SquadMate.Redeploy`；`Tune.SetCapBase` / `Tune.Cards`（删了 `SetWaves` 等三个）；bot 日志加 Director 小结和精英伤害归属；HUD 预兆文字；自检 `alarm A / B` 改写 + `director A–E`，自检开头把 Director 冻住。
     - 和 SPEC §6.1–§6.6 原文不一样的地方全部列在 SPEC §6.8 的表里（低弹药项只看玩家、`capBase` [4, 6, 8, 10]、散兵 12 s 冷却、精英在场时不发卡也不补散兵、"压制"卡先用枪兵顶替）。
@@ -162,6 +256,25 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
     - 第三张截图：`Screenshots/layout_v09_warehouse.png`（西仓库的斜俯视）。
     - 我停掉过一次不是我启动的 Play Mode：用户那局打完后游戏暂停在结算界面 12 分钟，而他要的改动必须改代码、重建场景。
 
+- [ ] 14. **把工作区存成一个 WIP 提交**（不改任何文件、不碰编辑器；提交在 `m2b`，不合并）。
+  - 为什么先做这个：v0.10 的 13 个改动 + 6 个新文件现在全压在工作区里。第 15、16 条要改 `CombatConfig` 和 `DevSelfTest.cs`，不先存档就会和画面的半成品混成一个提交。存了之后，用户要是不想要 v0.10 的画面，`git revert` 这一个提交就行。
+  - 做法：`git status --short` 核对清单和 §0b.2 一致（多出来的文件先看是什么）→ 按路径 `git add`（§0b.2 的 19 个 + `HANDOFF.md`）→ 提交，说明里写清"用户叫停时的存档；`LookProfile.asset` / `LevelConfig.asset` / `Bootstrap.unity` 比代码旧一步"。
+  - 这不算"继续画面工作"：不调任何数，不跑 `Look.Apply`，不重建场景。
+- [ ] 15. **瞬移信标增加到三个**（用户 2026-11-19 11:50 原话："瞬移增加至三个"）。不是画面工作，可以直接做。
+  - 现在的数值：`player.blinkStart` = 1（开局带几个）、`player.blinkMax` = 2（携带上限）、`elite.lootBlink` = 1（精英战利品箱里给几个）。
+  - 我的解读：开局带 3 个、上限 3 个（`blinkStart` 1 → 3、`blinkMax` 2 → 3），`lootBlink` 不动。原话没说是"开局"还是"上限"，报告里写明这个解读；他要的如果只是上限，把 `blinkStart` 改回 1。
+  - 做法：`Tune.Set '["player.blinkStart", 3]'`、`Tune.Set '["player.blinkMax", 3]'`，把 `CombatConfig.cs` 里这两个字段的初始值同步成一样；自检里 `blink` / `elite` 探针的期望值是跟配置走的（`P.blinkMax`、`E.lootBlink`），跑一遍确认；HUD 上的数量看一眼；SPEC §7.6b 改数字。bot 小结里的 `blinks=成功/扔出` 会变多，跑 1 局看它有没有因此出问题。
+- [ ] 16. **队友指令更灵敏 + 每个模式的规则写清楚**（用户 2026-11-19 11:50 原话："对队友的指令模块更灵敏一些设定规则，哪个模式是什么样的"）。不是画面工作。
+  - 我的解读，两件事：① 下了指令之后队友的反应要更快、更看得出来；② 四个模式各自"做什么 / 不做什么 / 什么时候自动结束"要有明确的规则，而且玩家看得到（轮盘或 HUD 上的说明文字 + SPEC §5.3）。原话有歧义，做完在报告里把四条规则列出来请他确认。
+  - 代码里现在的规则（`Squad/SquadOrders.cs` 顶部的注释）：**跟随** = 默认；**坚守** = 守在一个点附近的掩护位，追击不离开太远（`squad.holdLeash` 12 m）；**集火** = 优先打指定的敌人，没察觉的也打，`squad.focusSeconds` 8 s 到了或者目标没了就回到上一条指令；**协助** = 到 relay 旁边帮忙读条（`squad.assistRadius` 3.5 m 内才算），期间不开火，relay 切断后自动回到跟随。"掩护"不是指令：玩家读条而且没下"协助"时，队友自己占住 relay 周围的掩护位。
+  - "灵敏"先量再改：从下指令到队友开始动 / 停火 / 换目标要多久，**没有量过**。先在自检的 `CommandProbe` 里把这几个延迟量出来，再决定改哪里。要看的地方：`Squad/CommandWheel.cs`（按住 Q 出轮盘、鼠标移出 30 像素的死区才算选中、松开确认；`DeadZone` 等几个是代码里的常量）、`Squad/SquadMate.cs`（读 `SquadOrders.Current` 之后多久重新选目标、重新寻路；点射打到一半会不会不理指令）。新增的数值加在 `CombatConfig.squad`（铁律 6）。
+  - 真实按键路径（按住 Q、鼠标选、松开）没有自动化覆盖，手感要用户亲手试。
+- [ ] 17. **（用户说恢复画面工作之后才做）灯光太亮了 + v0.10-1 收尾**。用户 2026-11-19 11:50 原话："灯光太亮了"；12:40 又说"停止一切画面工作……禁止继续 v0.10 系列画面任务"。后一条在后，所以这一条**等他明确说可以再动**；他只说"继续"时做完第 14–16 条就停下来问他。
+  - "太亮"说的是 11:27 重建的那一版（数值见 §0b.4 最后一段）。他没说是哪一种灯太亮（月光 / 路灯和屋里的灯 / 手电 / 整体）。
+  - 调的时候改灯，不改曝光（§0b.3 第 4 条）。入口：点光在 `Scaffold.cs` 的 `cfg.lights`（→ `ApplyToAsset`）；月光和补光在 `SceneBuilder.BuildMoonlight`；手电在 `SceneBuilder.Torch`；船灯在 `ExfilController.BuildProps`。先出"现在 / 降一档"的对比截图让他挑，别一次改到底。
+  - 收尾清单（按顺序）：`Look.Apply` → `LevelData.ApplyToAsset`（`LevelConfig.asset` 现有的改动是我的脚本生成的，不是用户手改）→ `BakeNav.Run`（返回值里要有 `look=attached`）→ `VerifyScene.Run` → 自检 84 行**逐行**看（上一次只看了几行；`selftest.sh` 的等待给 305）+ 看 `Screenshots/selftest_*.png`（精英开炮、弹反、手电、登船、出生点）→ bot 至少 1 局看帧率 → SPEC 升 v0.10、CLAUDE.md（见 §4 新增的几条）→ 提交。
+- [取消] **v0.10-2 打击感（镜头震动 / 枪口闪光 / 敌人死亡碎片）、v0.10-3 击杀播报 + 连杀计分**——是我从 "make it more fun and make it more interesting and attractive" 拆出来的，一行代码都没写。用户 2026-11-19 12:40 的指示把它们取消了。**不要自己去做，除非用户再提。**
+
 （下面是第 5 条原来的内容，留作记录）
 - 原第 5 条 **等用户**：试玩 M2a，并对下面几件事拍板（详见 SPEC §15）。
   - ① 队友能隔着护甲把精英磨死——要不要限制（只在散热口暴露时打 / 打护甲无效 / 维持现状）。改了之后 bot 很可能过不了 C，要连 bot 的打法一起调。
@@ -182,6 +295,15 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
 - 自检 `dogs:` 那一行的状态列表是 `Patrol,Alert,Flank,Chase,…`，期望文字写的是 `…,Chase,Flank,…`：七个状态都出现了，只是先后顺序和期望文字不一样。M2a 之前就是这样，没有动它。
 - CLI 报过 `Auto-update failed`（需跑 `claude doctor`），与工程无关。
 
+2026-11-19 v0.10 留下的（都没处理，等第 17 条）：
+
+- **月光投影和新加的 6 盏灯对帧率的影响没有量**。`SceneBuilder.BuildMoonlight` 的注释写着"本机核显实测帧率见 SPEC 变更记录 v0.10"，这条记录不存在。
+- 性能预算写的是"实时灯同屏 ≤ 8"；场景里现在有 14 盏点光 + 2 盏方向光 + 3 支手电 + 船灯，同屏有几盏没有核对过。
+- 枪兵去掉特效是照用户原话做的，有三个副作用要他试玩时确认：警觉度上升时面罩不再变色（潜行时看不出它起没起疑）；被 EMP 瘫痪（= 可以处决）从闪烁的亮青变成不动的暗青；瞄准的预警只剩 HUD 的一行字和一声提示音。
+- 文字过时、行为没变：自检 `gunner C` 的期望文字里还写着 "walking sideways from the laser"；CLAUDE.md 讲 bot 的那段还写"枪兵的激光指着自己时横着走"（判定用的是 `IsAimingAt`）。
+- CLAUDE.md 还没跟上：目录结构里没有 `Core/HdLight.cs`、`Data/LookProfile.asset`、`AgentScripts/Look.cs` / `LookProbe.cs`；"代码里建灯只走 `HdLight.Add`"、"`LevelConfig.lights` 的强度是坎德拉"、"`Look.Apply` 会覆盖手调"这三条规矩没写进去；`BakeNav` 的说明里没有 LookProfile。SPEC 没有 v0.10 的条目。
+- `Screenshots/` 里的 `selftest_*.png` 是 11:27 那一轮的，在最后一批改动（Bloom、散热口、弹反闪白、标记方块）之前。
+
 ## 5. 操作须知（完整版在 CLAUDE.md）
 
 - 编译：`unity command "script recompile"` → 等约 35 s → `unity command "script recompile_status"`。命令名带空格必须加引号。
@@ -201,3 +323,5 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
 - 一条 Bash 命令别太长（多个大 heredoc 会被截断、整条失败）；C# 文件用 Write / Edit 工具写。
 - auto 模式的安全判定服务偶尔不可用（Bash / Edit / Write 全被拦，只有读操作能用）。遇到时不要空转，告诉用户并等恢复。
 - **上下文预算（2026-11-16 事故后新增）**：`100% context used` 时出现的 `API Error: empty or malformed response (HTTP 200)` 是超长请求 / 自动压缩失败，**不是代理或网关拦截**，改代理配置无效。纪律：① 单轮任务 ≤ 10 分钟，一个功能一个 commit；② 一局 bot 约 2 分钟，只回传 `botsum.sh` / `botline.sh` 的摘要行，不要把 `botrun.sh` 全量日志灌进上下文；③ 上下文接近 80% 或连续两次空响应时**停止重试**，先更新本文件并提交，再 `/compact` 或开新会话；④ 长任务跑完先落盘现场（HANDOFF + commit）再做下一项，避免结果随空响应丢失。
+- **2026-11-19 上下文又耗尽了一次**：10:41–11:37 连着做画面（6 轮改代码和重编译、5 次重建场景、两遍自检，一次读了 6 张截图），中间没有存档也没有提交；11:37 起每一轮都是空响应，用户连发多次"写交接文档"都没有得到文件。补三条纪律：① 用户一句宽泛的话、我自己拆出来的大块工作，开工前先提交、先在本文件 §3 里立条目，每做完一轮验证就存一次；② 用户说"写交接"或"停止"时，第一个动作就是写本文件，不要先去读状态、跑命令（上次就是先读了本文件全文和几条命令的输出，没轮到写就又空响应了）；③ 截图读进上下文很占地方，一轮只看最关键的一两张。
+- **画面相关的操作**（v0.10 起）：代码里建灯只用 `HdLight.Add`；查灯的实际单位和强度用 `... --file AgentScripts/LookProbe.cs --entry LookProbe.Lights`；改画面基线 = 改 `AgentScripts/Look.cs` 里的数 → `... --entry Look.Apply`（**会覆盖用户在 Inspector 里对 `LookProfile.asset` 的手调**，跑之前先看资产有没有手改）；改灯的摆放和强度 = 改 `Scaffold.cs` 的 `cfg.lights` → `ApplyToAsset` → `BakeNav.Run`。编辑模式下看效果：`unity command "capture game_view" --output-path Screenshots/xxx.png`。

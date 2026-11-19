@@ -10,7 +10,9 @@ namespace FPSGan.AI
     /// 枪兵：持枪的人形机器人（v0.7 按试玩反馈新增）。数值全部来自 CombatConfig.gunner。
     ///
     /// 状态机：巡逻 / 搜索（未察觉）→ 索敌 → 推进（走到看得见目标的射程内；目标贴上来就后退）
-    ///         → 瞄准（激光 + 面罩变亮，这是预警）→ 点射（可见弹道）→ 横向换位 → 推进…；受击硬直 / EMP 瘫痪；死亡。
+    ///         → 瞄准（举枪对着目标站定 aimTime 秒）→ 点射（可见弹道）→ 横向换位 → 推进…；受击硬直 / EMP 瘫痪；死亡。
+    /// v0.10 按试玩反馈（"只发射子弹就好，不需要特效"）去掉了瞄准激光和面罩的变亮 / 闪烁：身上只剩一盏不变化的暗色状态灯。
+    /// 瞄准的预警现在只有 HUD 上那行"被枪兵瞄准"和一声提示音（IsAimingAt 没变，HUD / bot 照常用）。
     ///
     /// 它和狗相反：不往脸上冲，隔着十几二十米打你。对付它要么抢在瞄准的那 0.6 s 里打断它（单发 ≥ 18 伤害），
     /// 要么让掩体挡在中间（子弹和视线都会被场景挡住），要么横着走（子弹只做一部分预判）。
@@ -59,7 +61,6 @@ namespace FPSGan.AI
         Health health;
         Renderer visorRenderer;
         MaterialPropertyBlock mpb;
-        LineRenderer laser;
         GameState subscribedTo;
 
         Health target;
@@ -91,8 +92,6 @@ namespace FPSGan.AI
         Health lastTarget;
         Vector3 targetVelocity;
 
-        static Material laserMat;
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
@@ -123,24 +122,6 @@ namespace FPSGan.AI
             if (head != null) visorRenderer = head.GetComponent<Renderer>();
             mpb = new MaterialPropertyBlock();
             sidestepSign = Random.value < 0.5f ? -1f : 1f;
-
-            // 瞄准激光：运行时才建，不存进场景
-            var lg = new GameObject("Laser");
-            lg.transform.SetParent(transform, false);
-            laser = lg.AddComponent<LineRenderer>();
-            if (laserMat == null)
-            {
-                laserMat = new Material(Shader.Find("HDRP/Unlit")) { hideFlags = HideFlags.DontSave };
-                if (laserMat.HasProperty("_UnlitColor")) laserMat.SetColor("_UnlitColor", new Color(1f, 0.1f, 0.05f) * 3f);
-            }
-            laser.sharedMaterial = laserMat;
-            laser.startWidth = 0.03f;
-            laser.endWidth = 0.03f;
-            laser.useWorldSpace = true;
-            laser.positionCount = 2;
-            laser.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            laser.receiveShadows = false;
-            laser.enabled = false;
         }
 
         void OnEnable()
@@ -221,7 +202,6 @@ namespace FPSGan.AI
             if (target == null || (target.IsOut && !committed))
             {
                 Stop(true); // 小队全灭：原地待着
-                laser.enabled = false;
                 UpdateVisor();
                 return;
             }
@@ -261,7 +241,6 @@ namespace FPSGan.AI
                     break;
             }
 
-            UpdateLaser();
             UpdateVisor();
         }
 
@@ -571,7 +550,6 @@ namespace FPSGan.AI
             SetState(GunnerState.Dead);
             EnemyRegistry.NotifyKilled(this);
             foreach (var col in GetComponentsInChildren<Collider>()) col.enabled = false;
-            laser.enabled = false;
 
             // 占位的死亡表现：仰面倒下、面罩熄灭，过一会儿消失
             transform.rotation *= Quaternion.Euler(-85f, 0f, 0f);
@@ -579,48 +557,15 @@ namespace FPSGan.AI
             Destroy(gameObject, 1.5f);
         }
 
-        // ---------- 激光与面罩：状态提示 ----------
-
-        void UpdateLaser()
-        {
-            bool on = (State == GunnerState.Aim || State == GunnerState.Burst) && target != null;
-            laser.enabled = on;
-            if (!on) return;
-            laser.SetPosition(0, Muzzle);
-            laser.SetPosition(1, EnemySense.Center(target));
-        }
+        // ---------- 面罩：一盏不变化的暗色状态灯 ----------
 
         static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
-        static readonly Color IdleGlow = new Color(1f, 0.6f, 0.15f) * 0.8f;
-        static readonly Color SuspectGlow = new Color(1f, 0.85f, 0.1f) * 8f;
-        static readonly Color HuntGlow = new Color(1f, 0.12f, 0.08f) * 4f;
-        static readonly Color AimGlow = new Color(1f, 0.25f, 0.15f);
-        static readonly Color DownGlow = new Color(0.1f, 0.8f, 1f);
+        // 都压在 1 以下：不泛光、不闪。没察觉 = 暗琥珀；已察觉 = 暗红；被 EMP 瘫痪（可处决）= 暗青
+        static readonly Color IdleGlow = new Color(1f, 0.6f, 0.15f) * 0.5f;
+        static readonly Color HuntGlow = new Color(1f, 0.12f, 0.08f) * 0.8f;
+        static readonly Color DownGlow = new Color(0.1f, 0.8f, 1f) * 0.8f;
 
-        void UpdateVisor()
-        {
-            Color c;
-            switch (State)
-            {
-                case GunnerState.Patrol:
-                case GunnerState.Investigate:
-                    c = Color.Lerp(IdleGlow, SuspectGlow, sense.Suspicion);
-                    break;
-                case GunnerState.Aim:
-                    c = AimGlow * Mathf.Lerp(8f, 40f, stateTimer / Mathf.Max(0.01f, T.aimTime)); // 越亮越接近开火
-                    break;
-                case GunnerState.Burst:
-                    c = AimGlow * 40f;
-                    break;
-                case GunnerState.Stunned:
-                    c = paralyzed ? DownGlow * (8f + 5f * Mathf.Sin(Time.time * 18f)) : HuntGlow * 0.5f;
-                    break;
-                default:
-                    c = HuntGlow;
-                    break;
-            }
-            SetVisor(c);
-        }
+        void UpdateVisor() => SetVisor(IsUnaware ? IdleGlow : IsParalyzed ? DownGlow : HuntGlow);
 
         void SetVisor(Color emissive)
         {

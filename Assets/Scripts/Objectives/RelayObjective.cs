@@ -45,6 +45,7 @@ namespace FPSGan.Objectives
         Transform player;
         Health playerHealth;
         Renderer lamp;
+        Renderer beam;
         MaterialPropertyBlock mpb;
         bool automated;
 
@@ -62,6 +63,8 @@ namespace FPSGan.Objectives
             automated = DevFlags.Automated;
             var lampT = transform.Find("Lamp");
             if (lampT != null) lamp = lampT.GetComponent<Renderer>();
+            var beamT = transform.Find("Beam");
+            if (beamT != null) beam = beamT.GetComponent<Renderer>();
             mpb = new MaterialPropertyBlock();
         }
 
@@ -153,6 +156,8 @@ namespace FPSGan.Objectives
         /// <summary>顶灯：锁定时暗；可用时橙色；读条时快闪；警报后发红；切断后熄灭。</summary>
         void UpdateLamp()
         {
+            // 光柱只在"现在能切"的时候亮：B、C 的位置要切断 A 之后才知道
+            if (beam != null) beam.enabled = !IsCut && !IsLocked;
             if (lamp == null) return;
             Color c;
             if (IsCut) c = Color.black;

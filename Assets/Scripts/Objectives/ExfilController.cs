@@ -93,7 +93,7 @@ namespace FPSGan.Objectives
         float finaleAt;
         int eliteKills;
 
-        GameObject ship, pad;
+        GameObject ship, pad, beaconBeam;
         Light shipLight;
         Renderer padRenderer;
         MaterialPropertyBlock mpb;
@@ -362,6 +362,20 @@ namespace FPSGan.Objectives
             padRenderer.sharedMaterial.SetColor("_BaseColor", new Color(0.16f, 0.2f, 0.18f));
             padRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
+            // 信标的光柱：三个 relay 切完之后亮起来，告诉人往哪走；登船窗口打开后熄灭（那时亮的是着陆台和船）
+            beaconBeam = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            beaconBeam.name = "BeaconBeam";
+            Destroy(beaconBeam.GetComponent<Collider>());
+            beaconBeam.transform.SetParent(transform, false);
+            beaconBeam.transform.position = beacon + Vector3.up * 21f;
+            beaconBeam.transform.localScale = new Vector3(0.22f, 20f, 0.22f);
+            var beamRenderer = beaconBeam.GetComponent<MeshRenderer>();
+            beamRenderer.sharedMaterial = new Material(lit) { hideFlags = HideFlags.DontSave };
+            beamRenderer.sharedMaterial.SetColor("_BaseColor", new Color(0.1f, 0.3f, 0.18f));
+            beamRenderer.sharedMaterial.SetColor(EmissiveId, new Color(0.35f, 1f, 0.55f) * 5f);
+            beamRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            beaconBeam.SetActive(false);
+
             ship = GameObject.CreatePrimitive(PrimitiveType.Cube);
             ship.name = "ExfilShip";
             Destroy(ship.GetComponent<Collider>()); // 占位：不挡路、不挡子弹，也不在 NavMesh 上挖洞
@@ -374,12 +388,8 @@ namespace FPSGan.Objectives
             var lightGo = new GameObject("ShipLight");
             lightGo.transform.SetParent(ship.transform, false);
             lightGo.transform.localPosition = new Vector3(0f, -0.8f, 0f);
-            shipLight = lightGo.AddComponent<Light>();
-            shipLight.type = LightType.Point;
-            shipLight.range = 22f;
-            shipLight.intensity = 600f;
-            shipLight.color = new Color(0.75f, 1f, 0.85f);
-            shipLight.shadows = LightShadows.None;
+            // 1200 坎德拉、悬停在 4.5 m：着陆台上约 80 lux（月光的 10 倍），是整张图上最亮的一块地
+            shipLight = HdLight.Add(lightGo, LightType.Point, 1200f, new Color(0.75f, 1f, 0.85f), 22f);
             ship.SetActive(false);
         }
 
@@ -389,6 +399,8 @@ namespace FPSGan.Objectives
         void UpdateProps()
         {
             if (ship == null) return;
+            bool beamOn = Current == Stage.Travel || Current == Stage.Prep || Current == Stage.Hold;
+            if (beaconBeam != null && beaconBeam.activeSelf != beamOn) beaconBeam.SetActive(beamOn);
             bool visible = ShipDescending || Current == Stage.Boarding;
             if (ship.activeSelf != visible) ship.SetActive(visible);
             if (visible)

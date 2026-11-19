@@ -742,7 +742,7 @@ namespace FPSGan.AI
         static readonly Color SuspectGlow = new Color(1f, 0.85f, 0.1f) * 8f;
         static readonly Color HuntGlow = new Color(1f, 0.12f, 0.08f) * 4f;
         static readonly Color WindupGlow = new Color(1f, 0.45f, 0.05f);
-        static readonly Color ParryGlow = new Color(1f, 1f, 1f) * 40f;
+        static readonly Color ParryGlow = new Color(1f, 1f, 1f) * 12f; // 原来是 40：狗在 2.5 m 外闪白时泛光盖住三分之一个屏幕，连枪都看不见
         static readonly Color DownGlow = new Color(0.1f, 0.8f, 1f);
 
         void UpdateHead()

@@ -1001,7 +1001,7 @@ namespace FPSGan.AI
             else eye = IsEnraged ? ActiveGlow * (2f + Mathf.Sin(Time.time * 12f)) : ActiveGlow;
             SetGlow(eyeRenderer, eye);
             // 散热口：暴露时亮橙色快闪，这就是"打这里"的信号。闪烁的低谷也要明显是亮的（×10 时看起来和没亮一样）
-            SetGlow(ventRenderer, VentExposed ? VentGlow * (40f + 15f * Mathf.Sin(Time.time * 25f)) : Color.black);
+            SetGlow(ventRenderer, VentExposed ? VentGlow * (14f + 4f * Mathf.Sin(Time.time * 25f)) : Color.black); // 原来是 40 ± 15：站在它背后 3 m 时整个屏幕一片黄，看不见散热口在哪
         }
 
         void SetGlow(Renderer r, Color emissive)

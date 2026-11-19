@@ -40,8 +40,11 @@ namespace FPSGan.Core
             [Tooltip("断电时是否熄灭（应急灯 / 撤离信标填 false）")]
             public bool blackoutable;
             [Range(1f, 40f)] public float range;
-            [Range(0f, 10f)] public float intensity;
+            [Tooltip("坎德拉（= 1 m 处的 lux 数）。灯挂 4 m 高时，正下方地面的照度是这个数 ÷ 16；月光是 8 lux。320 = 脚下 20 lux，一圈明显的暖光")]
+            [Range(0f, 2000f)] public float intensity;
             public Color color;
+            [Tooltip("挂多高（米）。0 = 室外灯杆的 4 m；屋里的灯填屋顶下面的高度")]
+            public float height;
         }
 
         [Serializable]

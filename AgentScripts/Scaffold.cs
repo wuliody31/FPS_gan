@@ -93,16 +93,25 @@ public static class LevelData
         // EMP 固定拾取点（SPEC §7.6）：从 A 往 C 走的路上，进 C 区之前
         cfg.empPickups = new[] { P("CEntrance", 4, 44) };
 
+        // 灯（v0.10 起强度的单位是坎德拉，见 LevelConfig.LightDef）。暖光 = 有人待过的地方，冷光 = 设备，红光 = 断电后还亮着的应急灯。
+        // blackoutable = 切断 B 之后熄灭。屋里的灯最后一个参数是挂的高度
         cfg.lights = new[]
         {
-            Light("SpawnWarm", 0, -80, true, 18, 400, new Color(1f, 0.75f, 0.5f)),
-            Light("YardWarm", 0, -45, true, 20, 350, new Color(1f, 0.72f, 0.48f)),
-            Light("AWarm", -10, -10, true, 20, 400, new Color(1f, 0.7f, 0.45f)),
-            Light("AEmergency", 10, -10, false, 10, 80, new Color(1f, 0.15f, 0.1f)),
-            Light("BCool", 60, -20, true, 20, 350, new Color(0.6f, 0.75f, 1f)),
-            Light("CCool", 0, 60, true, 20, 350, new Color(0.6f, 0.75f, 1f)),
-            Light("CEmergency", -8, 60, false, 12, 80, new Color(1f, 0.15f, 0.1f)),
-            Light("Exfil", 0, 90, false, 25, 500, new Color(1f, 0.95f, 0.85f)),
+            Light("SpawnWarm", 0, -80, true, 18, 320, new Color(1f, 0.75f, 0.5f)),
+            Light("YardWarm", 0, -45, true, 20, 280, new Color(1f, 0.72f, 0.48f)),
+            Light("AWarm", -10, -10, true, 20, 320, new Color(1f, 0.7f, 0.45f)),
+            Light("AEmergency", 10, -10, false, 10, 56, new Color(1f, 0.15f, 0.1f)),
+            Light("BCool", 60, -20, true, 20, 240, new Color(0.6f, 0.75f, 1f)),
+            Light("CCool", 0, 60, true, 20, 240, new Color(0.6f, 0.75f, 1f)),
+            Light("CEmergency", -8, 60, false, 12, 56, new Color(1f, 0.15f, 0.1f)),
+            Light("Exfil", 0, 90, false, 25, 260, new Color(1f, 0.95f, 0.85f)),
+            // v0.10：两条路上各一盏路灯，四处建筑各一盏
+            Light("ABRoad", 40, -16, true, 18, 240, new Color(1f, 0.72f, 0.48f)),
+            Light("ACRoad", 2, 32, true, 18, 240, new Color(1f, 0.72f, 0.48f)),
+            Light("WarehouseIn", -24, 30, true, 12, 180, new Color(1f, 0.68f, 0.4f), 2.8f),
+            Light("PumpIn", 52.5f, 19.5f, true, 10, 140, new Color(1f, 0.68f, 0.4f), 2.8f),
+            Light("RuinIn", 31, -29.5f, true, 10, 120, new Color(1f, 0.6f, 0.35f), 2.6f),
+            Light("Substation", 26, 45, true, 14, 200, new Color(0.55f, 0.8f, 1f)),
         };
 
         // 开场巡逻（SPEC §4.1 步骤 0）：一条路线一只狗，出生在第一个点、面朝第二个点。
@@ -314,8 +323,8 @@ public static class LevelData
     static LevelConfig.PatrolRoute Route(string label, params Vector3[] waypoints) =>
         new LevelConfig.PatrolRoute { label = label, waypoints = waypoints };
 
-    static LevelConfig.LightDef Light(string label, float x, float z, bool blackoutable, float range, float intensity, Color color) =>
-        new LevelConfig.LightDef { label = label, position = new Vector3(x, 0f, z), blackoutable = blackoutable, range = range, intensity = intensity, color = color };
+    static LevelConfig.LightDef Light(string label, float x, float z, bool blackoutable, float range, float intensity, Color color, float height = 0f) =>
+        new LevelConfig.LightDef { label = label, position = new Vector3(x, 0f, z), blackoutable = blackoutable, range = range, intensity = intensity, color = color, height = height };
 
     static LevelConfig.ObstacleDef Ob(string label, LevelConfig.ObstacleKind kind, float x, float z,
         float width, float height, float length, float yaw = 0f) =>
@@ -363,6 +372,7 @@ public static class Scaffold
         var sb = root.AddComponent<SceneBuilder>();
         sb.SetConfig(cfg);
         sb.SetCombatConfig(combat);
+        sb.SetLook(AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.VolumeProfile>(AssetRefs.LookProfilePath)); // 没有就不生成 Volume，见 Look.cs
         sb.Build(true);
         EditorSceneManager.SaveScene(scene, ScenePath);
 

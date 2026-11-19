@@ -45,6 +45,9 @@ public static class BakeNav
         var sb = go.GetComponent<SceneBuilder>();
         sb.SetConfig(level);
         sb.SetCombatConfig(combat);
+        // 画面基线：有就挂上，没有就不生成 Volume（Look.Apply 负责生成，这里不替它建）
+        var look = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.VolumeProfile>(AssetRefs.LookProfilePath);
+        sb.SetLook(look);
         sb.Build(true);
         EditorUtility.SetDirty(sb);
         EditorSceneManager.MarkSceneDirty(scene);
@@ -55,6 +58,6 @@ public static class BakeNav
         var gen = GameObject.Find("Generated");
         return $"gen={(gen != null)} children={(gen != null ? gen.transform.childCount : -1)} " +
                $"navVerts={tri.vertices.Length} navTris={tri.indices.Length / 3} sceneRoots={scene.rootCount} " +
-               $"combatConfig={(createdCombat ? "created" : "existing")}";
+               $"combatConfig={(createdCombat ? "created" : "existing")} look={(look != null ? "attached" : "MISSING (run Look.Apply)")}";
     }
 }

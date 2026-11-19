@@ -22,6 +22,8 @@ namespace FPSGan.Core
     {
         [SerializeField] LevelConfig config;
         [SerializeField] CombatConfig combat;
+        [Tooltip("画面基线（AssetRefs.LookProfilePath）。为空时不生成 Volume，画面用 HDRP 工程默认值")]
+        [SerializeField] UnityEngine.Rendering.VolumeProfile look;
 
         const string RootName = "Generated";
 
@@ -31,6 +33,7 @@ namespace FPSGan.Core
         /// <summary>代码里注入配置（脚手架生成 / 重建时用，别反射改序列化字段）。</summary>
         public void SetConfig(LevelConfig value) => config = value;
         public void SetCombatConfig(CombatConfig value) => combat = value;
+        public void SetLook(UnityEngine.Rendering.VolumeProfile value) => look = value;
 
 #if UNITY_EDITOR
         static readonly Color RelayColor = new Color(1f, 0.55f, 0.1f);
@@ -63,6 +66,7 @@ namespace FPSGan.Core
             BuildPickups(root);
             BuildMoonlight(root);
             BuildLights(root);
+            BuildLook(root);
             BuildMarkers(root);
 
             if (GetComponent<GameState>() == null) gameObject.AddComponent<GameState>();
@@ -181,6 +185,17 @@ namespace FPSGan.Core
                 DestroyImmediate(lamp.GetComponent<Collider>());
                 lamp.GetComponent<MeshRenderer>().sharedMaterial = Mat(RelayColor, 1.2f);
 
+                // 光柱：能切的 relay 上方一道细光，隔着半张图就认得出来。锁着（A 没切时的 B、C）和切断之后不亮——由 RelayObjective 开关
+                var beam = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                beam.name = "Beam";
+                beam.transform.SetParent(go.transform, false);
+                beam.transform.localPosition = new Vector3(0f, 2.7f + 13f, 0f);
+                beam.transform.localScale = new Vector3(0.14f, 13f, 0.14f);
+                DestroyImmediate(beam.GetComponent<Collider>());
+                var beamRenderer = beam.GetComponent<MeshRenderer>();
+                beamRenderer.sharedMaterial = Mat(RelayColor, 0.5f);
+                beamRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
                 var relay = go.AddComponent<Objectives.RelayObjective>();
                 relay.config = combat;
                 relay.relayId = r.id;
@@ -244,27 +259,43 @@ namespace FPSGan.Core
             }
         }
 
-        /// <summary>代码基线：冷色月光方向光。最终光照由用户手调。</summary>
+        /// <summary>
+        /// 画面基线：一个全局 Volume，引用 LookProfile.asset（固定曝光、ACES、Bloom、暗角、调色、距离雾、阴影距离）。
+        /// 数值在那份资产里，由 AgentScripts/Look.cs 生成，可以在 Inspector 里手调；这里只负责把它挂进场景。
+        /// </summary>
+        void BuildLook(Transform root)
+        {
+            if (look == null)
+            {
+                Debug.LogWarning("[SceneBuilder] 没有 LookProfile：不生成 Volume，画面用 HDRP 工程默认值。先跑 AgentScripts/Look.cs 的 Look.Apply。");
+                return;
+            }
+            var go = new GameObject("Look");
+            go.transform.SetParent(root, false);
+            var volume = go.AddComponent<UnityEngine.Rendering.Volume>();
+            volume.isGlobal = true;
+            volume.priority = 10f;
+            volume.sharedProfile = look;
+        }
+
+        /// <summary>
+        /// 代码基线：冷色月光方向光 + 反方向的补光。最终光照由用户手调。
+        /// 强度配的是 LookProfile 里的固定曝光（倍率 ≈ 1，见 AgentScripts/Look.cs）：月光 8 lux、补光 3.2 lux。再暗的话集装箱只剩剪影，看不清敌人；灯一律用 HdLight.Add 建（原因见 HdLight）。
+        /// </summary>
         void BuildMoonlight(Transform root)
         {
             var sunGo = new GameObject("Moonlight_Baseline");
             sunGo.transform.SetParent(root, false);
             sunGo.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
-            moonlight = sunGo.AddComponent<Light>();
-            moonlight.type = LightType.Directional;
-            moonlight.intensity = 0.6f;
-            moonlight.color = new Color(0.65f, 0.75f, 1f);
-            moonlight.shadows = LightShadows.None; // 核显基线：阴影留给 LOOKDEV 阶段
+            // 月光投影：东西有了落在地上的影子才"站得住"。只有这一盏灯投影（阴影距离和级数在 LookProfile 里）；
+            // 本机核显实测帧率见 SPEC 变更记录 v0.10
+            moonlight = HdLight.Add(sunGo, LightType.Directional, 8f, new Color(0.65f, 0.75f, 1f), shadows: LightShadows.Soft);
 
-            // 补光：从月光的反方向（西北）打过来。场景还没有环境光，没有它的话背光面是纯黑的，掩体只剩剪影
+            // 补光：从月光的反方向（西北）打过来，不投影。没有它的话背光面和影子里接近纯黑，掩体只剩剪影
             var fillGo = new GameObject("Fill_Baseline");
             fillGo.transform.SetParent(root, false);
             fillGo.transform.rotation = Quaternion.Euler(35f, 140f, 0f);
-            var fill = fillGo.AddComponent<Light>();
-            fill.type = LightType.Directional;
-            fill.intensity = 0.25f;
-            fill.color = new Color(0.55f, 0.62f, 0.8f);
-            fill.shadows = LightShadows.None;
+            HdLight.Add(fillGo, LightType.Directional, 3.2f, new Color(0.55f, 0.62f, 0.8f));
         }
 
         void BuildLights(Transform root)
@@ -277,14 +308,11 @@ namespace FPSGan.Core
             {
                 var go = new GameObject("Light_" + def.label);
                 go.transform.SetParent(lightsRoot, false);
-                go.transform.position = def.position + Vector3.up * 4f;
+                // 室外的灯挂在 4 m 高的"灯杆"上；height > 0 的是屋里的灯，挂在屋顶下面
+                go.transform.position = def.position + Vector3.up * (def.height > 0f ? def.height : 4f);
 
-                var light = go.AddComponent<Light>();
-                light.type = LightType.Point;
-                light.range = def.range;
-                light.intensity = def.intensity;
-                light.color = def.color;
-                light.shadows = LightShadows.None; // 核显：点光默认不投影
+                // 核显：点光不投影
+                var light = HdLight.Add(go, LightType.Point, def.intensity, def.color, def.range);
                 if (def.blackoutable) powered.Add(light);
             }
 
@@ -486,14 +514,10 @@ namespace FPSGan.Core
             var go = new GameObject("Flashlight");
             go.transform.SetParent(parent, false);
             go.transform.localPosition = localPos;
-            var light = go.AddComponent<Light>();
-            light.type = LightType.Spot;
-            light.range = 32f;
+            // 3600 坎德拉：10 m 处 36 lux，是月光的 4 倍多；20 m 处还剩 9 lux，和月光差不多。核显：不投影
+            var light = HdLight.Add(go, LightType.Spot, 3600f, new Color(1f, 0.96f, 0.88f), 32f);
             light.spotAngle = 62f;
             light.innerSpotAngle = 38f;
-            light.intensity = 900f;
-            light.color = new Color(1f, 0.96f, 0.88f);
-            light.shadows = LightShadows.None; // 核显：不投影
             light.enabled = false;
             return light;
         }
@@ -618,9 +642,9 @@ namespace FPSGan.Core
             col.height = 1.8f;
 
             BodyPart(go.transform, PrimitiveType.Capsule, "Body", new Vector3(0f, 0.9f, 0f), new Vector3(0.6f, 0.9f, 0.6f),
-                Mat(new Color(0.3f, 0.33f, 0.2f), 0.02f, 0.3f), false);
+                Mat(new Color(0.15f, 0.17f, 0.11f), 0.01f, 0.3f), false); // v0.10 试玩反馈"颜色稍微深一些"：原来是 (0.3, 0.33, 0.2)
             BodyPart(go.transform, PrimitiveType.Sphere, "Head", new Vector3(0f, 1.62f, 0.1f), Vector3.one * 0.34f,
-                Mat(new Color(1f, 0.6f, 0.15f), 0.3f), false);
+                Mat(new Color(0.4f, 0.22f, 0.06f), 0.15f), false);
             BodyPart(go.transform, PrimitiveType.Cube, "Rifle", new Vector3(0.22f, 1.25f, 0.42f), new Vector3(0.08f, 0.1f, 0.8f),
                 Mat(new Color(0.1f, 0.1f, 0.12f), 0f, 0.4f), false);
 
@@ -739,7 +763,8 @@ namespace FPSGan.Core
             go.transform.SetParent(parent, false);
             go.transform.position = groundPos + Vector3.up * 0.5f; // 与 DogAI 的 baseOffset 一致
             go.transform.localScale = new Vector3(0.6f, 0.5f, 1.1f);
-            go.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.5f, 0.28f, 0.28f), 0.05f);
+            // v0.10 试玩反馈"颜色稍微深一些"：身体 (0.5, 0.28, 0.28) → 深铁锈色；头的底色也压暗（亮不亮由 DogAI 的状态灯决定）
+            go.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.26f, 0.13f, 0.13f), 0.02f);
 
             // 头：朝向指示 + 状态灯（亮度和颜色由 DogAI 按状态驱动）
             var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -748,7 +773,7 @@ namespace FPSGan.Core
             head.transform.localPosition = new Vector3(0f, 0.1f, 0.55f);
             head.transform.localScale = Vector3.one * 0.45f;
             DestroyImmediate(head.GetComponent<Collider>());
-            head.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.9f, 0.25f, 0.2f), 0.4f);
+            head.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.5f, 0.12f, 0.1f), 0.4f);
 
             go.AddComponent<UnityEngine.AI.NavMeshAgent>();
             go.AddComponent<Health>();
@@ -785,7 +810,7 @@ namespace FPSGan.Core
             go.transform.position = pos + Vector3.up * (scale * 0.5f);
             go.transform.localScale = Vector3.one * scale;
             DestroyImmediate(go.GetComponent<Collider>()); // 占位标记不参与物理与 NavMesh
-            go.GetComponent<MeshRenderer>().sharedMaterial = Mat(color, 0.35f);
+            go.GetComponent<MeshRenderer>().sharedMaterial = Mat(color, 0.08f); // 微微发亮就够了：0.35 时信标的方块在灯下是一块纯白
             return go;
         }
 

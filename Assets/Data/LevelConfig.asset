@@ -748,48 +748,98 @@ MonoBehaviour:
     position: {x: 0, y: 0, z: -80}
     blackoutable: 1
     range: 18
-    intensity: 400
+    intensity: 320
     color: {r: 1, g: 0.75, b: 0.5, a: 1}
+    height: 0
   - label: YardWarm
     position: {x: 0, y: 0, z: -45}
     blackoutable: 1
     range: 20
-    intensity: 350
+    intensity: 280
     color: {r: 1, g: 0.72, b: 0.48, a: 1}
+    height: 0
   - label: AWarm
     position: {x: -10, y: 0, z: -10}
     blackoutable: 1
     range: 20
-    intensity: 400
+    intensity: 320
     color: {r: 1, g: 0.7, b: 0.45, a: 1}
+    height: 0
   - label: AEmergency
     position: {x: 10, y: 0, z: -10}
     blackoutable: 0
     range: 10
-    intensity: 80
+    intensity: 56
     color: {r: 1, g: 0.15, b: 0.1, a: 1}
+    height: 0
   - label: BCool
     position: {x: 60, y: 0, z: -20}
     blackoutable: 1
     range: 20
-    intensity: 350
+    intensity: 240
     color: {r: 0.6, g: 0.75, b: 1, a: 1}
+    height: 0
   - label: CCool
     position: {x: 0, y: 0, z: 60}
     blackoutable: 1
     range: 20
-    intensity: 350
+    intensity: 240
     color: {r: 0.6, g: 0.75, b: 1, a: 1}
+    height: 0
   - label: CEmergency
     position: {x: -8, y: 0, z: 60}
     blackoutable: 0
     range: 12
-    intensity: 80
+    intensity: 56
     color: {r: 1, g: 0.15, b: 0.1, a: 1}
+    height: 0
   - label: Exfil
     position: {x: 0, y: 0, z: 90}
     blackoutable: 0
     range: 25
-    intensity: 500
+    intensity: 400
     color: {r: 1, g: 0.95, b: 0.85, a: 1}
+    height: 0
+  - label: ABRoad
+    position: {x: 40, y: 0, z: -16}
+    blackoutable: 1
+    range: 18
+    intensity: 240
+    color: {r: 1, g: 0.72, b: 0.48, a: 1}
+    height: 0
+  - label: ACRoad
+    position: {x: 2, y: 0, z: 32}
+    blackoutable: 1
+    range: 18
+    intensity: 240
+    color: {r: 1, g: 0.72, b: 0.48, a: 1}
+    height: 0
+  - label: WarehouseIn
+    position: {x: -24, y: 0, z: 30}
+    blackoutable: 1
+    range: 12
+    intensity: 180
+    color: {r: 1, g: 0.68, b: 0.4, a: 1}
+    height: 2.8
+  - label: PumpIn
+    position: {x: 52.5, y: 0, z: 19.5}
+    blackoutable: 1
+    range: 10
+    intensity: 140
+    color: {r: 1, g: 0.68, b: 0.4, a: 1}
+    height: 2.8
+  - label: RuinIn
+    position: {x: 31, y: 0, z: -29.5}
+    blackoutable: 1
+    range: 10
+    intensity: 120
+    color: {r: 1, g: 0.6, b: 0.35, a: 1}
+    height: 2.6
+  - label: Substation
+    position: {x: 26, y: 0, z: 45}
+    blackoutable: 1
+    range: 14
+    intensity: 200
+    color: {r: 0.55, g: 0.8, b: 1, a: 1}
+    height: 0
   groundSize: {x: 250, y: 250}

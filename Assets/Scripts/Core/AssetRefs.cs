@@ -10,6 +10,8 @@ namespace FPSGan.Core
     {
         public const string LevelConfigPath = "Assets/Data/LevelConfig.asset";
         public const string CombatConfigPath = "Assets/Data/CombatConfig.asset";
+        /// <summary>画面基线（后处理 / 雾 / 阴影设置的 VolumeProfile）。由 AgentScripts/Look.cs 生成，之后可以在 Inspector 里手调。</summary>
+        public const string LookProfilePath = "Assets/Data/LookProfile.asset";
 
         // 场景名（Build Settings 里注册的场景）
         public const string BootstrapScene = "Assets/Scenes/Bootstrap.unity";
