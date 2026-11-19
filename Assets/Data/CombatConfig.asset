@@ -18,6 +18,7 @@ MonoBehaviour:
     sprintSpeed: 7
     crouchSpeed: 2.5
     aimMoveSpeed: 3
+    jumpHeight: 0.7
     mouseSensitivity: 0.12
     rifleDamage: 20
     roundsPerMinute: 600
@@ -29,6 +30,7 @@ MonoBehaviour:
     adsSpreadMultiplier: 0.5
     moveSpreadMultiplier: 1.4
     crouchSpreadMultiplier: 0.8
+    airSpreadMultiplier: 2
     bloomPerShot: 0.4
     bloomMax: 3
     bloomRecovery: 2.5

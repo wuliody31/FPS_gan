@@ -66,7 +66,7 @@ AgentScripts/                      ← agent 用 `script run` 跑的编辑器脚
 - 生成顺序是有意的：静态几何（地面 / 障碍物 / relay / 补给箱 / EMP 拾取点）→ 烘 NavMesh（只看物理碰撞体）→ 再放油桶、玩家、队友、狗、无人机、Director（带狗 / 无人机 / 精英三个未激活的模板）、精英。这样 NavMesh 上不会留下角色形状的洞。
 - **存进场景的 MonoBehaviour 必须一个类一个文件、类名和文件名相同。** 同一个文件里的第二个 MonoBehaviour 没有自己的脚本资产，重建场景后会变成"脚本丢失"（`EmpPickup` 就这样丢过）。只在运行时 `AddComponent` 的类不受影响。重建后跑 `VerifyScene.Run` 检查。
 - 障碍物带 `NavMeshModifier`（不可行走），否则集装箱顶上会烘出孤立的 NavMesh。
-- 障碍物种类（`LevelConfig.ObstacleKind`，**新种类只能加在末尾**，资产里存的是序号）：集装箱 / 墙 / 矮掩体 / 箱子 / `Building`（实心的设备、小屋、烟囱）/ `Roof`（屋顶板，`position.y` 填墙的高度）。**能进人的屋子顶面不要超过 4 m**（`drone.minAltitude`）：无人机不避障，只靠"飞得比掩体高"，屋子再高它就会穿墙。门洞至少 2.5 m 宽。
+- 障碍物种类（`LevelConfig.ObstacleKind`，**新种类只能加在末尾**，资产里存的是序号）：集装箱 / 墙 / 矮掩体 / 箱子 / `Building`（实心的设备、小屋、烟囱）/ `Roof`（屋顶板，`position.y` 填墙的高度）。**能进人的屋子顶面不要超过 4 m**（`drone.minAltitude`）：无人机不避障，只靠"飞得比掩体高"，屋子再高它就会穿墙。门洞至少 2.5 m 宽。**能站人的顶面（矮掩体、箱子、窗台）不要低于 0.9 m**：玩家跳 0.7 m（`player.jumpHeight`），再低就会被跳上去，而狗只走地面的 NavMesh，够不着站在上面的人。
 - 改完布局、重建之后跑 `CheckLayout.Run`：所有功能点（relay / 刷怪点 / 巡逻点 / 掩护位 / 补给 / 入口 / 着陆台…）还在 NavMesh 上、从出生点走得到，屋顶下面有路、屋顶上没有孤岛。新障碍物压住了点、堵死了路，都在这里报。
 - 布局数据的"作者脚本"是 `AgentScripts/Scaffold.cs` 里的 `LevelData`：改布局 = 改那里的数据 → `LevelData.ApplyToAsset` → `BakeNav.Run`。**`ApplyToAsset` 会覆盖用户在 Inspector 里对 LevelConfig 的手改**，用户手改过的话先把改动搬进脚本。
 - 地图东南角（x 70..125, z −110..−30）和西南角（x −90..−50, z −105..−70）是自检的测试区，不要放障碍物。
@@ -101,8 +101,8 @@ AgentScripts/                      ← agent 用 `script run` 跑的编辑器脚
 - **输入**：工程只启用新 Input System（`activeInputHandler=1`），legacy `Input.GetKeyDown` 运行时会抛异常，一律用 `Keyboard.current`。
 - **Play Mode 测试纪律**：
   - 游戏内自检写在 `Assets/Scripts/Dev/DevSelfTest.cs`（`[RuntimeInitializeOnLoadMethod]` 自动挂载，菜单 `FPSGan/Dev/Enable Self Test` 开关），结果打到 Console 搜 `[SELFTEST]`，**不要在 Play Mode 里用 `script run` 驱动运行中对象**——它引起的编译重载会把 Play Mode 踢掉。
-  - **自检平时保持关闭**（EditorPrefs `FPSGan.DevSelfTest`）：它会传送玩家、造狗、切断 relay、最后杀死玩家并重开一局，开着的话手动试玩会被打乱。agent 跑自检前打开，跑完关掉。整套约 5 分半（85 行；`selftest.sh` 等 320 s），跑完打印 `[SELFTEST] DONE`；每行都写了期望值。只调一个探针时用 `DevSwitch.Only`（比如 `'["relay,command"]'` 约 1 分半：`command` 的后两段要 relay C 已解锁，所以带上 `relay`），提交前再整套跑一遍。
-  - 自检走的是 `FireAt` / `DebugSlamNow` / `DebugExecuteNow` / `DebugHold` / `ExternalHold` / `ExternalAim` / `TryUse` / `TryOpen` 这些代码入口，**不覆盖真实按键路径**（左键 / 右键 / V / H / 按住 E / R / F5 / 按住 Q 的轮盘 / Z X C B 下指令），按键手感要人工试。
+  - **自检平时保持关闭**（EditorPrefs `FPSGan.DevSelfTest`）：它会传送玩家、造狗、切断 relay、最后杀死玩家并重开一局，开着的话手动试玩会被打乱。agent 跑自检前打开，跑完关掉。整套约 5 分半（86 行；`selftest.sh` 等 325 s），跑完打印 `[SELFTEST] DONE`；每行都写了期望值。只调一个探针时用 `DevSwitch.Only`（比如 `'["relay,command"]'` 约 1 分半：`command` 的后两段要 relay C 已解锁，所以带上 `relay`），提交前再整套跑一遍。
+  - 自检走的是 `FireAt` / `DebugSlamNow` / `DebugExecuteNow` / `DebugHold` / `ExternalHold` / `ExternalAim` / `TryUse` / `TryOpen` 这些代码入口，**不覆盖真实按键路径**（左键 / 右键 / 空格跳 / F 猛击和处决 / H / 按住 E / R / F5 / 按住 Q 的轮盘 / Z X C B 下指令），按键手感要人工试。
   - 探针之间要互相隔离：除了"出生点"探针，其余都不用场景里的巡逻狗 / 无人机 / 精英（开头就整体禁用），而是用 `AIDirector.Instance` 上的 `dogTemplate` / `droneTemplate` / `gunnerTemplate` / `eliteTemplate` 在测试区现造、用完 `ClearEnemies()`；测狗时禁用队友（否则狗没扑到就被打死）。**支援位在自检开头就被禁用，只在 `CommandProbe` 里出场**——原有的探针都按"只有突击位一名队友"写的期望值；`MateActive()` 只开关突击位。用 `SetActive(false)` 整体禁用，只关脚本的话 NavMeshAgent 还会走。敌人自己带定时行为的（精英启动 8 s 后召唤），探针要先把它推迟掉，不然会落进后面的步骤里。**Director 在自检开头就被冻住**（`DebugFreeze(true)`：不采样、不发卡、不补散兵），否则潜行一被打破它就开始刷怪；要看它的探针（`AlarmProbe` / `DirectorProbe`）自己解冻、用完再冻上。
   - 改了玩家姿态（蹲 / 跑）之后要 `yield` 两帧再做依赖它的事：姿态要等 `PlayerMotor` 下一次 Update 才写进 `SquadNoise`。
   - 采样"峰值"类的量（扩散、后坐力、是否进入过某状态）要逐帧采，不能只在某一刻看一眼。

@@ -442,6 +442,54 @@ namespace FPSGan.Dev
             motor.ExternalMove = Vector3.zero;
             Log($"move: {Vector3.Distance(start, player.transform.position):F2} m in 1 s (expect ~{motor.WalkSpeed})");
 
+            // 跳跃：原地跳一次，量高度、滞空、空中的散布，空中不能再跳；再顶着一块和矮掩体一样高（1.1 m）的盒子往前跳，上不去
+            yield return new WaitForSeconds(0.5f);
+            float jumpY0 = player.transform.position.y;
+            float standSpread = weapon.CurrentSpreadDeg;
+            bool jumped = motor.Jump();
+            bool secondJump = false, leftGround = false;
+            float peak = 0f, airSpread = 0f, airTime = -1f, j0 = Time.time;
+            while (Time.time - j0 < 2f)
+            {
+                yield return null;
+                peak = Mathf.Max(peak, player.transform.position.y - jumpY0);
+                if (!motor.IsGrounded)
+                {
+                    if (!leftGround) secondJump = motor.Jump();
+                    leftGround = true;
+                    airSpread = Mathf.Max(airSpread, weapon.CurrentSpreadDeg);
+                }
+                else if (leftGround)
+                {
+                    airTime = Time.time - j0;
+                    break;
+                }
+            }
+            Vector3 jp = player.transform.position;
+            var lowCover = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            lowCover.name = "TestLowCover";
+            lowCover.transform.position = new Vector3(jp.x, 0.55f, jp.z + 1.5f);
+            lowCover.transform.localScale = new Vector3(3f, 1.1f, 0.6f);
+            Physics.SyncTransforms();
+            motor.ExternalMove = Vector3.forward;
+            yield return new WaitForSeconds(0.25f);   // 先走到贴着它
+            motor.Jump();
+            float coverPeak = 0f, c0 = Time.time;
+            while (Time.time - c0 < 1.2f)
+            {
+                yield return null;
+                coverPeak = Mathf.Max(coverPeak, player.transform.position.y - jumpY0);
+            }
+            motor.ExternalMove = Vector3.zero;
+            float endHeight = player.transform.position.y - jumpY0;
+            float advanced = player.transform.position.z - jp.z;
+            Destroy(lowCover);
+            yield return null;
+            Log($"jump: accepted={jumped} peak={peak:F2} m airTime={airTime:F2} s secondJumpInTheAir={secondJump} spread standing {standSpread:F2} -> in the air {airSpread:F2} deg; " +
+                $"walking into a 1.1 m low cover and jumping: peak={coverPeak:F2} m, ended {endHeight:F2} m above the ground after advancing {advanced:F2} m " +
+                $"(expect True, ~{P.jumpHeight:F2}, ~{2f * Mathf.Sqrt(2f * P.jumpHeight / -motor.gravity):F2}, False, {P.hipSpreadDeg:F2} -> {P.hipSpreadDeg * P.airSpreadMultiplier:F2}; " +
+                $"~{P.jumpHeight:F2}, ~0.00 = it cannot be climbed, < 1.2 = stopped by it)");
+
             // 开镜。前方 18 m 放一个不参与玩法的柱子，截图时有个参照物
             var marker = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             marker.name = "AimMarker";

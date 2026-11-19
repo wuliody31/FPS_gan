@@ -77,7 +77,8 @@ namespace FPSGan.Squad
             {
                 if (kb.qKey.wasPressedThisFrame) Open();
                 // 直接下指令（v0.9.1）：按下的那一帧就生效，不用开轮盘、不打断视角。目标和轮盘一样，取准星现在指的地方。
-                // 用 Z X C B 而不是数字键：SPEC §5.1 把 1 / 2 留给了切换步枪 / 手枪；V 是近战，所以第四个键跳到 B
+                // 用 Z X C B 而不是数字键：SPEC §5.1 把 1 / 2 留给了切换步枪 / 手枪。
+                // 第四个键是 B 不是 V：V 以前是猛击（v0.9.1 改到了 F），按惯了的手还会去按它
                 else if (kb.zKey.wasPressedThisFrame) Issue(SquadOrder.Follow);
                 else if (kb.xKey.wasPressedThisFrame) Issue(SquadOrder.Hold);
                 else if (kb.cKey.wasPressedThisFrame) Issue(SquadOrder.Focus);

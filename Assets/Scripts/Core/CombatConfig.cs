@@ -38,6 +38,9 @@ namespace FPSGan.Core
         public float crouchSpeed = 2.5f;
         [Tooltip("开镜时的移动速度")]
         public float aimMoveSpeed = 3f;
+        [Tooltip("跳多高（米），空格键。0.7 是有意压在矮掩体（1.1 m）和箱子（1.2–1.3 m）以下的：跳不上掩体顶和箱顶，\n" +
+                 "和瞬移信标「上不了箱顶」是同一条规矩——人站到狗够不着的地方，狗就废了。狗的扑咬、迫击炮红圈、震地都只看水平距离，跳起来躲不掉")]
+        public float jumpHeight = 0.7f;
         public float mouseSensitivity = 0.12f;
 
         [Header("步枪")]
@@ -54,6 +57,8 @@ namespace FPSGan.Core
         public float adsSpreadMultiplier = 0.5f;
         public float moveSpreadMultiplier = 1.4f;
         public float crouchSpreadMultiplier = 0.8f;
+        [Tooltip("人在空中（跳起来 / 掉下去）时的散布倍率，盖过移动和蹲的倍率：跳着打不准")]
+        public float airSpreadMultiplier = 2f;
         [Tooltip("连射时每发增加的散布。600 RPM 下每秒 10 发，要大于每秒恢复量才积累得起来")]
         public float bloomPerShot = 0.4f;
         public float bloomMax = 3f;

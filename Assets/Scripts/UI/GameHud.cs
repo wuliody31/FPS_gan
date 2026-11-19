@@ -521,7 +521,7 @@ namespace FPSGan.UI
             if (melee != null)
             {
                 float ready = 1f - Mathf.Clamp01(melee.CooldownRemaining / Mathf.Max(0.01f, melee.Cooldown));
-                Label(new Rect(x - 300f, y + 44f, 190f, 24f), "猛击 [V]", 18, ready >= 1f ? Color.white : new Color(1f, 1f, 1f, 0.45f), TextAnchor.UpperRight);
+                Label(new Rect(x - 300f, y + 44f, 190f, 24f), "猛击 [F]", 18, ready >= 1f ? Color.white : new Color(1f, 1f, 1f, 0.45f), TextAnchor.UpperRight);
                 Box(new Rect(x - 102f, y + 51f, 104f, 10f), new Color(0f, 0f, 0f, 0.55f));
                 Box(new Rect(x - 100f, y + 53f, 100f * ready, 6f), ready >= 1f ? new Color(0.5f, 0.9f, 1f) : new Color(1f, 1f, 1f, 0.5f));
             }
@@ -562,7 +562,7 @@ namespace FPSGan.UI
             }
 
             if (gs.CurrentPhase == GameState.Phase.Infiltration)
-                Label(new Rect(0f, 58f, vw, 26f), "未被发现 — 蹲下 [Ctrl] 更安静，贴近背后按住 [V] 处决", 18, new Color(0.55f, 1f, 0.6f, 0.9f), TextAnchor.UpperCenter);
+                Label(new Rect(0f, 58f, vw, 26f), "未被发现 — 蹲下 [Ctrl] 更安静，贴近背后按住 [F] 处决", 18, new Color(0.55f, 1f, 0.6f, 0.9f), TextAnchor.UpperCenter);
             else if (Time.time < exposedFlashUntil)
             {
                 var c = new Color(1f, 0.3f, 0.25f, 0.6f + 0.4f * Mathf.Sin(Time.time * 14f));
@@ -877,7 +877,7 @@ namespace FPSGan.UI
 
             if (melee != null && melee.HasExecuteTarget)
             {
-                Label(new Rect(0f, y, vw, 30f), "按住 [V] 处决", 24, new Color(0.5f, 0.95f, 1f), TextAnchor.UpperCenter);
+                Label(new Rect(0f, y, vw, 30f), "按住 [F] 处决", 24, new Color(0.5f, 0.95f, 1f), TextAnchor.UpperCenter);
                 if (melee.ExecuteProgress > 0f) Bar(y + 36f, melee.ExecuteProgress, new Color(0.5f, 0.95f, 1f));
                 return;
             }
@@ -960,7 +960,7 @@ namespace FPSGan.UI
             else if (!inFront)
                 Label(new Rect(0f, y - 44f, vw, 36f), "面向它才能弹反 — 或者变向躲开", 26, new Color(1f, 0.55f, 0.3f), TextAnchor.UpperCenter);
             else if (open)
-                Label(new Rect(0f, y - 58f, vw, 50f), "[V] 弹反！", 42, Color.white, TextAnchor.UpperCenter);
+                Label(new Rect(0f, y - 58f, vw, 50f), "[F] 弹反！", 42, Color.white, TextAnchor.UpperCenter);
             else
                 Label(new Rect(0f, y - 44f, vw, 36f), "准备弹反…", 26, new Color(1f, 0.7f, 0.25f), TextAnchor.UpperCenter);
         }

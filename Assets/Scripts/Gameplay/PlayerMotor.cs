@@ -38,11 +38,22 @@ namespace FPSGan.Gameplay
         Vector2 recoilTarget;  // 后坐力的目标偏移，持续向 0 回落
         float roll;            // 每发的左右晃动（度），很快衰减
         float rollTarget;
+        const float GroundGrace = 0.2f;
+        float airborneTime;    // 连续多久 CharacterController 没踩到地了
+        float groundStepOffset;
+        bool jumpQueued;
 
         public bool IsSprinting { get; private set; }
         public bool IsCrouching { get; private set; }
         public bool IsMoving { get; private set; }
         public bool IsDead { get; private set; }
+        /// <summary>
+        /// 脚在地上。CharacterController.isGrounded 在斜面、台阶沿上会闪一两帧，瞬移之后也要先掉 0.1 m 才落地，
+        /// 所以离地超过 GroundGrace 才算在空中；起跳的那一帧立刻算离地。
+        /// </summary>
+        public bool IsGrounded => airborneTime < GroundGrace;
+        /// <summary>本局跳了几次（自检 / 日志用）。</summary>
+        public int Jumps { get; private set; }
         /// <summary>倒地了（SPEC §5.5）：只能爬，等队友来扶。</summary>
         public bool IsDowned => health != null && health.IsDowned;
         public float WalkSpeed => T.walkSpeed;
@@ -66,6 +77,7 @@ namespace FPSGan.Gameplay
         void Awake()
         {
             cc = GetComponent<CharacterController>();
+            groundStepOffset = cc.stepOffset;
             health = GetComponent<Health>();
             if (health != null)
             {
@@ -162,7 +174,11 @@ namespace FPSGan.Gameplay
             if (move.sqrMagnitude > 1f) move.Normalize();
             IsMoving = move.sqrMagnitude > 0.01f;
 
-            SquadNoise.CurrentStance = IsCrouching ? SquadNoise.Stance.Crouch
+            if (cc.isGrounded) airborneTime = 0f;
+            else airborneTime += dt;
+
+            // 跳起来就不算"蹲着走"了：脚步声按走路算
+            SquadNoise.CurrentStance = IsCrouching && IsGrounded ? SquadNoise.Stance.Crouch
                 : IsSprinting && IsMoving ? SquadNoise.Stance.Sprint
                 : SquadNoise.Stance.Walk;
 
@@ -178,9 +194,30 @@ namespace FPSGan.Gameplay
             if (downed) speed = S.crawlSpeed;
 
             if (cc.isGrounded && verticalVelocity < 0f) verticalVelocity = -2f;
+
+            // 跳跃（空格）：脚在地上、没倒地才能跳。速度按"正好跳到 jumpHeight"算
+            bool wantJump = jumpQueued || (kb != null && kb.spaceKey.wasPressedThisFrame);
+            jumpQueued = false;
+            if (wantJump && IsGrounded && !downed)
+            {
+                verticalVelocity = Mathf.Sqrt(2f * -gravity * Mathf.Max(0f, T.jumpHeight));
+                airborneTime = GroundGrace;
+                Jumps++;
+            }
             verticalVelocity += gravity * dt;
 
-            cc.Move((move * speed + Vector3.up * verticalVelocity) * dt);
+            // 空中不"迈台阶"：不然贴着矮掩体跳，台阶逻辑会把人再往上抬 0.3 m
+            cc.stepOffset = IsGrounded ? groundStepOffset : 0f;
+            var hit = cc.Move((move * speed + Vector3.up * verticalVelocity) * dt);
+            if ((hit & CollisionFlags.Above) != 0 && verticalVelocity > 0f) verticalVelocity = 0f; // 头顶到屋顶：不贴着天花板滑
+        }
+
+        /// <summary>bot / 测试用：跳一次（等同于按空格）。脚不在地上或者倒地时不跳，返回 false。</summary>
+        public bool Jump()
+        {
+            if (!IsGrounded || IsDowned || IsDead) return false;
+            jumpQueued = true;
+            return true;
         }
 
         /// <summary>开火时由 Weapon 调用：镜头上跳 pitchDeg、左右偏 yawDeg（度）。</summary>
@@ -236,6 +273,7 @@ namespace FPSGan.Gameplay
             transform.position = position;
             cc.enabled = true;
             verticalVelocity = 0f;
+            airborneTime = 0f;
             Physics.SyncTransforms();
             BodyReset?.Invoke();
         }

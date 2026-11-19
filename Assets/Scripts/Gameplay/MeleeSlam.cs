@@ -8,10 +8,10 @@ namespace FPSGan.Gameplay
 {
     /// <summary>
     /// 近战猛击与处决（SPEC §7.5）。数值来自 CombatConfig.player。
-    /// 猛击：V，有前摇和冷却。
+    /// 猛击：F（v0.9.1 之前是 V），有前摇和冷却。
     /// 完美猛击：命中时目标正处于弹反窗口（狗扑咬前摇的最后一段，头部闪白）→ 打翻 + 返还弹药。
-    /// 处决：对"打翻 / 未察觉"的敌人按住 V → 必杀 + 返还弹药（一局有上限）。
-    /// 身边有可处决目标时，按 V 只走处决，不出猛击（否则猛击会先把"未察觉"的目标打醒）。
+    /// 处决：对"打翻 / 未察觉"的敌人按住 F → 必杀 + 返还弹药（一局有上限）。
+    /// 身边有可处决目标时，按 F 只走处决，不出猛击（否则猛击会先把"未察觉"的目标打醒）。
     /// </summary>
     public class MeleeSlam : MonoBehaviour
     {
@@ -58,14 +58,14 @@ namespace FPSGan.Gameplay
             var kb = Keyboard.current;
             if (kb == null || automated) return; // 自检 / bot 在跑时不读真实键盘
 
-            if (kb.vKey.wasPressedThisFrame)
+            if (kb.fKey.wasPressedThisFrame)
             {
                 executing = FindExecuteTarget() != null;
                 if (!executing && CooldownRemaining <= 0f && !IsWindup)
                     StartCoroutine(DoSlam());
             }
 
-            if (executing && kb.vKey.isPressed)
+            if (executing && kb.fKey.isPressed)
             {
                 var target = FindExecuteTarget();
                 if (target == null) CancelExecute();

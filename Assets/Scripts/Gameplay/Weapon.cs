@@ -121,7 +121,8 @@ namespace FPSGan.Gameplay
             spread *= Mathf.Lerp(1f, T.adsSpreadMultiplier, AimBlend);
             if (motor != null)
             {
-                if (motor.IsCrouching) spread *= T.crouchSpreadMultiplier;
+                if (!motor.IsGrounded) spread *= T.airSpreadMultiplier;
+                else if (motor.IsCrouching) spread *= T.crouchSpreadMultiplier;
                 else if (motor.IsMoving) spread *= T.moveSpreadMultiplier;
             }
             return spread;
