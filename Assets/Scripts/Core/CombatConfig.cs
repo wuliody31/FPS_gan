@@ -623,7 +623,7 @@ namespace FPSGan.Core
         [Tooltip("队友转身的速度（度 / 秒）。NavMeshAgent 默认是 120：掉头要 1.5 s")]
         public float mateTurnSpeed = 360f;
 
-        [Header("倒地与扶起（SPEC §5.5）：玩家和队友共用。拖拽和手枪还没做")]
+        [Header("倒地与扶起（SPEC §5.5）：玩家和队友共用。手枪还没做；拖拽已从设计里删掉")]
         [Tooltip("倒地后流血多久死亡。被扶的时候计时暂停")]
         public float bleedSeconds = 30f;
         [Tooltip("扶起要读多久")]

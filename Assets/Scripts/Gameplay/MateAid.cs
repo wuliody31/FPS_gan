@@ -7,7 +7,7 @@ namespace FPSGan.Gameplay
     /// <summary>
     /// 玩家扶人（SPEC §5.5）：站在倒地的队友旁边按住 E，读满 reviveSeconds 把他扶起来。挂在玩家身上。
     /// 扶人优先于读 relay：倒地的队友就躺在 relay 旁边时，E 先扶人（Downable.PlayerReviving 为 true 时 relay 不读条）。
-    /// 自己倒地了扶不了别人。拖拽（F）还没做。
+    /// 自己倒地了扶不了别人。（原设计里的"拖拽"在 v0.9.2 删掉了：倒地的队友只能扶，或者丢下。）
     /// </summary>
     public class MateAid : MonoBehaviour
     {
