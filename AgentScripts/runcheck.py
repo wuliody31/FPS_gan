@@ -44,7 +44,9 @@ def check(path):
     out['p_high_longest'] = longest
     out['p_high_samples'] = sum(1 for _, p, _ in samples if p >= 0.8)
     out['alive_max'] = max((a for _, _, a in samples), default=0)
-    out['over_cap'] = sum(1 for _, _, a in samples if a > 16)
+    # 硬上限取日志里出现过的最大值（精英在场时它会临时降到三成，那时场上的敌人本来就可以比它多）
+    out['cap'] = max((int(m.group(1)) for m in (re.search(r'\[DIRECTOR\] t=.*alive=\d+/(\d+)', l) for l in lines) if m), default=0)
+    out['over_cap'] = sum(1 for _, _, a in samples if a > out['cap'])
 
     # 三态循环：出现过 Peak -> Relax，而且 Relax 之后回到了 BuildUp
     seq = [m.group(2) for m in (re.search(r'\[DIRECTOR\] (\w+) -> (\w+)', l) for l in lines) if m]
@@ -75,8 +77,8 @@ def main(paths):
         print('   damage=%s stims=%s downed=%s matesDowned=%s matesDied=%s | revived: %d times (by the bot: %s; bot set off to revive %d times) | assistOrders=%s | elite %s'
               % (r['damageTaken'], r['stimsUsed'], r['downed'], r['matesDowned'], r['matesDied'], r['revived_events'],
                  r['revives'], r['walked_to_revive'], r['assistOrders'], r['elite']))
-        print('   P max=%.2f; samples >= 0.8: %d of %d; longest stretch >= 0.8: %.0f s | aware threat max=%d; samples over the cap of 16: %d'
-              % (r['p_max'], r['p_high_samples'], r['samples'], r['p_high_longest'], r['alive_max'], r['over_cap']))
+        print('   P max=%.2f; samples >= 0.8: %d of %d; longest stretch >= 0.8: %.0f s | aware threat max=%d; samples over the cap of %d: %d'
+              % (r['p_max'], r['p_high_samples'], r['samples'], r['p_high_longest'], r['alive_max'], r['cap'], r['over_cap']))
         print('   full cycle=%s | cards=%s | fps median=%.0f' % (r['cycle'], ','.join(r['cards']) or '-', r['fps_median']))
         for l in r['exfil']:
             print('     ' + l)

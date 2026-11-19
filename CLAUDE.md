@@ -65,6 +65,8 @@ AgentScripts/                      ← agent 用 `script run` 跑的编辑器脚
 - 生成顺序是有意的：静态几何（地面 / 障碍物 / relay / 补给箱 / EMP 拾取点）→ 烘 NavMesh（只看物理碰撞体）→ 再放油桶、玩家、队友、狗、无人机、Director（带狗 / 无人机 / 精英三个未激活的模板）、精英。这样 NavMesh 上不会留下角色形状的洞。
 - **存进场景的 MonoBehaviour 必须一个类一个文件、类名和文件名相同。** 同一个文件里的第二个 MonoBehaviour 没有自己的脚本资产，重建场景后会变成"脚本丢失"（`EmpPickup` 就这样丢过）。只在运行时 `AddComponent` 的类不受影响。重建后跑 `VerifyScene.Run` 检查。
 - 障碍物带 `NavMeshModifier`（不可行走），否则集装箱顶上会烘出孤立的 NavMesh。
+- 障碍物种类（`LevelConfig.ObstacleKind`，**新种类只能加在末尾**，资产里存的是序号）：集装箱 / 墙 / 矮掩体 / 箱子 / `Building`（实心的设备、小屋、烟囱）/ `Roof`（屋顶板，`position.y` 填墙的高度）。**能进人的屋子顶面不要超过 4 m**（`drone.minAltitude`）：无人机不避障，只靠"飞得比掩体高"，屋子再高它就会穿墙。门洞至少 2.5 m 宽。
+- 改完布局、重建之后跑 `CheckLayout.Run`：所有功能点（relay / 刷怪点 / 巡逻点 / 掩护位 / 补给 / 入口 / 着陆台…）还在 NavMesh 上、从出生点走得到，屋顶下面有路、屋顶上没有孤岛。新障碍物压住了点、堵死了路，都在这里报。
 - 布局数据的"作者脚本"是 `AgentScripts/Scaffold.cs` 里的 `LevelData`：改布局 = 改那里的数据 → `LevelData.ApplyToAsset` → `BakeNav.Run`。**`ApplyToAsset` 会覆盖用户在 Inspector 里对 LevelConfig 的手改**，用户手改过的话先把改动搬进脚本。
 - 地图东南角（x 70..125, z −110..−30）和西南角（x −90..−50, z −105..−70）是自检的测试区，不要放障碍物。
 - `[Runtime]` 物体（HUD / 反馈 / 音效）和场景同生共死，重开一局（R / F5）时一起重建，不留上一局的引用。新增全局运行时服务加在 `RuntimeServices` 里，不要再用 `DontDestroyOnLoad` 单例。静态事件 / 静态列表都要有 `[RuntimeInitializeOnLoadMethod(SubsystemRegistration)]` 的清理。
@@ -90,6 +92,7 @@ AgentScripts/                      ← agent 用 `script run` 跑的编辑器脚
 - **脚本批量作业**：`unity command "script run" --file AgentScripts/Xxx.cs --entry Xxx.Entry`。`AgentScripts/` 放在 Assets 外（不触发导入），相对路径按项目根解析。常驻的几份：
   - `BakeNav.cs`（`BakeNav.Run`）：重建 Bootstrap 场景里的 `Generated` 子树 + 烘焙 NavMesh + 保存。只动 `Generated`；Play Mode 中、或当前打开的是别的场景且有未保存改动时会拒绝执行。`CombatConfig.asset` 不存在时按代码默认值新建，已存在不覆盖。改了 SceneBuilder 或 LevelConfig 之后跑它。
   - `Scaffold.cs`：`LevelData.ApplyToAsset` 用脚本里的布局数据覆盖 `LevelConfig.asset`；`Scaffold.Create` 是从零建场景用的，**会新建并覆盖 Bootstrap.unity，场景里有手摆内容后不要再跑**。
+  - `CheckLayout.cs`（`CheckLayout.Run`，只读，编辑模式下跑）：见上面"场景是怎么生成的"。
   - `Tune.cs`：`Tune.Get '["dog.chaseSpeed"]'` / `Tune.Set '["dog.chaseSpeed", 9.5]'` / `Tune.SetCapBase '[4, 6, 8, 10]'`（散兵预算的基数）/ `Tune.Cards`（列出遭遇卡牌组；改牌组在 Inspector 里改 `director.cards`）/ `Tune.AddMissingCards`（代码默认牌组里新加的卡不会自己进已有的资产，用它按 id 追加，已有的卡不动）/ `Tune.ResetGroup '["dog"]'`，读改 `CombatConfig.asset` 的单个数值。组名：player / dog / drone / gunner / elite / mate / support / squad / relay / exfil / alarm / director。
   - `DevSwitch.cs`：`Set '[自检, bot]'`、`Mute '[true]'`（静音）、`Order '["BC"]'`（bot 切 B、C 的顺序）、`Get`。`VerifyScene.cs`：`Run` 列出当前场景里脚本丢失的组件和各玩法组件的数量，重建场景后跑。`SetQuality.cs`：按名字切画质档。`FrameView.cs`：`Run` 斜俯视 / `Top` 正俯视，对准 Scene 视图后截图。`CheckSpread.cs`：散布数值检查。
   - `runcheck.py`（不走编辑器，直接 `python AgentScripts/runcheck.py Autoplay/run_a.log Autoplay/run_b.log …`，文件名写全）：bot 日志体检——结果、P 的最大值和"连续 ≥ 0.8 最长多久"、三态循环、卡的种类、威胁点有没有超上限、倒地 / 扶起次数、撤离段时间线，最后一行是几局的合计。**`Autoplay/` 里最新的日志可能是用户自己试玩留下的**（游戏开着就在写；没有 `[BOT]` / `[RESULT]` 行），别当成 bot 的。

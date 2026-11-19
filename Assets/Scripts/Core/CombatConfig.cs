@@ -245,8 +245,8 @@ namespace FPSGan.Core
         public static readonly DroneTuning Default = new DroneTuning();
 
         [Header("基础")]
-        [Tooltip("步枪 2 发；未察觉时 ×3 一枪一架")]
-        public float maxHP = 40f;
+        [Tooltip("步枪 3 发；未察觉时 ×3（60）仍然一枪一架。v0.9 试玩反馈「稍微强一些」：40 → 50")]
+        public float maxHP = 50f;
         [Tooltip("速度变化的快慢（m/s²）。越小越飘")]
         public float acceleration = 14f;
         [Tooltip("任何时候都不低于这个高度：要高过最高的掩体（墙 3.2 m）")]
@@ -276,7 +276,8 @@ namespace FPSGan.Core
         public float warnTime = 0.6f;
         public int burstShots = 3;
         public float burstInterval = 0.15f;
-        public float bulletDamage = 8f;
+        [Tooltip("v0.9：8 → 9（一轮 3 发从 24 到 27）")]
+        public float bulletDamage = 9f;
         [Tooltip("弹道可见、可躲")]
         public float bulletSpeed = 60f;
         [Tooltip("对移动目标的预判程度。0.3 时自检实测：站着不动 3 发全中，从预警起横着走（5 m/s）3 发全空（按弹道算落在身后约 0.6 m，命中半径约 0.45 m）。0.5 时走路只差 0.45 m，正好等于命中半径，躲不躲得掉全看运气")]
@@ -286,8 +287,8 @@ namespace FPSGan.Core
         [Tooltip("俯冲到离目标这么远（水平）就不再靠近")]
         public float strafeStopDistance = 10f;
         public float strafeAltitude = 4.5f;
-        [Tooltip("拉升之后多久才能再次俯冲")]
-        public float cooldown = 3f;
+        [Tooltip("拉升之后多久才能再次俯冲。v0.9：3 → 2.5。预警时间（warnTime）和预判（bulletLead）没动：能不能躲掉的规则不变，只是来得勤一点、疼一点")]
+        public float cooldown = 2.5f;
 
         [Header("侦测（SPEC §7.4）")]
         public float visionRadius = 35f;
@@ -487,14 +488,15 @@ namespace FPSGan.Core
         public float aimTime = 0.6f;
         public int burstShots = 4;
         public float burstInterval = 0.12f;
-        public float bulletDamage = 6f;
+        [Tooltip("v0.9 试玩反馈「稍微强一些」：6 → 7（一轮 4 发从 24 到 28）。血量没动：60 是为了「未察觉时一枪暗杀」")]
+        public float bulletDamage = 7f;
         [Tooltip("比无人机的 60 慢一点：从 20 m 外打来要飞 0.4 s，横移躲得掉")]
         public float bulletSpeed = 50f;
         [Tooltip("对移动目标的预判程度。比无人机（0.3）高：它是平射，站在地面上瞄得更准")]
         [Range(0f, 1f)] public float bulletLead = 0.4f;
         public float aimErrorDeg = 1.5f;
-        [Tooltip("一轮点射打完到下一次开始瞄准的间隔（含换位）")]
-        public float burstCooldown = 1.6f;
+        [Tooltip("一轮点射打完到下一次开始瞄准的间隔（含换位）。v0.9：1.6 → 1.3")]
+        public float burstCooldown = 1.3f;
 
         [Header("受击")]
         [Tooltip("单次伤害达到这个值会打断瞄准 / 点射。玩家步枪 20 能打断，队友步枪 12 不能")]
@@ -784,10 +786,10 @@ namespace FPSGan.Core
         public float checkInterval = 2f;
         [Tooltip("补了一组散兵之后，至少隔这么久才补下一组。SPEC 没有这一条：只按「每 2 s 低于 Cap 就补」的话，杀得越快刷得越快，弹药撑不住")]
         public float groupCooldown = 12f;
-        [Tooltip("补散兵时选狗 / 枪兵 / 无人机的权重（无人机要 A 切断之后才有）")]
-        public float trickleDogWeight = 0.6f;
-        public float trickleGunnerWeight = 0.25f;
-        public float trickleDroneWeight = 0.15f;
+        [Tooltip("补散兵时选狗 / 枪兵 / 无人机的权重（无人机要 A 切断之后才有）。v0.9 试玩反馈「枪兵、无人机再多一些」：0.6 / 0.25 / 0.15 → 0.45 / 0.3 / 0.25")]
+        public float trickleDogWeight = 0.45f;
+        public float trickleGunnerWeight = 0.3f;
+        public float trickleDroneWeight = 0.25f;
 
         [Header("遭遇卡（SPEC §6.6）")]
         [Tooltip("牌组。卡的威胁点 = 狗 × 2 + 无人机 × 3 + 枪兵 × 3；要整张放得进「硬上限 − 场上已察觉的威胁点」才会被抽到")]
@@ -799,6 +801,10 @@ namespace FPSGan.Core
             new EncounterCard("pincer", "夹击", 3, 1, 0),
             new EncounterCard("suppress", "压制", 0, 1, 2),
             new EncounterCard("fire_team", "火力组", 2, 0, 2),
+            // v0.9 试玩反馈「枪兵、无人机再多一些」：三张以它们为主的卡
+            new EncounterCard("gun_line", "枪线", 0, 0, 3),
+            new EncounterCard("air_raid", "空袭", 0, 3, 0),
+            new EncounterCard("combined", "合围", 2, 1, 1),
             new EncounterCard("ambush", "暗伏", 4, 0, 0) { blackoutOnly = true, unaware = true },
         };
         [Tooltip("本局还没出现过的卡，权重乘这个数")]

@@ -140,6 +140,14 @@ MonoBehaviour:
     waypoints:
     - {x: -14, y: 0, z: 56}
     - {x: 14, y: 0, z: 56}
+  - label: BCAir
+    waypoints:
+    - {x: 36, y: 0, z: 12}
+    - {x: 50, y: 0, z: 28}
+  - label: WestAir
+    waypoints:
+    - {x: -24, y: 0, z: 24}
+    - {x: -24, y: 0, z: 48}
   gunnerPatrols:
   - label: AYardNorth
     waypoints:
@@ -153,6 +161,14 @@ MonoBehaviour:
     waypoints:
     - {x: -11, y: 0, z: 53}
     - {x: -11, y: 0, z: 65}
+  - label: ABRuin
+    waypoints:
+    - {x: 29.5, y: 0, z: -32}
+    - {x: 29.5, y: 0, z: -27}
+  - label: Warehouse
+    waypoints:
+    - {x: -15, y: 0, z: 27}
+    - {x: -15, y: 0, z: 34}
   elitePosts:
   - label: C
     position: {x: 0, y: 0, z: 72}
@@ -187,6 +203,12 @@ MonoBehaviour:
     position: {x: -10, y: 0, z: 68}
   - label: Yard
     position: {x: 16, y: 0, z: -47}
+  - label: Ruin
+    position: {x: 26, y: 0, z: -27}
+  - label: Warehouse
+    position: {x: -16.5, y: 0, z: 24}
+  - label: Pump
+    position: {x: 48.5, y: 0, z: 23}
   empPickups:
   - label: CEntrance
     position: {x: 4, y: 0, z: 44}
@@ -505,6 +527,221 @@ MonoBehaviour:
     kind: 2
     position: {x: 0, y: 0, z: 95.5}
     size: {x: 3, y: 1.1, z: 0.6}
+    yaw: 0
+  - label: WH_N
+    kind: 1
+    position: {x: -24, y: 0, z: 35}
+    size: {x: 12.5, y: 3.2, z: 0.5}
+    yaw: 0
+  - label: WH_W
+    kind: 1
+    position: {x: -30, y: 0, z: 30}
+    size: {x: 0.5, y: 3.2, z: 10}
+    yaw: 0
+  - label: WH_S1
+    kind: 1
+    position: {x: -27.75, y: 0, z: 25}
+    size: {x: 4.5, y: 3.2, z: 0.5}
+    yaw: 0
+  - label: WH_S2
+    kind: 1
+    position: {x: -20.25, y: 0, z: 25}
+    size: {x: 4.5, y: 3.2, z: 0.5}
+    yaw: 0
+  - label: WH_E1
+    kind: 1
+    position: {x: -18, y: 0, z: 26.75}
+    size: {x: 0.5, y: 3.2, z: 3.5}
+    yaw: 0
+  - label: WH_E2
+    kind: 1
+    position: {x: -18, y: 0, z: 33.25}
+    size: {x: 0.5, y: 3.2, z: 3.5}
+    yaw: 0
+  - label: WH_Roof
+    kind: 5
+    position: {x: -24, y: 3.2, z: 30}
+    size: {x: 13, y: 0.3, z: 11}
+    yaw: 0
+  - label: WH_Low
+    kind: 2
+    position: {x: -24, y: 0, z: 30}
+    size: {x: 3, y: 1.1, z: 0.6}
+    yaw: 0
+  - label: WH_Crate1
+    kind: 3
+    position: {x: -27, y: 0, z: 32.5}
+    size: {x: 1.4, y: 1.3, z: 1.4}
+    yaw: 0
+  - label: WH_Crate2
+    kind: 3
+    position: {x: -20.5, y: 0, z: 27.5}
+    size: {x: 1.3, y: 1.3, z: 1.3}
+    yaw: 0
+  - label: WH_Chimney
+    kind: 4
+    position: {x: -31.5, y: 0, z: 36.5}
+    size: {x: 1.6, y: 14, z: 1.6}
+    yaw: 0
+  - label: ABR_N1
+    kind: 1
+    position: {x: 25.5, y: 0, z: -25}
+    size: {x: 3, y: 3, z: 0.5}
+    yaw: 0
+  - label: ABR_N2
+    kind: 1
+    position: {x: 32.5, y: 0, z: -25}
+    size: {x: 3, y: 3, z: 0.5}
+    yaw: 0
+  - label: ABR_S1
+    kind: 1
+    position: {x: 26, y: 0, z: -34}
+    size: {x: 4, y: 3, z: 0.5}
+    yaw: 0
+  - label: ABR_S2
+    kind: 1
+    position: {x: 32.25, y: 0, z: -34}
+    size: {x: 3.5, y: 3, z: 0.5}
+    yaw: 0
+  - label: ABR_W
+    kind: 1
+    position: {x: 24, y: 0, z: -32}
+    size: {x: 0.5, y: 3, z: 4}
+    yaw: 0
+  - label: ABR_E
+    kind: 1
+    position: {x: 34, y: 0, z: -29.5}
+    size: {x: 0.5, y: 3, z: 9.5}
+    yaw: 0
+  - label: ABR_Roof
+    kind: 5
+    position: {x: 31.25, y: 3, z: -29.5}
+    size: {x: 6, y: 0.3, z: 9.5}
+    yaw: 0
+  - label: ABR_Low
+    kind: 2
+    position: {x: 27.5, y: 0, z: -29.5}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: ABR_Crate
+    kind: 3
+    position: {x: 32, y: 0, z: -32}
+    size: {x: 1.3, y: 1.3, z: 1.3}
+    yaw: 0
+  - label: ABR_Pylon
+    kind: 4
+    position: {x: 36, y: 0, z: -38}
+    size: {x: 1.2, y: 12, z: 1.2}
+    yaw: 0
+  - label: PH_N
+    kind: 1
+    position: {x: 54, y: 0, z: 24}
+    size: {x: 8.5, y: 3.2, z: 0.5}
+    yaw: 0
+  - label: PH_E
+    kind: 1
+    position: {x: 58, y: 0, z: 20}
+    size: {x: 0.5, y: 3.2, z: 8}
+    yaw: 0
+  - label: PH_S1
+    kind: 1
+    position: {x: 51.375, y: 0, z: 16}
+    size: {x: 2.75, y: 3.2, z: 0.5}
+    yaw: 0
+  - label: PH_S2
+    kind: 1
+    position: {x: 56.625, y: 0, z: 16}
+    size: {x: 2.75, y: 3.2, z: 0.5}
+    yaw: 0
+  - label: PH_W1
+    kind: 1
+    position: {x: 50, y: 0, z: 17.375}
+    size: {x: 0.5, y: 3.2, z: 2.75}
+    yaw: 0
+  - label: PH_W2
+    kind: 1
+    position: {x: 50, y: 0, z: 22.625}
+    size: {x: 0.5, y: 3.2, z: 2.75}
+    yaw: 0
+  - label: PH_Roof
+    kind: 5
+    position: {x: 54, y: 3.2, z: 20}
+    size: {x: 9, y: 0.3, z: 9}
+    yaw: 0
+  - label: PH_Machine
+    kind: 4
+    position: {x: 55.5, y: 0, z: 21.5}
+    size: {x: 2.5, y: 2, z: 2.5}
+    yaw: 0
+  - label: PH_Chimney
+    kind: 4
+    position: {x: 59.5, y: 0, z: 25.5}
+    size: {x: 1.4, y: 11, z: 1.4}
+    yaw: 0
+  - label: PH_Tank
+    kind: 4
+    position: {x: 44, y: 0, z: 14}
+    size: {x: 3.5, y: 2.8, z: 3.5}
+    yaw: 0
+  - label: SUB_N
+    kind: 1
+    position: {x: 27, y: 0, z: 50}
+    size: {x: 10.5, y: 3, z: 0.5}
+    yaw: 0
+  - label: SUB_E
+    kind: 1
+    position: {x: 32, y: 0, z: 45}
+    size: {x: 0.5, y: 3, z: 10}
+    yaw: 0
+  - label: SUB_S
+    kind: 1
+    position: {x: 29.5, y: 0, z: 40}
+    size: {x: 5, y: 3, z: 0.5}
+    yaw: 0
+  - label: SUB_WLow
+    kind: 2
+    position: {x: 22, y: 0, z: 46.5}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: SUB_Block1
+    kind: 4
+    position: {x: 29, y: 0, z: 47}
+    size: {x: 2.5, y: 2.2, z: 2.5}
+    yaw: 0
+  - label: SUB_Block2
+    kind: 4
+    position: {x: 29, y: 0, z: 43}
+    size: {x: 2.5, y: 2.2, z: 2.5}
+    yaw: 0
+  - label: SUB_Pylon
+    kind: 4
+    position: {x: 33.5, y: 0, z: 51.5}
+    size: {x: 1.2, y: 13, z: 1.2}
+    yaw: 0
+  - label: SP_ShedW
+    kind: 4
+    position: {x: -11, y: 0, z: -73}
+    size: {x: 4, y: 3, z: 5}
+    yaw: 0
+  - label: SP_ShedE
+    kind: 4
+    position: {x: 12, y: 0, z: -71}
+    size: {x: 5, y: 3, z: 3.5}
+    yaw: 0
+  - label: AB_Tank
+    kind: 4
+    position: {x: 43, y: 0, z: -7}
+    size: {x: 3.5, y: 2.6, z: 3.5}
+    yaw: 0
+  - label: AC_Gen
+    kind: 4
+    position: {x: 13, y: 0, z: 13}
+    size: {x: 3, y: 2.4, z: 4}
+    yaw: 0
+  - label: AC_TankW
+    kind: 4
+    position: {x: -14, y: 0, z: 12}
+    size: {x: 3.2, y: 2.6, z: 3.2}
     yaw: 0
   lights:
   - label: SpawnWarm

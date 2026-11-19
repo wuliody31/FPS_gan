@@ -132,6 +132,8 @@ namespace FPSGan.Core
                     case LevelConfig.ObstacleKind.Container: c = containerColors[i % containerColors.Length]; break;
                     case LevelConfig.ObstacleKind.Wall: c = new Color(0.36f, 0.36f, 0.38f); break;
                     case LevelConfig.ObstacleKind.LowCover: c = new Color(0.5f, 0.5f, 0.47f); break;
+                    case LevelConfig.ObstacleKind.Building: c = new Color(0.27f, 0.31f, 0.35f); break; // 设备 / 小屋：偏蓝的深灰，和墙分得开
+                    case LevelConfig.ObstacleKind.Roof: c = new Color(0.3f, 0.2f, 0.16f); break;       // 屋顶：锈红
                     default: c = new Color(0.45f, 0.34f, 0.2f); break;
                 }
 

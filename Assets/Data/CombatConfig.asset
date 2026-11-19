@@ -123,7 +123,7 @@ MonoBehaviour:
     weaveFrequency: 1.1
     weaveMinDist: 6
   drone:
-    maxHP: 40
+    maxHP: 50
     acceleration: 14
     minAltitude: 4
     patrolSpeed: 4
@@ -140,14 +140,14 @@ MonoBehaviour:
     warnTime: 0.6
     burstShots: 3
     burstInterval: 0.15
-    bulletDamage: 8
+    bulletDamage: 9
     bulletSpeed: 60
     bulletLead: 0.3
     aimErrorDeg: 0.8
     diveSpeed: 14
     strafeStopDistance: 10
     strafeAltitude: 4.5
-    cooldown: 3
+    cooldown: 2.5
     visionRadius: 35
     blackoutVisionRadius: 15
     visionHalfAngle: 55
@@ -248,11 +248,11 @@ MonoBehaviour:
     aimTime: 0.6
     burstShots: 4
     burstInterval: 0.12
-    bulletDamage: 6
+    bulletDamage: 7
     bulletSpeed: 50
     bulletLead: 0.4
     aimErrorDeg: 1.5
-    burstCooldown: 1.6
+    burstCooldown: 1.3
     staggerDamage: 18
     staggerTime: 0.35
     staggerImmunity: 2
@@ -380,9 +380,9 @@ MonoBehaviour:
     pauseSpawnsAtP: 0.8
     checkInterval: 2
     groupCooldown: 12
-    trickleDogWeight: 0.6
-    trickleGunnerWeight: 0.25
-    trickleDroneWeight: 0.15
+    trickleDogWeight: 0.45
+    trickleGunnerWeight: 0.3
+    trickleDroneWeight: 0.25
     cards:
     - id: dog_pack
       title: "\u72D7\u7FA4"
@@ -433,6 +433,27 @@ MonoBehaviour:
       gunners: 0
       blackoutOnly: 1
       unaware: 1
+    - id: gun_line
+      title: "\u67AA\u7EBF"
+      dogs: 0
+      drones: 0
+      gunners: 3
+      blackoutOnly: 0
+      unaware: 0
+    - id: air_raid
+      title: "\u7A7A\u88AD"
+      dogs: 0
+      drones: 3
+      gunners: 0
+      blackoutOnly: 0
+      unaware: 0
+    - id: combined
+      title: "\u5408\u56F4"
+      dogs: 2
+      drones: 1
+      gunners: 1
+      blackoutOnly: 0
+      unaware: 0
     unseenBonus: 1.5
     lowPressureBelow: 0.35
     bigCardThreat: 9

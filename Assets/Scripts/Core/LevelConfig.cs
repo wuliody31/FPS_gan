@@ -51,15 +51,20 @@ namespace FPSGan.Core
             public Vector3[] waypoints;
         }
 
-        public enum ObstacleKind { Container, Wall, LowCover, Crate }
+        // 新种类只能加在末尾：资产里存的是序号
+        public enum ObstacleKind { Container, Wall, LowCover, Crate, Building, Roof }
 
-        /// <summary>灰盒障碍物：一个盒子。挡子弹、挡视线、挖 NavMesh。</summary>
+        /// <summary>
+        /// 灰盒障碍物：一个盒子。挡子弹、挡视线、挖 NavMesh。
+        /// Building = 实心的设备 / 小屋 / 烟囱；Roof = 屋顶板（position.y 抬到墙顶，下面照常能走）。
+        /// 能进人的屋子顶面不要超过 CombatConfig.drone.minAltitude（4 m）：无人机不避障，只靠"飞得比掩体高"。
+        /// </summary>
         [Serializable]
         public struct ObstacleDef
         {
             public string label;
             public ObstacleKind kind;
-            [Tooltip("底面中心（y 一般为 0）")]
+            [Tooltip("底面中心（y 一般为 0；屋顶板填墙的高度）")]
             public Vector3 position;
             [Tooltip("x = 宽，y = 高，z = 长")]
             public Vector3 size;

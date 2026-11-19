@@ -86,6 +86,8 @@ public static class LevelData
         {
             P("A1", -5, -18), P("A2", 6, 2), P("A3", -8, 5),
             P("B1", 55, -15), P("C1", -10, 68), P("Yard", 16, -47),
+            // v0.9：新建筑旁边各一个——守在那里的枪兵可以用它炸
+            P("Ruin", 26, -27), P("Warehouse", -16.5f, 24), P("Pump", 48.5f, 23),
         };
 
         // EMP 固定拾取点（SPEC §7.6）：从 A 往 C 走的路上，进 C 区之前
@@ -126,6 +128,9 @@ public static class LevelData
             Route("AYardNorth", V(-5, -3), V(6, -3)),       // A 院内北侧，背靠北墙来回走
             Route("BInside", V(66, -15.5f), V(66, -25.5f)), // 配电室里，贴着东墙
             Route("CWest", V(-11, 53), V(-11, 65)),         // C 区西侧，集装箱内侧
+            // v0.9 试玩反馈"枪兵再多一些"：新建筑各有一名守卫。离出生点最近的那名在废墟里（56 m 外，枪兵的视觉距离是 30 m）
+            Route("ABRuin", V(29.5f, -32), V(29.5f, -27)),  // A → B 之间的废墟里，南北来回；从北面的缺口看得到 A → B 的路
+            Route("Warehouse", V(-15, 27), V(-15, 34)),     // 西仓库东门外，南北来回；往 C 走的人会进它的视野
         };
 
         // 悬停巡逻的无人机：一条路线一架（高度取 CombatConfig.drone.patrolHeight）。
@@ -134,6 +139,9 @@ public static class LevelData
         {
             Route("YardEastAir", V(24, -48), V(24, -8)),
             Route("CAir", V(-14, 56), V(14, 56)),           // C 区上空，横着扫过 relay C
+            // v0.9 试玩反馈"无人机再多一些"：两架都离 relay A 40 m 以上（A 的警报不会把它们引过去），离出生点 100 m 左右
+            Route("BCAir", V(36, 12), V(50, 28)),           // B ↔ C 通道上空，飞过泵房
+            Route("WestAir", V(-24, 24), V(-24, 48)),       // 西仓库上空，A → C 的西侧
         };
 
         // 精英的岗位（SPEC §4.1）：relay C 北侧 12 m，面朝 relay。小队进入 relay C 30 m 内它就启动，
@@ -153,6 +161,8 @@ public static class LevelData
         const LevelConfig.ObstacleKind W = LevelConfig.ObstacleKind.Wall;
         const LevelConfig.ObstacleKind L = LevelConfig.ObstacleKind.LowCover;
         const LevelConfig.ObstacleKind K = LevelConfig.ObstacleKind.Crate;
+        const LevelConfig.ObstacleKind B = LevelConfig.ObstacleKind.Building; // 实心的设备 / 小屋 / 烟囱
+        const LevelConfig.ObstacleKind R = LevelConfig.ObstacleKind.Roof;     // 屋顶板：底面抬到墙顶
 
         // ---- 堆场：出生点到 A 之间的三条通道，集装箱错开摆，留出换道的缺口 ----
         list.Add(Ob("YardStub", C, 0, -64, 2.5f, 2.6f, 6, 90));       // 挡住中通道的长视线：出生点看不到里面，里面也看不到出生点
@@ -233,6 +243,66 @@ public static class LevelData
         list.Add(Ob("X_LowE", L, 11, 90, 0.6f, 1.1f, 3));
         list.Add(Ob("X_LowN", L, 0, 95.5f, 3, 1.1f, 0.6f));
 
+        // ================= v0.9：建筑（试玩反馈"地图建筑物再多再丰富一些"）=================
+        // 规矩：能进人的屋子墙高 3.2 m、屋顶顶面 3.5 m——低于无人机的最低飞行高度（4 m），它不会穿墙；
+        // 屋顶挡得住无人机的子弹，所以屋里是躲无人机的地方。门洞至少 2.5 m 宽。高过 4 m 的只有几根细烟囱 / 铁塔（当地标用）。
+        // 都不在主路正中：贴着 A → B、A → C、B ↔ C 三条路的侧面，给交火提供侧翼和室内。
+
+        // ---- 西仓库（A → C 的西侧，带屋顶）：12 × 10 m，东门对着主路，南门对着 A 区 ----
+        list.Add(Ob("WH_N", W, -24, 35, 12.5f, 3.2f, 0.5f));
+        list.Add(Ob("WH_W", W, -30, 30, 0.5f, 3.2f, 10));
+        list.Add(Ob("WH_S1", W, -27.75f, 25, 4.5f, 3.2f, 0.5f));
+        list.Add(Ob("WH_S2", W, -20.25f, 25, 4.5f, 3.2f, 0.5f));      // 南门 x −25.5..−22.5
+        list.Add(Ob("WH_E1", W, -18, 26.75f, 0.5f, 3.2f, 3.5f));
+        list.Add(Ob("WH_E2", W, -18, 33.25f, 0.5f, 3.2f, 3.5f));      // 东门 z 28.5..31.5
+        list.Add(ObY("WH_Roof", R, -24, 3.2f, 30, 13, 0.3f, 11));
+        list.Add(Ob("WH_Low", L, -24, 30, 3, 1.1f, 0.6f));
+        list.Add(Ob("WH_Crate1", K, -27, 32.5f, 1.4f, 1.3f, 1.4f));
+        list.Add(Ob("WH_Crate2", K, -20.5f, 27.5f, 1.3f, 1.3f, 1.3f));
+        list.Add(Ob("WH_Chimney", B, -31.5f, 36.5f, 1.6f, 14, 1.6f));
+
+        // ---- A → B 之间的废墟（半边屋顶）：10 × 9 m，北墙塌了一个 4 m 的口子，西墙塌了一半，南面一个门 ----
+        list.Add(Ob("ABR_N1", W, 25.5f, -25, 3, 3, 0.5f));
+        list.Add(Ob("ABR_N2", W, 32.5f, -25, 3, 3, 0.5f));
+        list.Add(Ob("ABR_S1", W, 26, -34, 4, 3, 0.5f));
+        list.Add(Ob("ABR_S2", W, 32.25f, -34, 3.5f, 3, 0.5f));        // 南门 x 28..30.5
+        list.Add(Ob("ABR_W", W, 24, -32, 0.5f, 3, 4));                // 西墙只剩南半截
+        list.Add(Ob("ABR_E", W, 34, -29.5f, 0.5f, 3, 9.5f));
+        list.Add(ObY("ABR_Roof", R, 31.25f, 3, -29.5f, 6, 0.3f, 9.5f)); // 只剩东半边
+        list.Add(Ob("ABR_Low", L, 27.5f, -29.5f, 0.6f, 1.1f, 3));
+        list.Add(Ob("ABR_Crate", K, 32, -32, 1.3f, 1.3f, 1.3f));
+        list.Add(Ob("ABR_Pylon", B, 36, -38, 1.2f, 12, 1.2f));
+
+        // ---- 泵房（B ↔ C 通道东侧，带屋顶）：8 × 8 m，南门、西门，屋里一台机器 ----
+        list.Add(Ob("PH_N", W, 54, 24, 8.5f, 3.2f, 0.5f));
+        list.Add(Ob("PH_E", W, 58, 20, 0.5f, 3.2f, 8));
+        list.Add(Ob("PH_S1", W, 51.375f, 16, 2.75f, 3.2f, 0.5f));
+        list.Add(Ob("PH_S2", W, 56.625f, 16, 2.75f, 3.2f, 0.5f));     // 南门 x 52.75..55.25
+        list.Add(Ob("PH_W1", W, 50, 17.375f, 0.5f, 3.2f, 2.75f));
+        list.Add(Ob("PH_W2", W, 50, 22.625f, 0.5f, 3.2f, 2.75f));     // 西门 z 18.75..21.25
+        list.Add(ObY("PH_Roof", R, 54, 3.2f, 20, 9, 0.3f, 9));
+        list.Add(Ob("PH_Machine", B, 55.5f, 21.5f, 2.5f, 2, 2.5f));
+        list.Add(Ob("PH_Chimney", B, 59.5f, 25.5f, 1.4f, 11, 1.4f));
+        list.Add(Ob("PH_Tank", B, 44, 14, 3.5f, 2.8f, 3.5f));         // 泵房西南的储罐：通道上的一块硬掩体
+
+        // ---- 变电站废墟（C 区东南，没有屋顶）：北墙、东墙完整，南墙半截，西面只剩一段矮墙；里面两台变压器 ----
+        list.Add(Ob("SUB_N", W, 27, 50, 10.5f, 3, 0.5f));
+        list.Add(Ob("SUB_E", W, 32, 45, 0.5f, 3, 10));
+        list.Add(Ob("SUB_S", W, 29.5f, 40, 5, 3, 0.5f));
+        list.Add(Ob("SUB_WLow", L, 22, 46.5f, 0.6f, 1.1f, 3));
+        list.Add(Ob("SUB_Block1", B, 29, 47, 2.5f, 2.2f, 2.5f));
+        list.Add(Ob("SUB_Block2", B, 29, 43, 2.5f, 2.2f, 2.5f));
+        list.Add(Ob("SUB_Pylon", B, 33.5f, 51.5f, 1.2f, 13, 1.2f));
+
+        // ---- 出生点两侧的小屋：潜行开场多两块能躲的地方（离小队出生的位置 9 m 以上）----
+        list.Add(Ob("SP_ShedW", B, -11, -73, 4, 3, 5));
+        list.Add(Ob("SP_ShedE", B, 12, -71, 5, 3, 3.5f));
+
+        // ---- 开阔地上的设备：三条路各一块，实心、齐胸以上 ----
+        list.Add(Ob("AB_Tank", B, 43, -7, 3.5f, 2.6f, 3.5f));         // A → B，配电室西北
+        list.Add(Ob("AC_Gen", B, 13, 13, 3, 2.4f, 4));                // A → C 主路东侧
+        list.Add(Ob("AC_TankW", B, -14, 12, 3.2f, 2.6f, 3.2f));       // A → C 主路西侧
+
         return list.ToArray();
     }
 
@@ -250,6 +320,11 @@ public static class LevelData
     static LevelConfig.ObstacleDef Ob(string label, LevelConfig.ObstacleKind kind, float x, float z,
         float width, float height, float length, float yaw = 0f) =>
         new LevelConfig.ObstacleDef { label = label, kind = kind, position = new Vector3(x, 0f, z), size = new Vector3(width, height, length), yaw = yaw };
+
+    /// <summary>底面不在地上的盒子（屋顶板）：y = 底面的高度。</summary>
+    static LevelConfig.ObstacleDef ObY(string label, LevelConfig.ObstacleKind kind, float x, float y, float z,
+        float width, float height, float length) =>
+        new LevelConfig.ObstacleDef { label = label, kind = kind, position = new Vector3(x, y, z), size = new Vector3(width, height, length) };
 }
 
 public static class Scaffold

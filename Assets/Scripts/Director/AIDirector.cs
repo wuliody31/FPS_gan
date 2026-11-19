@@ -563,7 +563,7 @@ namespace FPSGan.Director
 
         // ---------- 散兵 ----------
 
-        /// <summary>场上已察觉的威胁点低于 Cap 就补一小组：狗 2–3 只，或者枪兵 / 无人机 1–2 个。</summary>
+        /// <summary>场上已察觉的威胁点低于 Cap 就补一小组：狗 2–3 只，或者枪兵 / 无人机 2 个。</summary>
         void TickTrickle(GameState gs)
         {
             if (!trickleEnabled || Time.time < nextGroupTime) return;
@@ -579,8 +579,9 @@ namespace FPSGan.Director
             // (种类, 一组最少几个, 最多几个, 权重)
             var options = new List<(int kind, int min, int max, float weight)>();
             if (room >= A.dogThreat * 2) options.Add((Dog, 2, 3, T.trickleDogWeight));
-            if (room >= A.gunnerThreat) options.Add((Gunner, 1, 2, T.trickleGunnerWeight));
-            if (gs.Alert && room >= A.droneThreat) options.Add((Drone, 1, 2, T.trickleDroneWeight));
+            // 枪兵 / 无人机一组 2 个（v0.9 试玩反馈「再多一些」；原来是 1–2 个）。预算只放得下 1 个时还是只来 1 个
+            if (room >= A.gunnerThreat) options.Add((Gunner, 2, 2, T.trickleGunnerWeight));
+            if (gs.Alert && room >= A.droneThreat) options.Add((Drone, 2, 2, T.trickleDroneWeight));
             float total = 0f;
             foreach (var o in options) total += Mathf.Max(0f, o.weight);
             if (options.Count == 0 || total <= 0f) return;
