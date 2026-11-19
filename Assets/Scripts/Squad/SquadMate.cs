@@ -393,7 +393,10 @@ namespace FPSGan.Squad
             if (!hasTarget)
             {
                 State = mode == MateState.Protect ? MateState.Protect : MateState.Follow;
-                if (!TickEliteSpacing(Leader.position, leash)) TickFormation(leaderDist, leash);
+                if (TickEliteSpacing(Leader.position, leash)) return;
+                // 精英在场时不回到队长身后那两个挨着的位置：散开着等
+                if (EliteAI.Engaged != null) agent.isStopped = true;
+                else TickFormation(leaderDist, leash);
                 return;
             }
 
@@ -460,6 +463,20 @@ namespace FPSGan.Squad
                     return true;
                 }
             }
+
+            // 散开：迫击炮的圈半径 4 m，三个人挤在一起一发炸一片。和队长、和另一名队友都隔开 eliteSpread
+            Vector3 crowd = CrowdPush();
+            if (crowd.sqrMagnitude > 0.01f)
+            {
+                Vector3 apart = Leashed(transform.position + crowd.normalized * 3f, anchor, leash);
+                if (Flat(apart, transform.position) > 0.8f)
+                {
+                    agent.isStopped = false;
+                    agent.SetDestination(apart);
+                    return true;
+                }
+            }
+
             if (!tooClose && (Gone(Target) || Target.Kind != "elite")) return false;
 
             if (Time.time >= shuffleAt)
@@ -476,6 +493,27 @@ namespace FPSGan.Squad
             }
             MoveTo(shuffleGoal);
             return true;
+        }
+
+        /// <summary>离队长或者另一名站着的队友不到 eliteSpread：给出一个把自己推开的方向（没挤着就是零）。</summary>
+        Vector3 CrowdPush()
+        {
+            Vector3 push = Vector3.zero;
+            AddPush(ref push, Leader.position);
+            foreach (var m in All)
+                if (m != null && m != this && m.isActiveAndEnabled && !m.health.IsOut) AddPush(ref push, m.transform.position);
+            return push;
+        }
+
+        void AddPush(ref Vector3 push, Vector3 other)
+        {
+            Vector3 from = transform.position - other;
+            from.y = 0f;
+            float gap = from.magnitude;
+            if (gap >= S.eliteSpread) return;
+            // 正好叠在一起时没有方向可言：两个人各往一边
+            Vector3 dir = gap > 0.2f ? from / gap : Leader.right * shuffleSign;
+            push += dir * (S.eliteSpread - gap);
         }
 
         /// <summary>把 p 拉回以 anchor 为圆心、leash 为半径的圈里（留 0.8 m 的余量）。</summary>

@@ -324,23 +324,28 @@ namespace FPSGan.Gameplay
 
         void OnTracer(Vector3 from, Vector3 to)
         {
+            // 强力武器：曳光更粗、留得更久，闪光更大，震得更厉害（按它的 kick）
+            float kick = weapon != null ? Mathf.Max(0.5f, weapon.KickScale) : 1f;
+            float width = weapon != null ? weapon.TracerWidth : 0.02f;
             var line = GetTracerLine();
+            line.startWidth = width;
+            line.endWidth = width * 0.4f;
             line.SetPosition(0, from);
             line.SetPosition(1, to);
             line.enabled = true;
-            tracers.Add(new TracerShot { line = line, endTime = Time.time + tracerLife });
+            tracers.Add(new TracerShot { line = line, endTime = Time.time + tracerLife * (width > 0.05f ? 3f : 1f) });
 
-            ShowMuzzleFlash(from, to - from, F.muzzleFlashLife);
-            AddTrauma(F.fireShake, F.fireShakeCap);
+            ShowMuzzleFlash(from, to - from, F.muzzleFlashLife, Mathf.Lerp(1f, 1.7f, Mathf.InverseLerp(1f, 3f, kick)));
+            AddTrauma(F.fireShake * kick, Mathf.Min(0.9f, F.fireShakeCap * Mathf.Max(1f, kick)));
         }
 
-        void ShowMuzzleFlash(Vector3 from, Vector3 dir, float life)
+        void ShowMuzzleFlash(Vector3 from, Vector3 dir, float life, float scale = 1f)
         {
             if (dir.sqrMagnitude < 0.0001f) dir = Vector3.forward;
             dir.Normalize();
             muzzleFlash.position = from;
             muzzleFlash.rotation = Quaternion.LookRotation(dir) * Quaternion.Euler(0f, 0f, Random.Range(0f, 90f));
-            muzzleFlash.localScale = Vector3.one * (F.muzzleFlashSize * Random.Range(0.75f, 1.25f));
+            muzzleFlash.localScale = Vector3.one * (F.muzzleFlashSize * scale * Random.Range(0.75f, 1.25f));
             muzzleFlash.gameObject.SetActive(true);
             muzzleFlashUntil = Time.time + life;
 

@@ -111,6 +111,7 @@ namespace FPSGan.Dev
             if (Want("sense")) yield return SenseProbe();
             if (Want("weapon")) yield return WeaponProbe();
             if (Want("feel")) yield return FeelProbe();
+            if (Want("airdrop")) yield return AirdropProbe();
             if (Want("dog")) yield return DogProbe();
             if (Want("dodge")) yield return DodgeProbe();
             if (Want("relay")) yield return RelayProbe();
@@ -1102,6 +1103,150 @@ namespace FPSGan.Dev
             yield return new WaitForSeconds(0.8f);
         }
 
+        // ---------- 4c. 空投与强力武器（v0.9.2）----------
+
+        /// <summary>
+        /// A 投一个箱子：下落时拿不了，落地后走到跟前自动到手——第一把（重机枪），直接换上；步枪的弹匣和备弹不动。
+        /// B 重机枪：伤害、射速；打精英正面时护甲只挡一半；换回步枪 / 再换过去；打完自动回到步枪。
+        /// C 第二个箱子是磁轨炮：一发打穿排成一条线的两只狗；打精英正面是全额。
+        /// D 三个 relay 各找一次落点：都在露天、能走到的地方（自检开着时切 relay 不会自动投，所以这里直接问落点）。
+        /// </summary>
+        IEnumerator AirdropProbe()
+        {
+            var service = AirDropService.Instance;
+            if (service == null) { Log("airdrop: no AirDropService (RuntimeServices should have created it)"); yield break; }
+            var A = weapon.config != null ? weapon.config.airdrop : AirdropTuning.Default;
+            if (A.weapons == null || A.weapons.Length < 2) { Log("airdrop: needs at least 2 weapons in CombatConfig.airdrop.weapons"); yield break; }
+            PowerWeapon first = A.weapons[service.Dropped % A.weapons.Length], second = A.weapons[(service.Dropped + 1) % A.weapons.Length];
+
+            ClearEnemies();
+            MateActive(false);
+            Vector3 pp = Ground(100f, -100f);
+            PlacePlayer(pp, pp + Vector3.forward);
+            playerHP.ResetHP();
+            weapon.RefillAll();
+            yield return null;
+            int mag0 = weapon.MagAmmo, reserve0 = weapon.Reserve;
+
+            // A
+            Vector3 dropAt = Ground(100f, -92f);
+            var drop = service.DropAt(dropAt);
+            float called = Time.time;
+            PlacePlayer(pp, dropAt);                           // 先从 8 m 外看一眼：光柱、下落中的箱子、HUD 的标记
+            yield return new WaitForSeconds(A.fallSeconds * 0.45f);
+            Shot("selftest_airdrop.png");
+            yield return new WaitForSeconds(0.3f);
+            PlacePlayer(dropAt, dropAt + Vector3.forward);     // 再站到光柱底下等
+            yield return new WaitForSeconds(0.3f);
+            bool takenWhileFalling = drop == null || drop.Used || weapon.HasPower;
+            float t0 = Time.time;
+            while (Time.time - t0 < A.fallSeconds + 2f && !weapon.HasPower) yield return null;
+            float gotAfter = Time.time - called;
+            Log($"airdrop A: crate falling over the player's head: takenWhileFalling={takenWhileFalling}; in hand after {gotAfter:F1} s: {weapon.PowerId} x{weapon.PowerAmmo} using={weapon.UsingPower} " +
+                $"rifle mag {mag0}->{weapon.MagAmmo} reserve {reserve0}->{weapon.Reserve} cratesLeft={AirDrop.All.Count} " +
+                $"(expect False; ~{A.fallSeconds:F1} s: {first.id} x{first.ammo} True, rifle untouched, 0)");
+
+            // B
+            PlacePlayer(pp, pp + Vector3.forward);
+            var dummy = Spawn(Ground(100f, -88f), Vector3.forward);
+            var dummyHP = dummy.GetComponent<Health>();
+            dummyHP.maxHP = 1000f;
+            dummyHP.ResetHP();
+            dummy.ForceAware(playerHP, "test");            // 已察觉：没有暗杀 ×3
+            dummy.OnEmp(dummy.transform.position);         // 瘫痪：站着不动
+            yield return new WaitForSeconds(A.switchTime + 0.1f);
+            Shot("selftest_airdrop_lmg.png");                  // 手里是重机枪时的 HUD 和枪模
+            yield return null;
+            int ammoB0 = weapon.PowerAmmo;
+            float tB = Time.time;
+            int shotsB = 0;
+            while (shotsB < 10 && Time.time - tB < 3f)
+            {
+                if (weapon.FireAt(Center(dummy))) shotsB++;
+                yield return null;
+            }
+            float took = Time.time - tB;
+            float perShot = (1000f - dummyHP.currentHP) / Mathf.Max(1, shotsB);
+            ClearEnemies();
+            var boss = SpawnElite(Ground(100f, -70f), Vector3.back, Ground(100f, -70f));
+            boss.DebugAbilities(false, false, false, false);
+            yield return new WaitForSeconds(0.4f);
+            boss.DebugDelaySummon(999f);
+            boss.DebugChargeNow();                         // 冲撞关着：只是把迫击炮往后推
+            float bossHP0 = boss.Health.currentHP;
+            yield return new WaitForSeconds(0.1f);
+            weapon.FireAt(boss.AimPoint);
+            float onArmor = bossHP0 - boss.Health.currentHP;
+            bool toRifle = weapon.Select(false);
+            yield return new WaitForSeconds(A.switchTime + 0.1f);
+            bossHP0 = boss.Health.currentHP;
+            int magB = weapon.MagAmmo;
+            weapon.FireAt(boss.AimPoint);
+            float rifleOnArmor = bossHP0 - boss.Health.currentHP;
+            bool rifleUsedMag = weapon.MagAmmo == magB - 1;
+            bool back = weapon.Select(true);
+            string holding = weapon.PowerId;
+            int firstLeft = weapon.PowerAmmo;
+            Log($"airdrop B: {first.id}: 10 shots in {took:F2} s, {perShot:F0} per shot, ammo {ammoB0}->{ammoB0 - shotsB}; on the elite's armour {onArmor:F1}; switch to the rifle={toRifle}: {rifleOnArmor:F1} on armour, usesItsOwnMag={rifleUsedMag}; " +
+                $"switch back={back} holding={holding} " +
+                $"(expect ~{9f * 60f / first.roundsPerMinute:F2} s, {first.damage:F0}, -10; {first.damage * Mathf.Lerp(E.armorMultiplier, 1f, first.armorPierce):F1}; True: {P.rifleDamage * E.armorMultiplier:F1}, True; True {first.id})");
+
+            // C
+            var drop2 = service.DropAt(pp);
+            t0 = Time.time;
+            while (Time.time - t0 < A.fallSeconds + 2f && drop2 != null && !drop2.Used) yield return null; // 手里已经有第一把了，不能拿 HasPower 当"拿到了"
+            yield return new WaitForSeconds(A.switchTime + 0.1f);
+            string heldNow = $"{weapon.PowerId} in slot {weapon.HeldSlot}, the first one still has {weapon.SlotAmmo(0)} rounds";
+            bossHP0 = boss.Health.currentHP;
+            weapon.FireAt(boss.AimPoint);
+            float railOnArmor = bossHP0 - boss.Health.currentHP;
+            ClearEnemies();
+            yield return null;
+            // 两只狗前后排在 20 m 和 22 m 外：从眼睛的高度瞄前面那只的中心，弹道到后面那只时还在它身体里
+            var d1 = Spawn(Ground(100f, -80f), Vector3.forward);
+            var d2 = Spawn(Ground(100f, -78f), Vector3.forward);
+            d1.ForceAware(playerHP, "test");
+            d2.ForceAware(playerHP, "test");
+            d1.OnEmp(d1.transform.position);
+            d2.OnEmp(d2.transform.position);
+            yield return new WaitForSeconds(60f / second.roundsPerMinute + 0.1f);
+            int ammoC0 = weapon.PowerAmmo;
+            bool firedC = weapon.FireAt(Center(d1));
+            yield return null;
+            yield return null;
+            int ammoC1 = weapon.PowerAmmo;
+            // 把手里这把打到最后一发：打完自动回到步枪，但另一把还在，按键能换过去
+            weapon.DebugSetPowerAmmo(1);
+            yield return new WaitForSeconds(60f / second.roundsPerMinute + 0.1f);
+            weapon.FireAt(pp + Vector3.forward * 5f + Vector3.up * 30f);
+            yield return null;
+            bool usingAfter = weapon.UsingPower, hasAfter = weapon.HasPower;
+            bool reselect = weapon.Select(true);
+            Log($"airdrop C: second crate (taken={(drop2 == null || drop2.Used)}): {heldNow}; on the elite's armour {railOnArmor:F0}; one shot along two dogs in a line: fired={firedC} " +
+                $"dog1Dead={!d1.IsAlive} dog2Dead={!d2.IsAlive} ammo {ammoC0}->{ammoC1}; its last round fired: using={usingAfter} hasPower={hasAfter}, switch to what is left={reselect} -> {weapon.PowerId} " +
+                $"(expect True: {second.id} in slot 1, {firstLeft} = picking up another gun does not throw the first one away; {second.damage:F0} = armour ignored; True True True, -1; False True, True -> {first.id})");
+            ClearEnemies();
+            weapon.DebugClearPower();
+
+            // D
+            string points = "";
+            bool allFound = true;
+            foreach (var id in new[] { "A", "B", "C" })
+            {
+                var relay = RelayObjective.All.FirstOrDefault(r => r.relayId == id);
+                if (relay == null) continue;
+                PlacePlayer(Ground(relay.transform.position.x, relay.transform.position.z - 2f), relay.transform.position);
+                yield return null;
+                bool found = service.TryFindDropPoint(relay.transform.position, out var p);
+                allFound &= found;
+                bool openSky = !Physics.Raycast(p + Vector3.up * 0.3f, Vector3.up, 60f, ~0, QueryTriggerInteraction.Ignore);
+                points += $"{id}: found={found} {FlatDist(p, relay.transform.position):F0} m from the relay, openSky={openSky}; ";
+            }
+            PlacePlayer(pp, pp + Vector3.forward);
+            Log($"airdrop D: drop points with the player standing at each relay: {points}hasPowerAfterProbe={weapon.HasPower} " +
+                $"(expect every found=True, {A.dropMinDistance:F0}-{A.dropMaxDistance + 1.5f:F0} m, openSky=True; False)");
+        }
+
         // ---------- 8. 队友 ----------
 
         IEnumerator SquadProbe()
@@ -1542,12 +1687,15 @@ namespace FPSGan.Dev
             lastAt[1] = support.transform.position;
             walked[0] = walked[1] = 0f;
             bool bothOnBoss = false;
-            float closestToBoss = float.MaxValue, widest = 0f;
+            float closestToBoss = float.MaxValue, widest = 0f, tightest = float.MaxValue;
             until = Time.time + 3.5f;
             while (Time.time < until)
             {
                 yield return null;
                 if (ReferenceEquals(mate.Target, boss) && ReferenceEquals(support.Target, boss)) bothOnBoss = true;
+                if (until - Time.time < 1.5f) // 给他们 2 s 散开，之后看三个人之间最近的距离
+                    tightest = Mathf.Min(tightest, Mathf.Min(FlatDist(mate.transform.position, support.transform.position),
+                        Mathf.Min(FlatDist(mate.transform.position, player.transform.position), FlatDist(support.transform.position, player.transform.position))));
                 for (int i = 0; i < 2; i++)
                 {
                     walked[i] += FlatDist(pair[i].transform.position, lastAt[i]);
@@ -1559,7 +1707,7 @@ namespace FPSGan.Dev
             string protectLine = $"an active elite and one aware dog 11 m from the leader: framesAimedAtTheElite={framesOnBoss} shots at the dog +{shotsAtAdd} (hp 600->{addLeft:F0}) eliteUntouched={bossUntouched} " +
                 $"farthest from the leader {farthest:F1} m; the dog dies: next 1.5 s shots +{shotsNoAdds} states={protectStates} eliteUntouched={bossStillUntouched}; " +
                 $"order follow: bothOnTheElite={bothOnBoss} eliteHP {bossHP0:F0}->{boss.Health.currentHP:F0}, in 3.5 s assault walked {walked[0]:F1} m, support {walked[1]:F1} m, " +
-                $"closest to the elite {closestToBoss:F1} m, farthest from the leader {widest:F1} m";
+                $"closest to the elite {closestToBoss:F1} m, farthest from the leader {widest:F1} m, tightest gap between the three squad members {tightest:F1} m";
             ClearEnemies();
             SquadOrders.Follow();
             playerHP.ResetHP(); mateHP.ResetHP(); supportHP.ResetHP();
@@ -1639,7 +1787,7 @@ namespace FPSGan.Dev
             Log($"command H: follow radius: {followLine} (expect ~10.0 m; both <= {SQ.followRadius + 0.5f:F1} = they stay inside the follow radius while fighting, shots > 0. " +
                 $"before v0.9.2 they stood their ground until the leader was 14 m away: ~12 m)");
             Log($"command I: protect: {protectLine} (expect 0 frames, shots > 0 and the dog's hp drops, True, <= {SQ.protectRadius + 0.5f:F1}; +0 Protect,Protect True = with no small enemies left they hold fire; " +
-                $"True and the elite's hp drops; both walked > 2 m = they keep shifting sideways instead of standing still, >= {SQ.eliteKeepAway - 0.5f:F1}, <= {SQ.followRadius + 0.5f:F1})");
+                $"True and the elite's hp drops; both walked > 2 m = they keep shifting sideways instead of standing still, >= {SQ.eliteKeepAway - 0.5f:F1}, <= {SQ.followRadius + 0.5f:F1}, >= {SQ.eliteSpread - 0.8f:F1} = spread out so one mortar ring cannot catch two of them)");
             Log($"command J: {bossLine} (expect True, 8 shots, at most 2 hits and <= {2f * E.cannonDamage:F0} hp lost = the mate being aimed at strafes out of the burst; that mate walked > 3 m. " +
                 $"before v0.9.2: 0.0 m walked, 7-8 hits)");
 
@@ -1865,7 +2013,7 @@ namespace FPSGan.Dev
             float dist = Vector3.Distance(mate.transform.position, c.transform.position);
             Log($"redeploy: mateDead={dead} squadMembers={membersWhileDead}; after cutting C: hp={mh.currentHP} squadMembers={SquadRegistry.Members.Count} " +
                 $"distToRelayC={dist:F1} m state={mate.State} order Assist({assistOrdered})->{SquadOrders.Current} " +
-                $"(expect True, 1; {M.maxHP * M.redeployHealthFraction:F0}, 2, < 6, Follow, Assist(True)->Follow)");
+                $"(expect True, 1; {M.maxHP * M.redeployHealthFraction:F0}, 2, < 6, Rally = redeployed more than {SqT.followRadius:F0} m from the leader, on his way back, Assist(True)->Follow)");
         }
 
         // ---------- 9. 爆炸油桶 ----------

@@ -24,6 +24,7 @@ namespace FPSGan.Core
         public AlarmTuning alarm = new AlarmTuning();
         public DirectorTuning director = new DirectorTuning();
         public FeelTuning feel = new FeelTuning();
+        public AirdropTuning airdrop = new AirdropTuning();
     }
 
     /// <summary>玩家（SPEC §5.1、§7.5）。</summary>
@@ -618,6 +619,8 @@ namespace FPSGan.Core
         public float protectRadius = 11f;
         [Tooltip("离已经启动的精英至少这么远（它的震地半径是 7）。比这近就往外退，退的方向不出当前指令允许的范围")]
         public float eliteKeepAway = 10f;
+        [Tooltip("精英在场时，队友和队长、和另一名队友至少隔这么远。迫击炮的圈半径是 4 m：挤在一起一发炸一片（bot 一局里小队挨了 10 发）。要小于 followRadius")]
+        public float eliteSpread = 5f;
         [Tooltip("正在打精英、又没有别的理由要走动时，每隔这么久横着挪一次位（3 m 左右）：不站桩，两个人慢慢分到它两侧")]
         public float eliteShuffleEvery = 1.6f;
 
@@ -904,5 +907,56 @@ namespace FPSGan.Core
         public int impactSparks = 5;
         [Tooltip("被打中的敌人身体闪白多久（之前 0.06）")]
         public float hitFlashTime = 0.09f;
+    }
+
+    /// <summary>空投送来的强力武器（v0.9.2）。没有弹匣、不用换弹，打完就没了；按 1 / 2 在步枪和它之间切换。</summary>
+    [Serializable]
+    public class PowerWeapon
+    {
+        public string id = "lmg";
+        [Tooltip("HUD 上显示的名字")]
+        public string title = "重机枪";
+        public float damage = 26f;
+        public float roundsPerMinute = 900f;
+        [Tooltip("一共多少发。打完自动换回步枪")]
+        public int ammo = 150;
+        [Tooltip("腰射站定的散布（度）。开镜 / 移动 / 蹲 / 连射的倍率和步枪一样")]
+        public float spreadDeg = 1.6f;
+        [Tooltip("破甲：0 = 和步枪一样吃护甲的减伤，1 = 完全无视护甲（打精英正面也是全额）。只抬高小于 1 的倍率；暗杀、打翻、散热口这些加成不变")]
+        [Range(0f, 1f)] public float armorPierce = 0.5f;
+        [Tooltip("贯穿：一发打穿一条线上所有的敌人，打到墙为止")]
+        public bool pierce;
+        [Tooltip("后坐力和镜头震动相对步枪的倍数")]
+        public float kick = 1f;
+        [Tooltip("曳光的粗细（米）。步枪是 0.02")]
+        public float tracerWidth = 0.03f;
+        [Tooltip("拿着它的时候枪管粗细的倍数、枪身发什么颜色的微光（占位：靠这两样认出手里是哪把枪）")]
+        public float barrelThickness = 1.8f;
+        public Color glow = new Color(0.35f, 0.16f, 0.03f);
+    }
+
+    /// <summary>空投（SPEC §5.6；v0.9.2 按试玩反馈"增加空投提供更强力武器"实装）。</summary>
+    [Serializable]
+    public class AirdropTuning
+    {
+        public static readonly AirdropTuning Default = new AirdropTuning();
+
+        [Tooltip("每切断一个 relay，过这么久空投一个箱子")]
+        public float delayAfterCut = 6f;
+        [Tooltip("箱子从天上落到地面用多久。这段时间光柱已经亮着，但还拿不了")]
+        public float fallSeconds = 4f;
+        [Tooltip("落点在刚切断的 relay 周围这个距离范围里找：露天、在能走的地面上、从玩家那里走得到；取离玩家最近的一个")]
+        public float dropMinDistance = 6f;
+        public float dropMaxDistance = 18f;
+        [Tooltip("玩家走到这么近就自动拿走（队友不捡）")]
+        public float pickupRadius = 2f;
+        [Tooltip("按 1 / 2 切换武器之后过这么久才能开火")]
+        public float switchTime = 0.35f;
+        [Tooltip("空投里的武器：第一次空投给第一把，第二次给第二把，轮着来")]
+        public PowerWeapon[] weapons =
+        {
+            new PowerWeapon { id = "lmg", title = "重机枪", damage = 26f, roundsPerMinute = 900f, ammo = 150, spreadDeg = 1.6f, armorPierce = 0.5f, pierce = false, kick = 0.9f, tracerWidth = 0.03f, barrelThickness = 2.2f, glow = new Color(0.35f, 0.16f, 0.03f) },
+            new PowerWeapon { id = "rail", title = "磁轨炮", damage = 240f, roundsPerMinute = 50f, ammo = 8, spreadDeg = 0.15f, armorPierce = 1f, pierce = true, kick = 3f, tracerWidth = 0.09f, barrelThickness = 1.5f, glow = new Color(0.04f, 0.3f, 0.4f) },
+        };
     }
 }

@@ -101,6 +101,8 @@ namespace FPSGan
         StimPack stim;
         RelayObjective current;
         SupplyCrate crateGoal;
+        AirDrop dropGoal;
+        const float AirdropFetchRange = 60f;
         NavMeshPath path;
         int cornerIndex;
         float repathTimer;
@@ -257,6 +259,8 @@ namespace FPSGan
             EliteAI.Died += e => eliteOutcome = "killed";
             EliteAI.Left += e => eliteOutcome = "retreated";
             SupplyCrate.Opened += c => cratesOpened++;
+            AirDrop.Called += d => Log($"[AIRDROP] falling: {d.Payload.id}, {FlatDistance(player.transform.position, d.GroundPoint):F0} m from the bot");
+            AirDrop.Taken += d => Log($"[AIRDROP] taken: {d.Payload.id} x{d.Payload.ammo}");
             ExfilController.StageChanged += stage =>
             {
                 if (stage == ExfilController.Stage.Prep) ReportCheckpoint($"reached the exfil beacon | hp={playerHP.currentHP:F0} matesStanding={MatesStanding()}");
@@ -399,8 +403,23 @@ namespace FPSGan
 
             if (TickRevive()) return;
 
-            bool canShoot = (weapon.MagAmmo > 0 || weapon.Reserve > 0) && !weapon.Suppressed;
-            if (threat != null && weapon.MagAmmo <= 0 && weapon.Reserve <= 0 && !outOfAmmoLogged)
+            // 手里有空投来的枪：破甲的那种（磁轨炮，一共没几发）留给精英，别的（重机枪）拿到就用
+            if (weapon.HasPower)
+            {
+                bool vsElite = threat != null && threat.Kind == "elite";
+                int pick = -1;
+                for (int i = 0; i < weapon.SlotCount && (pick < 0 || vsElite); i++)
+                {
+                    if (weapon.SlotAmmo(i) <= 0) continue;
+                    bool antiArmor = weapon.SlotArmorPierce(i) >= 0.9f;
+                    if (vsElite) { if (pick < 0 || antiArmor) pick = i; }
+                    else if (!antiArmor) pick = i;
+                }
+                weapon.SelectSlot(pick); // -1 = 没有合适的，用步枪
+            }
+
+            bool canShoot = (weapon.AmmoInHand > 0 || weapon.Reserve > 0) && !weapon.Suppressed;
+            if (threat != null && weapon.AmmoInHand <= 0 && weapon.Reserve <= 0 && !outOfAmmoLogged)
             {
                 outOfAmmoLogged = true;
                 Log("[AMMO] out of ammo, ignoring threats and pushing the objective");
@@ -415,6 +434,7 @@ namespace FPSGan
             burstShots = 0;
 
             if (TickResupply()) return;
+            if (TickAirdrop()) return;
 
             if (current == null || current.IsCut) SelectNextRelay();
             if (current == null) { DriveExfil(); return; }
@@ -736,7 +756,7 @@ namespace FPSGan
             weapon.ExternalAim = toBot.magnitude > 8f;
             lastProgressTime = Time.time;
 
-            if (weapon.MagAmmo <= 0) { weapon.StartReload(); return true; }
+            if (weapon.AmmoInHand <= 0) { weapon.StartReload(); return true; }
             if (Time.time - ventSince < reactionDelay) return true;
             if (Time.time < burstPauseUntil) return true;
 
@@ -832,7 +852,7 @@ namespace FPSGan
             else motor.ExternalMove = dodge; // 没有无人机在俯冲时是零向量：站住打
             weapon.ExternalAim = dist > kiteDistance + 1f && dodge == Vector3.zero;
 
-            if (weapon.MagAmmo <= 0) { weapon.StartReload(); return; }
+            if (weapon.AmmoInHand <= 0) { weapon.StartReload(); return; }
             if (Time.time - threatSince < reactionDelay) return;
             if (Time.time < burstPauseUntil) return;
 
@@ -906,6 +926,42 @@ namespace FPSGan
             if (playerHP.currentHP > stimBelowHP) return;
             if (nearestThreat < 10f) return; // 贴脸的时候打针等于送
             if (stim.TryUse()) Log($"[BOT] stim at hp={playerHP.currentHP:F0} (left {stim.Count})");
+        }
+
+        /// <summary>
+        /// 空投（v0.9.2）：60 m 内有箱子（在落的也算）就先去拿——走到光柱底下，落地之后自动到手。返回 true 表示这一帧在往那边走。
+        /// 排在交战和补给后面、切 relay 前面。
+        /// </summary>
+        bool TickAirdrop()
+        {
+            if (dropGoal == null || dropGoal.Used)
+            {
+                dropGoal = null;
+                float best = AirdropFetchRange;
+                foreach (var d in AirDrop.All)
+                {
+                    if (d == null || d.Used) continue;
+                    float away = FlatDistance(player.transform.position, d.GroundPoint);
+                    if (away < best) { best = away; dropGoal = d; }
+                }
+                if (dropGoal == null) return false;
+                bestDist = float.MaxValue;
+                lastProgressTime = Time.time;
+                repathTimer = 0f;
+                Log($"[BOT] going for the airdrop: {dropGoal.Payload.id} ({best:F0} m away)");
+            }
+
+            if (current != null) current.ExternalHold = false;
+            float dist = FlatDistance(player.transform.position, dropGoal.GroundPoint);
+            if (dist <= 1f)
+            {
+                motor.ExternalMove = Vector3.zero; // 站在光柱底下等它落地
+                lastProgressTime = Time.time;
+                return true;
+            }
+            MoveToward(dropGoal.GroundPoint);
+            TrackProgress(dist, "airdrop");
+            return true;
         }
 
         /// <summary>弹药少、或者没针了又缺血：先去最近的没开过的补给箱。返回 true 表示这一帧在跑补给。</summary>
@@ -1024,18 +1080,33 @@ namespace FPSGan
             }
         }
 
+        /// <summary>身上有没有一把还有子弹、破甲 ≥ 0.5 的强力武器（有的话精英也打得动）。</summary>
+        bool HasArmorPiercer()
+        {
+            for (int i = 0; i < weapon.SlotCount; i++)
+                if (weapon.SlotAmmo(i) > 0 && weapon.SlotArmorPierce(i) >= 0.5f) return true;
+            return false;
+        }
+
         /// <summary>最近的、已察觉的、在交战距离内、而且看得见的敌人。nearestAny 是不管看不看得见的最近已察觉敌人的距离。</summary>
         IEnemy NearestVisibleThreat(out float nearestAny)
         {
             nearestAny = float.MaxValue;
-            IEnemy best = null;
+            IEnemy best = null, armored = null;
             float bestD = Mathf.Max(engageRange, rangedEngageRange);
             Vector3 eye = weapon.cam != null ? weapon.cam.transform.position : player.transform.position + Vector3.up * 1.6f;
             foreach (var dog in EnemyRegistry.All)
             {
                 if (Gone(dog) || dog.IsUnaware) continue;
-                // 精英不当成"先打掉再读条"的目标：正面全是护甲，120 发打光也打不死。bot 走的是"抢着切"这条路（SPEC §4.1）
-                if (dog.Kind == "elite") continue;
+                // 精英不当成"先打掉再读条"的目标：正面全是护甲，120 发打光也打不死。bot 走的是"抢着切"这条路（SPEC §4.1）。
+                // 例外：手里有空投来的破甲武器。那时也排在最后——先清小怪
+                if (dog.Kind == "elite")
+                {
+                    if (HasArmorPiercer() && FlatDistance(player.transform.position, dog.transform.position) < 45f &&
+                        !(Physics.Linecast(eye, dog.AimPoint, out var wall, ~0, QueryTriggerInteraction.Ignore) && wall.collider.GetComponentInParent<Health>() == null))
+                        armored = dog;
+                    continue;
+                }
                 float d = FlatDistance(player.transform.position, dog.transform.position);
                 if (d < nearestAny) nearestAny = d;
                 if (d >= bestD) continue;
@@ -1045,7 +1116,7 @@ namespace FPSGan
                 bestD = d;
                 best = dog;
             }
-            return best;
+            return best ?? armored;
         }
 
         void Face(Vector3 worldPoint)
@@ -1098,7 +1169,7 @@ namespace FPSGan
                     $"revives={(aid != null ? aid.Revives : 0)} assistOrders={assistOrders} ordersIssued={SquadOrders.Issued} " +
                     $"parryAttempts={parryAttempts} perfectSlams={(melee != null ? melee.PerfectSlams : 0)}");
                 Log($"[BOT] kills={enemiesKilled} (dogs {dogsKilled}, drones {dronesKilled}, gunners {gunnersKilled}) enemiesAlive={EnemyRegistry.All.Count} " +
-                    $"empThrown={(grenades != null ? grenades.Thrown : 0)} empDamage={EmpGrenade.DamageDealtTotal:F0} empKills={EmpGrenade.KillsTotal} " +
+                    $"empThrown={(grenades != null ? grenades.Thrown : 0)} empDamage={EmpGrenade.DamageDealtTotal:F0} empKills={EmpGrenade.KillsTotal} airdrops={AirDrop.TakenTotal}/{AirDrop.LandedTotal} " +
                     $"blinks={(blink != null ? blink.Blinks : 0)}/{(blink != null ? blink.Thrown : 0)} thrown enemyBullets={EnemyBullet.HitCount}/{EnemyBullet.FiredCount} hit " +
                     $"elapsed={Time.time - startTime:F0} s");
                 if (director != null)

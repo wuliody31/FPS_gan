@@ -56,6 +56,8 @@ namespace FPSGan.UI
         float blinkFizzleUntil;
         float interruptedUntil;
         float orderBannerUntil;
+        float airdropBannerUntil;
+        string airdropBanner = "";
         string orderBanner = "";
         int ordersSeen;
         float fps;
@@ -67,6 +69,8 @@ namespace FPSGan.UI
             RelayObjective.Interrupted += OnInterrupted;
             BlinkThrower.Blinked += OnBlinked;
             BlinkThrower.Fizzled += OnBlinkFizzled;
+            AirDrop.Called += OnAirdropCalled;
+            AirDrop.Taken += OnAirdropTaken;
             SquadOrders.Changed += OnSquadOrder;
         }
 
@@ -76,6 +80,8 @@ namespace FPSGan.UI
             RelayObjective.Interrupted -= OnInterrupted;
             BlinkThrower.Blinked -= OnBlinked;
             BlinkThrower.Fizzled -= OnBlinkFizzled;
+            AirDrop.Called -= OnAirdropCalled;
+            AirDrop.Taken -= OnAirdropTaken;
             SquadOrders.Changed -= OnSquadOrder;
             if (hp != null) hp.DamagedFrom -= OnDamaged;
             if (GameState.Instance != null) GameState.Instance.PhaseChanged -= OnPhase;
@@ -183,6 +189,34 @@ namespace FPSGan.UI
             }
         }
 
+        void OnAirdropCalled(AirDrop d)
+        {
+            airdropBanner = $"空投正在落下：{d.Title} — 跟着青色光柱走";
+            airdropBannerUntil = Time.time + 4f;
+        }
+
+        void OnAirdropTaken(AirDrop d)
+        {
+            airdropBanner = $"拿到 {d.Title} ×{d.Payload.ammo} — 数字键换枪（[1] 步枪），打完自动换回步枪";
+            airdropBannerUntil = Time.time + 5f;
+        }
+
+        /// <summary>空投（SPEC §5.6）：下落中和落地之后的箱子各挂一个带距离的标记；呼叫和拿到的时候屏幕上方写一行。</summary>
+        void DrawAirdrops(float scale)
+        {
+            var cyan = new Color(0.45f, 0.95f, 1f);
+            foreach (var d in AirDrop.All)
+            {
+                if (d == null || d.Used) continue;
+                WorldMarker(d.GroundPoint + Vector3.up * 1.2f, d.HasLanded ? $"空投 {d.Title}" : $"空投 {Mathf.CeilToInt(d.FallRemaining)} 秒后落地", cyan, scale);
+            }
+            if (Time.time < airdropBannerUntil)
+            {
+                float fade = Mathf.Clamp01((airdropBannerUntil - Time.time) / 0.5f);
+                Label(new Rect(0f, 196f, vw, 30f), airdropBanner, 24, new Color(cyan.r, cyan.g, cyan.b, fade), TextAnchor.UpperCenter);
+            }
+        }
+
         const float BlinkFlashTime = 0.35f;
         void OnBlinked(Vector3 from, Vector3 to) => blinkFlashUntil = Time.time + BlinkFlashTime;
         void OnBlinkFizzled(Vector3 at) => blinkFizzleUntil = Time.time + 2.5f;
@@ -207,6 +241,7 @@ namespace FPSGan.UI
             {
                 DrawRelayMarkers(gs, s);
                 DrawExfil(gs, s);
+                DrawAirdrops(s);
                 DrawDowned(s);
                 DrawAwareness(gs);
                 DrawCrosshair();
@@ -511,11 +546,31 @@ namespace FPSGan.UI
         {
             if (weapon == null) return;
             float x = vw - 60f, y = VH - 96f;
-            bool low = weapon.MagAmmo <= 8;
-            bool empty = weapon.MagAmmo <= 0 && weapon.Reserve <= 0;
+            bool heavy = weapon.UsingPower;
+            bool low = heavy ? weapon.PowerAmmo <= 2 : weapon.MagAmmo <= 8;
+            bool empty = !heavy && weapon.MagAmmo <= 0 && weapon.Reserve <= 0;
+            var cyan = new Color(0.45f, 0.95f, 1f);
 
-            Label(new Rect(x - 330f, y - 60f, 220f, 80f), $"{weapon.MagAmmo}", 64, low ? new Color(1f, 0.35f, 0.3f) : Color.white, TextAnchor.LowerRight);
-            Label(new Rect(x - 100f, y - 22f, 100f, 40f), $"/ {weapon.Reserve}", 28, new Color(1f, 1f, 1f, 0.75f), TextAnchor.LowerLeft);
+            if (heavy)
+            {
+                // 强力武器（空投）：没有弹匣，只有一个总数
+                Label(new Rect(x - 330f, y - 60f, 220f, 80f), $"{weapon.PowerAmmo}", 64, low ? new Color(1f, 0.35f, 0.3f) : cyan, TextAnchor.LowerRight);
+                Label(new Rect(x - 100f, y - 22f, 160f, 40f), weapon.PowerTitle, 24, cyan, TextAnchor.LowerLeft);
+            }
+            else
+            {
+                Label(new Rect(x - 330f, y - 60f, 220f, 80f), $"{weapon.MagAmmo}", 64, low ? new Color(1f, 0.35f, 0.3f) : Color.white, TextAnchor.LowerRight);
+                Label(new Rect(x - 100f, y - 22f, 100f, 40f), $"/ {weapon.Reserve}", 28, new Color(1f, 1f, 1f, 0.75f), TextAnchor.LowerLeft);
+            }
+            // 身上有强力武器时，写出没拿在手里的那几把是什么、按哪个键换
+            if (weapon.HasPower)
+            {
+                string others = heavy ? $"[1] 步枪 {weapon.MagAmmo} / {weapon.Reserve}" : "";
+                for (int i = 0; i < weapon.SlotCount; i++)
+                    if (i != weapon.HeldSlot && weapon.SlotAmmo(i) > 0)
+                        others += $"{(others.Length > 0 ? "    " : "")}[{i + 2}] {weapon.SlotTitle(i)} ×{weapon.SlotAmmo(i)}";
+                Label(new Rect(x - 600f, y - 126f, 600f, 26f), others, 20, cyan, TextAnchor.LowerRight);
+            }
 
             if (weapon.IsReloading)
             {
@@ -524,7 +579,7 @@ namespace FPSGan.UI
                 Label(new Rect(x - 300f, y - 96f, 300f, 26f), "换弹中", 20, Color.white, TextAnchor.LowerRight);
             }
             else if (empty) Label(new Rect(x - 400f, y - 96f, 400f, 26f), "弹药耗尽 — 找补给箱，或处决回弹", 20, new Color(1f, 0.4f, 0.35f), TextAnchor.LowerRight);
-            else if (low && weapon.Reserve > 0) Label(new Rect(x - 300f, y - 96f, 300f, 26f), "[R] 换弹", 20, new Color(1f, 0.8f, 0.3f), TextAnchor.LowerRight);
+            else if (!heavy && low && weapon.Reserve > 0) Label(new Rect(x - 300f, y - 96f, 300f, 26f), "[R] 换弹", 20, new Color(1f, 0.8f, 0.3f), TextAnchor.LowerRight);
 
             if (melee != null)
             {

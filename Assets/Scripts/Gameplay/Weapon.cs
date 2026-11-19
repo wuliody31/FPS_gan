@@ -9,6 +9,9 @@ namespace FPSGan.Gameplay
     ///
     /// 左键开火，右键开镜（视野收窄、散布减半、后坐力减小、移动变慢、不能冲刺），R 换弹。
     /// 连射会让散布变大（准星张开），停火后恢复；每发都有后坐力，镜头会自己回正。
+    ///
+    /// 空投送来的强力武器（v0.9.2，CombatConfig.airdrop.weapons）也由这个组件打：每把各占一个槽，互不顶替；
+    /// 没有弹匣、不用换弹，打完自动换回步枪。1 = 步枪，2、3… = 各个槽。步枪的弹匣和备弹不受它们影响。
     /// </summary>
     public class Weapon : MonoBehaviour
     {
@@ -41,9 +44,42 @@ namespace FPSGan.Gameplay
 
         public int MagSize => T.magSize;
         public int ReserveMax => T.reserveAmmo;
-        public float Damage => T.rifleDamage;
-        public float RoundsPerMinute => T.roundsPerMinute;
+        public float Damage => UsingPower ? power.damage : T.rifleDamage;
+        public float RoundsPerMinute => UsingPower ? power.roundsPerMinute : T.roundsPerMinute;
         public float ReloadTime => T.reloadTime;
+
+        /// <summary>
+        /// 强力武器各占一个槽（槽号 = airdrop.weapons 里的下标），互不顶替：拿到新的一把，旧的那把剩的子弹还在。
+        /// HasPower = 身上有任何一把还有子弹；UsingPower = 现在手里拿的就是强力武器。
+        /// </summary>
+        public bool HasPower
+        {
+            get
+            {
+                for (int i = 0; i < powerAmmo.Length; i++) if (powerAmmo[i] > 0) return true;
+                return false;
+            }
+        }
+        public bool UsingPower => power != null && powerAmmo[held] > 0;
+        /// <summary>手里那把强力武器剩多少发 / 叫什么（手里是步枪时是 0 和空串）。</summary>
+        public int PowerAmmo => UsingPower ? powerAmmo[held] : 0;
+        public string PowerTitle => UsingPower ? power.title : "";
+        public string PowerId => UsingPower ? power.id : "";
+        /// <summary>现在手里是哪个槽：-1 = 步枪。</summary>
+        public int HeldSlot => UsingPower ? held : -1;
+        public int SlotCount => Drop.weapons != null ? Drop.weapons.Length : 0;
+        public int SlotAmmo(int slot) => slot >= 0 && slot < powerAmmo.Length ? powerAmmo[slot] : 0;
+        public string SlotTitle(int slot) => slot >= 0 && slot < SlotCount ? Drop.weapons[slot].title : "";
+        public float SlotArmorPierce(int slot) => slot >= 0 && slot < SlotCount ? Drop.weapons[slot].armorPierce : 0f;
+        /// <summary>现在手里这把枪还能打几发（步枪 = 弹匣里的；强力武器 = 剩下的全部）。</summary>
+        public int AmmoInHand => UsingPower ? powerAmmo[held] : MagAmmo;
+        /// <summary>手里这把枪的破甲程度 0–1（步枪是 0）。</summary>
+        public float ArmorPierce => UsingPower ? power.armorPierce : 0f;
+        /// <summary>手里这把枪的后坐 / 震动相对步枪的倍数、曳光的粗细。</summary>
+        public float KickScale => UsingPower ? power.kick : 1f;
+        public float TracerWidth => UsingPower ? power.tracerWidth : 0.02f;
+        /// <summary>拿到 / 换上 / 打完强力武器。</summary>
+        public System.Action PowerChanged;
 
         public System.Action Fired;                            // 敌人侦测 / 音效
         public System.Action<Vector3, Vector3> Tracer;         // (起点, 终点)
@@ -55,6 +91,19 @@ namespace FPSGan.Gameplay
 
         PlayerTuning T => config != null ? config.player : PlayerTuning.Default;
         FeelTuning Feel => config != null ? config.feel : FeelTuning.Default;
+        AirdropTuning Drop => config != null ? config.airdrop : AirdropTuning.Default;
+
+        static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
+        int[] powerAmmo = new int[0];   // 每个槽剩多少发，和 airdrop.weapons 一一对应
+        int held = -1;                  // 手里是哪个槽；-1 = 步枪
+        int lastPowerSlot = -1;         // 上一次拿在手里的强力武器（按 2 回到它）
+        /// <summary>手里那把强力武器的数值；手里是步枪（或者那个槽不存在了）时为 null。</summary>
+        PowerWeapon power => held >= 0 && held < SlotCount && held < powerAmmo.Length ? Drop.weapons[held] : null;
+        readonly System.Collections.Generic.HashSet<IDamageable> pierced = new System.Collections.Generic.HashSet<IDamageable>();
+        Renderer[] viewRenderers;
+        Transform viewBarrel;
+        Vector3 viewBarrelScale;
+        MaterialPropertyBlock viewBlock;
 
         PlayerMotor motor;
         float nextFireTime;
@@ -72,7 +121,14 @@ namespace FPSGan.Gameplay
             motor = GetComponent<PlayerMotor>();
             if (cam == null) cam = GetComponentInChildren<Camera>();
             if (cam != null) hipFov = cam.fieldOfView;
-            if (viewModel != null) viewHipPos = viewModel.localPosition;
+            if (viewModel != null)
+            {
+                viewHipPos = viewModel.localPosition;
+                viewRenderers = viewModel.GetComponentsInChildren<Renderer>();
+                viewBarrel = viewModel.Find("Barrel");
+                if (viewBarrel != null) viewBarrelScale = viewBarrel.localScale;
+                viewBlock = new MaterialPropertyBlock();
+            }
 
             MagAmmo = T.magSize;
             Reserve = T.reserveAmmo;
@@ -108,6 +164,11 @@ namespace FPSGan.Gameplay
             UpdateView(dt);
 
             if (kb != null && kb.rKey.wasPressedThisFrame && !Suppressed) StartReload();
+            // 1 = 步枪；2、3… = 强力武器的槽（airdrop.weapons 里的顺序）
+            if (kb != null && kb.digit1Key.wasPressedThisFrame) SelectSlot(-1);
+            if (kb != null && kb.digit2Key.wasPressedThisFrame) SelectSlot(0);
+            if (kb != null && kb.digit3Key.wasPressedThisFrame) SelectSlot(1);
+            if (kb != null && kb.digit4Key.wasPressedThisFrame) SelectSlot(2);
 
             if (mouse != null)
             {
@@ -118,7 +179,7 @@ namespace FPSGan.Gameplay
 
         float ComputeSpread()
         {
-            float spread = T.hipSpreadDeg + bloom;
+            float spread = (UsingPower ? power.spreadDeg : T.hipSpreadDeg) + bloom;
             spread *= Mathf.Lerp(1f, T.adsSpreadMultiplier, AimBlend);
             if (motor != null)
             {
@@ -149,7 +210,7 @@ namespace FPSGan.Gameplay
 
         public void StartReload()
         {
-            if (IsReloading || MagAmmo >= T.magSize || Reserve <= 0) return;
+            if (UsingPower || IsReloading || MagAmmo >= T.magSize || Reserve <= 0) return;
             IsReloading = true;
             reloadEndTime = Time.time + T.reloadTime;
             ReloadStarted?.Invoke();
@@ -184,10 +245,105 @@ namespace FPSGan.Gameplay
             return MagAmmo + Reserve - before;
         }
 
+        /// <summary>
+        /// 拿到一把强力武器（空投）：子弹加进它自己的槽里，然后换上它。别的槽不动——之前那把剩的子弹还在，按键切回去。
+        /// </summary>
+        public void GivePower(PowerWeapon w)
+        {
+            if (w == null || w.ammo <= 0) return;
+            int slot = -1;
+            for (int i = 0; i < SlotCount; i++)
+                if (ReferenceEquals(Drop.weapons[i], w) || Drop.weapons[i].id == w.id) { slot = i; break; }
+            if (slot < 0) return; // 不在 airdrop.weapons 里的枪没有槽可放
+            EnsureSlots();
+            powerAmmo[slot] += w.ammo;
+            held = -1; // 让下面的 SelectSlot 一定走一遍换枪（外观、开火间隔）
+            SelectSlot(slot);
+        }
+
+        /// <summary>槽的个数跟着配置走（Play 途中在 Inspector 里增删武器也不会越界）。</summary>
+        void EnsureSlots()
+        {
+            if (powerAmmo.Length == SlotCount) return;
+            System.Array.Resize(ref powerAmmo, SlotCount);
+            if (held >= SlotCount) held = -1;
+            if (lastPowerSlot >= SlotCount) lastPowerSlot = -1;
+        }
+
+        /// <summary>
+        /// 换枪：slot = -1 是步枪（键 1），0 起是强力武器的槽（键 2、3…）。那个槽没有子弹就换不过去，返回 false。换枪会打断换弹。
+        /// </summary>
+        public bool SelectSlot(int slot)
+        {
+            EnsureSlots();
+            if (slot >= 0 && SlotAmmo(slot) <= 0) return false;
+            if (slot < 0) slot = -1;
+            if (held == slot) return true;
+            held = slot;
+            if (slot >= 0) lastPowerSlot = slot;
+            IsReloading = false;
+            bloom = 0f;
+            nextFireTime = Mathf.Max(nextFireTime, Time.time + Drop.switchTime);
+            ApplyViewLook();
+            PowerChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>false = 换回步枪；true = 换到强力武器（上一次拿的那把，它打完了就换到还有子弹的第一把）。</summary>
+        public bool Select(bool wantPower)
+        {
+            if (!wantPower) return SelectSlot(-1);
+            if (SlotAmmo(lastPowerSlot) > 0) return SelectSlot(lastPowerSlot);
+            for (int i = 0; i < powerAmmo.Length; i++)
+                if (powerAmmo[i] > 0) return SelectSlot(i);
+            return false;
+        }
+
+        /// <summary>测试用：把手里这把强力武器的子弹直接设成 n 发（0 = 打完了，换回步枪）。</summary>
+        public void DebugSetPowerAmmo(int n)
+        {
+            if (power == null) return;
+            powerAmmo[held] = Mathf.Max(0, n);
+            if (powerAmmo[held] == 0) BackToRifle();
+        }
+
+        /// <summary>测试用：所有强力武器清空，回到步枪。</summary>
+        public void DebugClearPower()
+        {
+            for (int i = 0; i < powerAmmo.Length; i++) powerAmmo[i] = 0;
+            BackToRifle();
+        }
+
+        void BackToRifle()
+        {
+            held = -1;
+            ApplyViewLook();
+            PowerChanged?.Invoke();
+        }
+
+        /// <summary>占位外观：拿着强力武器时枪管变粗、枪身发一点对应颜色的微光，看得出手里是哪把。</summary>
+        void ApplyViewLook()
+        {
+            if (viewRenderers == null) return;
+            bool on = UsingPower;
+            foreach (var r in viewRenderers)
+            {
+                if (r == null) continue;
+                r.GetPropertyBlock(viewBlock);
+                viewBlock.SetColor(EmissiveId, on ? power.glow : Color.black);
+                r.SetPropertyBlock(viewBlock);
+            }
+            if (viewBarrel != null)
+            {
+                float k = on ? Mathf.Max(0.2f, power.barrelThickness) : 1f;
+                viewBarrel.localScale = new Vector3(viewBarrelScale.x * k, viewBarrelScale.y * k, viewBarrelScale.z);
+            }
+        }
+
         void TryFire()
         {
             if (IsReloading || Suppressed) return;
-            if (MagAmmo <= 0)
+            if (!UsingPower && MagAmmo <= 0)
             {
                 if (Reserve > 0) StartReload();
                 else if (!dryFireLatch) { dryFireLatch = true; DryFired?.Invoke(); }
@@ -205,7 +361,7 @@ namespace FPSGan.Gameplay
         /// </summary>
         public bool FireAt(Vector3 point, bool applySpread = false)
         {
-            if (Time.time < nextFireTime || MagAmmo <= 0 || IsReloading || Suppressed) return false;
+            if (Time.time < nextFireTime || AmmoInHand <= 0 || IsReloading || Suppressed) return false;
             Vector3 origin = cam != null ? cam.transform.position : transform.position;
             Vector3 dir = (point - origin).normalized;
             if (applySpread) dir = Ballistics.Deviate(dir, CurrentSpreadDeg);
@@ -215,19 +371,25 @@ namespace FPSGan.Gameplay
 
         void Shoot(Vector3 origin, Vector3 dir)
         {
-            nextFireTime = Time.time + 60f / T.roundsPerMinute;
-            MagAmmo--;
+            bool heavy = UsingPower;
+            float damage = heavy ? power.damage : T.rifleDamage;
+            float kick = heavy ? power.kick : 1f;
+            nextFireTime = Time.time + 60f / (heavy ? power.roundsPerMinute : T.roundsPerMinute);
+            int firedFrom = held;
+            if (heavy) powerAmmo[firedFrom]--;
+            else MagAmmo--;
             ShotsFired++;
 
             Vector3 end = origin + dir * T.range;
-            if (Physics.Raycast(origin, dir, out var hit, T.range, hitMask, QueryTriggerInteraction.Ignore))
+            if (heavy && power.pierce) end = ShootThrough(origin, dir, damage);
+            else if (Physics.Raycast(origin, dir, out var hit, T.range, hitMask, QueryTriggerInteraction.Ignore))
             {
                 end = hit.point;
                 var target = hit.collider.GetComponentInParent<IDamageable>();
                 if (target != null && !target.IsDead && !SquadRegistry.IsMember(target as Health)) // 子弹不伤小队成员
                 {
                     // 倍率要在结算前取：结算会改变目标状态（未察觉 → 死亡），之后再取就不对了
-                    float dealt = T.rifleDamage * MultiplierFor(hit.collider);
+                    float dealt = damage * MultiplierFor(hit.collider);
                     target.TakeDamage(dealt, hit.point, hit.normal, gameObject);
                     Hit?.Invoke(target, dealt);
                 }
@@ -235,21 +397,56 @@ namespace FPSGan.Gameplay
             }
 
             bloom = Mathf.Min(T.bloomMax, bloom + T.bloomPerShot);
-            float recoilScale = Mathf.Lerp(1f, T.adsRecoilMultiplier, AimBlend);
+            float recoilScale = Mathf.Lerp(1f, T.adsRecoilMultiplier, AimBlend) * kick;
             if (motor != null)
                 motor.AddRecoil(T.recoilPitch * recoilScale, Random.Range(-T.recoilYaw, T.recoilYaw) * recoilScale);
-            viewKick = Mathf.Min(Feel.viewKickMax, viewKick + Feel.viewKickPerShot);
-            fovKick = T.fovKick;
+            viewKick = Mathf.Min(Feel.viewKickMax, viewKick + Feel.viewKickPerShot * Mathf.Min(kick, 2f));
+            fovKick = T.fovKick * Mathf.Min(kick, 2f);
 
             Tracer?.Invoke(muzzle != null ? muzzle.position : origin, end);
             Fired?.Invoke();
+
+            // 打完了：换回步枪。放在 Tracer / Fired 之后，它们读到的还是这把枪的粗细和震动
+            if (heavy && powerAmmo[firedFrom] <= 0) BackToRifle();
         }
 
-        /// <summary>受击方的伤害倍率（暗杀 ×3、打翻 ×1.5）。</summary>
+        /// <summary>
+        /// 贯穿：一条线上的敌人每个吃一次伤害（一个敌人身上有好几个碰撞体的，只算最先打到的那个），打到场景几何体为止。
+        /// 穿过小队成员，不伤他们。返回弹道的终点。
+        /// </summary>
+        Vector3 ShootThrough(Vector3 origin, Vector3 dir, float damage)
+        {
+            var hits = Physics.RaycastAll(origin, dir, T.range, hitMask, QueryTriggerInteraction.Ignore);
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            Vector3 end = origin + dir * T.range;
+            pierced.Clear();
+            foreach (var hit in hits)
+            {
+                var target = hit.collider.GetComponentInParent<IDamageable>();
+                if (target == null)
+                {
+                    end = hit.point;
+                    Impact?.Invoke(hit.point, hit.normal, false);
+                    break;
+                }
+                if (SquadRegistry.IsMember(target as Health) || target.IsDead || !pierced.Add(target)) continue;
+                float dealt = damage * MultiplierFor(hit.collider);
+                target.TakeDamage(dealt, hit.point, hit.normal, gameObject);
+                Hit?.Invoke(target, dealt);
+                Impact?.Invoke(hit.point, hit.normal, true);
+            }
+            return end;
+        }
+
+        /// <summary>
+        /// 受击方的伤害倍率（暗杀 ×3、打翻 ×1.5、护甲 ×0.3、散热口 ×2）。
+        /// 手里的枪带破甲时，小于 1 的倍率（护甲）按破甲程度往 1 抬；大于 1 的加成不动。
+        /// </summary>
         float MultiplierFor(Collider col)
         {
             var mod = col.GetComponentInParent<IDamageModifier>();
-            return mod != null ? Mathf.Max(0f, mod.DamageMultiplierFrom(gameObject)) : 1f;
+            float m = mod != null ? Mathf.Max(0f, mod.DamageMultiplierFrom(gameObject)) : 1f;
+            return m < 1f ? Mathf.Lerp(m, 1f, ArmorPierce) : m;
         }
     }
 }

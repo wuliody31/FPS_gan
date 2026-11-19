@@ -26,6 +26,7 @@ namespace FPSGan
 
             var go = new GameObject("[Runtime]");
             go.AddComponent<Gameplay.CombatFeedback>();
+            go.AddComponent<Gameplay.AirDropService>();
             go.AddComponent<UI.GameHud>();
             go.AddComponent<Audio.GameAudio>();
         }

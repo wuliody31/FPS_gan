@@ -107,6 +107,9 @@ namespace FPSGan.Audio
             RelayObjective.Completed += OnRelayDone;
             RelayObjective.Interrupted += OnInterrupted;
             SupplyCrate.Opened += OnSupply;
+            AirDrop.Called += OnAirdropCalled;
+            AirDrop.Landed += OnAirdropLanded;
+            AirDrop.Taken += OnAirdropTaken;
             GrenadeThrower.Detonated += OnEmp;
             BlinkThrower.Blinked += OnBlinked;
             BlinkThrower.Fizzled += OnBlinkFizzled;
@@ -145,6 +148,9 @@ namespace FPSGan.Audio
             RelayObjective.Completed -= OnRelayDone;
             RelayObjective.Interrupted -= OnInterrupted;
             SupplyCrate.Opened -= OnSupply;
+            AirDrop.Called -= OnAirdropCalled;
+            AirDrop.Landed -= OnAirdropLanded;
+            AirDrop.Taken -= OnAirdropTaken;
             GrenadeThrower.Detonated -= OnEmp;
             BlinkThrower.Blinked -= OnBlinked;
             BlinkThrower.Fizzled -= OnBlinkFizzled;
@@ -260,7 +266,12 @@ namespace FPSGan.Audio
 
         // ---------- 事件 → 声音 ----------
 
-        void OnFired() => Play(shot, 0.55f, Random.Range(0.96f, 1.04f));
+        // 强力武器：后坐越大的枪声音越响、越沉（磁轨炮是步枪的 3 倍后坐）
+        void OnFired()
+        {
+            float kick = weapon != null ? Mathf.Max(0.6f, weapon.KickScale) : 1f;
+            Play(shot, Mathf.Min(1f, 0.55f * Mathf.Sqrt(kick)), Random.Range(0.96f, 1.04f) / Mathf.Sqrt(kick));
+        }
         void OnReloadStart() => Play(reloadOut, 0.5f);
         void OnReloadEnd() => Play(reloadIn, 0.5f);
         void OnDry() => Play(dryClick, 0.5f);
@@ -301,6 +312,10 @@ namespace FPSGan.Audio
         void OnRelayDone(RelayObjective r) => Play(relayDone, 0.7f);
         void OnInterrupted(RelayObjective r) => Play(interrupted, 0.6f);
         void OnSupply(SupplyCrate c) => Play(supply, 0.6f);
+        // 空投：呼叫时一声高的提示音，落地一声闷响，拿到时和补给箱一个音色、低一些
+        void OnAirdropCalled(AirDrop d) => Play(supply, 0.45f, 1.6f);
+        void OnAirdropLanded(AirDrop d) => PlayAt(explosion, d.GroundPoint, 0.5f, 0.55f, 10f, 90f);
+        void OnAirdropTaken(AirDrop d) => Play(supply, 0.8f, 0.7f);
         void OnEmpPickup(EmpPickup p) => Play(supply, 0.6f, 1.3f);
         // 手雷：电弧声上面叠一声闷一点的爆炸——它现在带范围伤害
         void OnEmp(Vector3 at, float radius, int affected)

@@ -312,6 +312,7 @@ MonoBehaviour:
     followRadius: 7
     protectRadius: 11
     eliteKeepAway: 10
+    eliteSpread: 5
     eliteShuffleEvery: 1.6
     orderReaction: 0.15
     orderReactionCooldown: 3
@@ -492,3 +493,35 @@ MonoBehaviour:
     viewKickMax: 0.12
     impactSparks: 5
     hitFlashTime: 0.09
+  airdrop:
+    delayAfterCut: 6
+    fallSeconds: 4
+    dropMinDistance: 6
+    dropMaxDistance: 18
+    pickupRadius: 2
+    switchTime: 0.35
+    weapons:
+    - id: lmg
+      title: "\u91CD\u673A\u67AA"
+      damage: 26
+      roundsPerMinute: 900
+      ammo: 150
+      spreadDeg: 1.6
+      armorPierce: 0.5
+      pierce: 0
+      kick: 0.9
+      tracerWidth: 0.03
+      barrelThickness: 2.2
+      glow: {r: 0.35, g: 0.16, b: 0.03, a: 1}
+    - id: rail
+      title: "\u78C1\u8F68\u70AE"
+      damage: 240
+      roundsPerMinute: 50
+      ammo: 8
+      spreadDeg: 0.15
+      armorPierce: 1
+      pierce: 1
+      kick: 3
+      tracerWidth: 0.09
+      barrelThickness: 1.5
+      glow: {r: 0.04, g: 0.3, b: 0.4, a: 1}
