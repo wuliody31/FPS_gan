@@ -43,7 +43,7 @@ MonoBehaviour:
     recoilPermanentFraction: 0.2
     recoilMaxClimb: 10
     recoilRoll: 0.5
-    fovKick: 1.2
+    fovKick: 1.8
     slamRange: 2.8
     slamWindup: 0.15
     slamDamage: 25
@@ -470,3 +470,25 @@ MonoBehaviour:
     highPressureAt: 0.5
     smallCardThreat: 6
     smallCardBonus: 1.5
+  feel:
+    shakeRollDeg: 4
+    shakeOffset: 0.06
+    shakeFrequency: 22
+    shakeDecay: 2.2
+    fireShake: 0.34
+    fireShakeCap: 0.6
+    hurtShake: 0.35
+    hurtShakePerDamage: 0.012
+    blastShake: 1
+    blastShakeRange: 28
+    slamShake: 0.5
+    parryShake: 0.8
+    killShake: 0.22
+    muzzleFlashLife: 0.05
+    muzzleFlashSize: 0.3
+    muzzleLightIntensity: 180
+    muzzleLightRange: 10
+    viewKickPerShot: 0.06
+    viewKickMax: 0.12
+    impactSparks: 5
+    hitFlashTime: 0.09

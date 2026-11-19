@@ -54,6 +54,7 @@ namespace FPSGan.Gameplay
         public System.Action DryFired;
 
         PlayerTuning T => config != null ? config.player : PlayerTuning.Default;
+        FeelTuning Feel => config != null ? config.feel : FeelTuning.Default;
 
         PlayerMotor motor;
         float nextFireTime;
@@ -237,7 +238,7 @@ namespace FPSGan.Gameplay
             float recoilScale = Mathf.Lerp(1f, T.adsRecoilMultiplier, AimBlend);
             if (motor != null)
                 motor.AddRecoil(T.recoilPitch * recoilScale, Random.Range(-T.recoilYaw, T.recoilYaw) * recoilScale);
-            viewKick = Mathf.Min(0.09f, viewKick + 0.045f);
+            viewKick = Mathf.Min(Feel.viewKickMax, viewKick + Feel.viewKickPerShot);
             fovKick = T.fovKick;
 
             Tracer?.Invoke(muzzle != null ? muzzle.position : origin, end);

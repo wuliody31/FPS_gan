@@ -110,6 +110,7 @@ namespace FPSGan.Dev
             if (Want("stealth")) yield return StealthProbe();
             if (Want("sense")) yield return SenseProbe();
             if (Want("weapon")) yield return WeaponProbe();
+            if (Want("feel")) yield return FeelProbe();
             if (Want("dog")) yield return DogProbe();
             if (Want("dodge")) yield return DodgeProbe();
             if (Want("relay")) yield return RelayProbe();
@@ -1015,6 +1016,91 @@ namespace FPSGan.Dev
         }
 
         static string Terms(AIDirector d) => $"P={d.P:F2} (a={d.PLoss:F2} b={d.PLowAmmo:F2} c={d.PDowned:F2} d={d.PNoSupply:F2})";
+
+        // ---------- 4b. 打击感：镜头震动 / 枪口闪光 / 火花（v0.9.2）----------
+
+        /// <summary>
+        /// A 朝 8 m 外的地面开一枪：枪口闪光和那盏灯亮起、约 0.05 s 后熄灭，落点溅火花；镜头在抖，但准星指的方向一点没变。
+        /// B 连射 10 发：震动量不超过 fireShakeCap；停火 1 s 后归零，相机回到原位。
+        /// C 8 m 外 / 45 m 外各落一发炮弹（人不在圈里）；自己挨 15 点伤害。
+        /// </summary>
+        IEnumerator FeelProbe()
+        {
+            var fb = FindFirstObjectByType<CombatFeedback>();
+            if (fb == null) { Log("feel: no CombatFeedback"); yield break; }
+            var F = weapon.config != null ? weapon.config.feel : FeelTuning.Default;
+
+            ClearEnemies();
+            MateActive(false);
+            Vector3 pp = Ground(100f, -100f);
+            PlacePlayer(pp, pp + Vector3.forward);
+            playerHP.ResetHP();
+            weapon.RefillAll();
+            yield return new WaitForSeconds(1.2f);     // 之前留下的震动先掉光
+            Transform eye = motor.cameraPivot, camT = weapon.cam.transform;
+            Vector3 ground = pp + Vector3.forward * 8f;
+
+            // A
+            float trauma0 = fb.Trauma;
+            bool fired = weapon.FireAt(ground);
+            bool flashOn = fb.MuzzleFlashOn, lightOn = fb.MuzzleLightOn;
+            float traumaShot = fb.Trauma - trauma0;
+            float flashFor = 0f, aimError = 0f, peakRoll = 0f, peakOffset = 0f, t0 = Time.time;
+            int sparks = 0;
+            while (Time.time - t0 < 0.4f)
+            {
+                yield return null;
+                if (fb.MuzzleFlashOn) flashFor = Time.time - t0;
+                aimError = Mathf.Max(aimError, Vector3.Angle(camT.forward, eye.forward));
+                peakRoll = Mathf.Max(peakRoll, Mathf.Abs(fb.ShakeRollDeg));
+                peakOffset = Mathf.Max(peakOffset, fb.ShakeOffset.magnitude);
+                sparks = Mathf.Max(sparks, fb.SparksAlive);
+            }
+            fb.DebugHoldFlash(weapon.muzzle.position, weapon.muzzle.forward, 0.5f);
+            yield return null;
+            Shot("selftest_feel_muzzle.png");
+            yield return new WaitForSeconds(0.6f);
+            Log($"feel A: one shot at the ground 8 m ahead: fired={fired} muzzleFlash={flashOn} muzzleLight={lightOn} flash lasted {flashFor:F2} s sparks={sparks} shake +{traumaShot:F2}; " +
+                $"while shaking: roll up to {peakRoll:F2} deg, offset up to {peakOffset * 100f:F1} cm, crosshair direction off by {aimError:F3} deg " +
+                $"(expect True True True ~{F.muzzleFlashLife:F2} {F.impactSparks} +{F.fireShake:F2}; roll and offset > 0; 0.000 = the shake never moves where the bullets go)");
+
+            // B
+            float peakTrauma = 0f, burstRoll = 0f;
+            for (int i = 0; i < 10; i++)
+            {
+                weapon.FireAt(ground);
+                float next = Time.time + 60f / weapon.RoundsPerMinute + 0.01f;
+                while (Time.time < next)
+                {
+                    peakTrauma = Mathf.Max(peakTrauma, fb.Trauma);
+                    burstRoll = Mathf.Max(burstRoll, Mathf.Abs(fb.ShakeRollDeg));
+                    yield return null;
+                }
+            }
+            yield return new WaitForSeconds(1f);
+            float camDrift = camT.localPosition.magnitude * 100f + Quaternion.Angle(camT.localRotation, Quaternion.identity);
+            Log($"feel B: 10-shot burst: shake peaks at {peakTrauma:F2}, roll up to {burstRoll:F2} deg; 1 s after the last shot shake={fb.Trauma:F2} camera off its rest pose by {camDrift:F2} " +
+                $"(expect <= {F.fireShakeCap:F2} = firing alone never builds past the cap, roll > 0; 0.00 and 0.00)");
+
+            // C
+            float before = fb.Trauma;
+            MortarShell.Spawn(pp + Vector3.forward * 8f, 3f, 0f, 0.2f, gameObject);
+            yield return new WaitForSeconds(0.35f);
+            float nearBlast = fb.Trauma - before;
+            yield return new WaitForSeconds(1.2f);
+            before = fb.Trauma;
+            MortarShell.Spawn(pp + Vector3.forward * 45f, 3f, 0f, 0.2f, gameObject);
+            yield return new WaitForSeconds(0.35f);
+            float farBlast = fb.Trauma - before;
+            yield return new WaitForSeconds(0.5f);
+            before = fb.Trauma;
+            playerHP.TakeDamage(15f, player.transform.position + Vector3.forward, Vector3.back, gameObject);
+            float hurt = fb.Trauma - before;
+            playerHP.ResetHP();
+            Log($"feel C: shell landing 8 m away: shake +{nearBlast:F2}; 45 m away: +{farBlast:F2}; taking 15 damage: +{hurt:F2} " +
+                $"(expect roughly +{F.blastShake * (1f - 8f / F.blastShakeRange) - F.shakeDecay * 0.15f:F2} = {F.blastShake:F1} falling off to 0 at {F.blastShakeRange:F0} m, minus a little decay; +0.00; +{F.hurtShake + 15f * F.hurtShakePerDamage:F2})");
+            yield return new WaitForSeconds(0.8f);
+        }
 
         // ---------- 8. 队友 ----------
 

@@ -23,6 +23,7 @@ namespace FPSGan.Core
         public ExfilTuning exfil = new ExfilTuning();
         public AlarmTuning alarm = new AlarmTuning();
         public DirectorTuning director = new DirectorTuning();
+        public FeelTuning feel = new FeelTuning();
     }
 
     /// <summary>玩家（SPEC §5.1、§7.5）。</summary>
@@ -84,8 +85,8 @@ namespace FPSGan.Core
         public float recoilMaxClimb = 10f;
         [Tooltip("每发镜头左右晃一下的幅度（度）")]
         public float recoilRoll = 0.5f;
-        [Tooltip("每发视野瞬间放宽多少度，随即收回（枪口冲击感）")]
-        public float fovKick = 1.2f;
+        [Tooltip("每发视野瞬间放宽多少度，随即收回（枪口冲击感）。v0.9.2 试玩反馈「打击感再强一些」：1.2 → 1.8")]
+        public float fovKick = 1.8f;
 
         [Header("猛击与处决（SPEC §7.5）")]
         [Tooltip("猛击距离。实际够得着约 1.1 倍 + 目标半径；要盖住狗前摇时站的位置（dog.windupCloseDistance）")]
@@ -849,5 +850,59 @@ namespace FPSGan.Core
         public float highPressureAt = 0.5f;
         public int smallCardThreat = 6;
         public float smallCardBonus = 1.5f;
+    }
+
+    /// <summary>打击感（v0.9.2，试玩反馈"镜头震动、枪口闪光，打击感再强一些"）。全是表现，不改任何战斗数值。用的地方：CombatFeedback、Weapon。</summary>
+    [Serializable]
+    public class FeelTuning
+    {
+        public static readonly FeelTuning Default = new FeelTuning();
+
+        [Header("镜头震动：只滚转和挪位置，不改准星指的方向。震动量 0–1，画面上的幅度是它的平方")]
+        [Tooltip("震到最厉害时镜头左右滚转多少度")]
+        public float shakeRollDeg = 4f;
+        [Tooltip("震到最厉害时镜头上下左右挪多少米")]
+        public float shakeOffset = 0.06f;
+        [Tooltip("抖得多快")]
+        public float shakeFrequency = 22f;
+        [Tooltip("震动量每秒掉多少")]
+        public float shakeDecay = 2.2f;
+        [Tooltip("自己每开一枪加多少震动量。要比两枪之间掉的量（600 RPM 下 0.1 s × shakeDecay = 0.22）大，连射才抖得起来：0.16 时量出来连射 10 发镜头几乎不动")]
+        public float fireShake = 0.34f;
+        [Tooltip("开枪最多把震动量抬到多少：连射是持续地抖，不是越抖越凶")]
+        public float fireShakeCap = 0.6f;
+        [Tooltip("挨打：基础震动量")]
+        public float hurtShake = 0.35f;
+        [Tooltip("挨打：每点伤害再加多少（狗的扑咬 15 点 → 共 0.53；迫击炮 40 点 → 0.83）")]
+        public float hurtShakePerDamage = 0.012f;
+        [Tooltip("爆炸（油桶 / 手雷 / 迫击炮 / 无人机坠毁 / 精英震地和撞墙）：贴脸时的震动量，随距离线性降到 0")]
+        public float blastShake = 1f;
+        public float blastShakeRange = 28f;
+        [Tooltip("猛击打中了东西")]
+        public float slamShake = 0.5f;
+        [Tooltip("弹反成功")]
+        public float parryShake = 0.8f;
+        [Tooltip("自己的子弹打死一个敌人")]
+        public float killShake = 0.22f;
+
+        [Header("枪口闪光")]
+        public float muzzleFlashLife = 0.05f;
+        [Tooltip("闪光的大小（米，每发随机 ±25%）")]
+        public float muzzleFlashSize = 0.3f;
+        [Tooltip("开枪那一下照亮周围的灯，坎德拉（月光是 8 lux；180 = 2 m 处 45 lux、4 m 处 11 lux）。0 = 不要这盏灯")]
+        public float muzzleLightIntensity = 180f;
+        public float muzzleLightRange = 10f;
+
+        [Header("开火时枪模的后坐（镜头上跳在 player.recoil*，视野冲击在 player.fovKick）")]
+        [Tooltip("每发枪模往后坐多少米（v0.9.2 之前写死 0.045）")]
+        public float viewKickPerShot = 0.06f;
+        [Tooltip("连射时最多累积多少米（之前 0.09）")]
+        public float viewKickMax = 0.12f;
+
+        [Header("命中")]
+        [Tooltip("子弹打在东西上溅出几颗火花（打在敌人身上多 2 颗、颜色更白）")]
+        public int impactSparks = 5;
+        [Tooltip("被打中的敌人身体闪白多久（之前 0.06）")]
+        public float hitFlashTime = 0.09f;
     }
 }
