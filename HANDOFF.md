@@ -256,11 +256,12 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
     - 第三张截图：`Screenshots/layout_v09_warehouse.png`（西仓库的斜俯视）。
     - 我停掉过一次不是我启动的 Play Mode：用户那局打完后游戏暂停在结算界面 12 分钟，而他要的改动必须改代码、重建场景。
 
-- [ ] 14. **把工作区存成一个 WIP 提交**（不改任何文件、不碰编辑器；提交在 `m2b`，不合并）。
+- [x] 14. **把工作区存成一个 WIP 提交**（`fd0948e`，2026-11-19 下午；20 个文件，和 §0b.2 的清单一致，没有调任何数）。**不要重做。**
   - 为什么先做这个：v0.10 的 13 个改动 + 6 个新文件现在全压在工作区里。第 15、16 条要改 `CombatConfig` 和 `DevSelfTest.cs`，不先存档就会和画面的半成品混成一个提交。存了之后，用户要是不想要 v0.10 的画面，`git revert` 这一个提交就行。
   - 做法：`git status --short` 核对清单和 §0b.2 一致（多出来的文件先看是什么）→ 按路径 `git add`（§0b.2 的 19 个 + `HANDOFF.md`）→ 提交，说明里写清"用户叫停时的存档；`LookProfile.asset` / `LevelConfig.asset` / `Bootstrap.unity` 比代码旧一步"。
   - 这不算"继续画面工作"：不调任何数，不跑 `Look.Apply`，不重建场景。
-- [ ] 15. **瞬移信标增加到三个**（用户 2026-11-19 11:50 原话："瞬移增加至三个"）。不是画面工作，可以直接做。
+- [x] 15. **瞬移信标增加到三个**（用户 2026-11-19 11:50 原话："瞬移增加至三个"；下午他确认了数值：`blinkStart` 1 → 3、`blinkMax` 2 → 3）。**已做完，不要重做。**
+  - 结果：资产和 `CombatConfig.cs` 初始值都是 3 / 3，`elite.lootBlink` 没动；自检 84 行跑完（DONE，0 error），和信标有关的 6 行（`emp C` / `blink A–C` / `elite H` / `restart`）符合期望；`blink C` 的期望值原来写死"剩 0"，改成跟 `blinkMax` 走；SPEC §5.1 表、§7.6b、变更记录 v0.9.1。bot 那 1 局和第 16 条一起跑。
   - 现在的数值：`player.blinkStart` = 1（开局带几个）、`player.blinkMax` = 2（携带上限）、`elite.lootBlink` = 1（精英战利品箱里给几个）。
   - 我的解读：开局带 3 个、上限 3 个（`blinkStart` 1 → 3、`blinkMax` 2 → 3），`lootBlink` 不动。原话没说是"开局"还是"上限"，报告里写明这个解读；他要的如果只是上限，把 `blinkStart` 改回 1。
   - 做法：`Tune.Set '["player.blinkStart", 3]'`、`Tune.Set '["player.blinkMax", 3]'`，把 `CombatConfig.cs` 里这两个字段的初始值同步成一样；自检里 `blink` / `elite` 探针的期望值是跟配置走的（`P.blinkMax`、`E.lootBlink`），跑一遍确认；HUD 上的数量看一眼；SPEC §7.6b 改数字。bot 小结里的 `blinks=成功/扔出` 会变多，跑 1 局看它有没有因此出问题。

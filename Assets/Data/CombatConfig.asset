@@ -61,8 +61,8 @@ MonoBehaviour:
     empThrowSpeed: 15
     empDamage: 40
     empDamageEdge: 0.5
-    blinkStart: 1
-    blinkMax: 2
+    blinkStart: 3
+    blinkMax: 3
     blinkRaiseTime: 0.25
     blinkThrowSpeed: 16
     blinkMaxFlight: 1.5

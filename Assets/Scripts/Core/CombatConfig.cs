@@ -116,9 +116,10 @@ namespace FPSGan.Core
         [Range(0f, 1f)] public float empDamageEdge = 0.5f;
 
         [Header("瞬移信标（T）：扔出去，落地的那一刻把人传到落点")]
-        [Tooltip("开局带几个")]
-        public int blinkStart = 1;
-        public int blinkMax = 2;
+        [Tooltip("开局带几个。v0.9.1 试玩反馈\"瞬移增加至三个\"：1 → 3，开局就是满的")]
+        public int blinkStart = 3;
+        [Tooltip("最多带几个（精英战利品箱补到这个数为止）。v0.9.1：2 → 3")]
+        public int blinkMax = 3;
         [Tooltip("抬手时间，期间不能开火。比 EMP 短：它是用来脱身的")]
         public float blinkRaiseTime = 0.25f;
         [Tooltip("出手速度（m/s）；另有一点向上的初速。16 时平着扔大约落在 15 m 外")]

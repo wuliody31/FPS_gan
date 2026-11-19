@@ -1673,7 +1673,7 @@ namespace FPSGan.Dev
             yield return new WaitForSeconds(0.6f);
             Log($"blink C: crouched, thrown={thrownC} blinked={blinks - blinks2}: now {FlatDist(player.transform.position, dogPos):F1} m behind the dog; " +
                 $"dog unaware {unawareBefore}->{(dog != null && dog.IsUnaware)} suspicion={(dog != null ? dog.Suspicion : -1f):F2} blinksTotal={blink.Blinks} left={blink.Count} " +
-                $"(expect True, 1: ~3 m; True->True, 0.00 = the blink is silent; 2, 0)");
+                $"(expect True, 1: ~3 m; True->True, 0.00 = the blink is silent; 2, {P.blinkMax - 2})");
 
             BlinkThrower.Blinked -= onBlink;
             BlinkThrower.Fizzled -= onFizzle;
