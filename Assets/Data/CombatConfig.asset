@@ -67,6 +67,7 @@ MonoBehaviour:
     blinkThrowSpeed: 16
     blinkMaxFlight: 1.5
     blinkSnapRadius: 3
+    flashlightIntensity: 900
     stimStart: 2
     stimMax: 2
     stimUseTime: 3
@@ -308,6 +309,12 @@ MonoBehaviour:
     holdLeash: 12
     coverSearchRadius: 10
     assistRadius: 3.5
+    rallySeconds: 6
+    rallyReach: 6
+    orderReaction: 0.15
+    orderReactionCooldown: 3
+    mateAcceleration: 24
+    mateTurnSpeed: 360
     bleedSeconds: 30
     reviveSeconds: 4
     reviveHP: 30

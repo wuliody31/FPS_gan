@@ -12,6 +12,8 @@ namespace FPSGan.Gameplay
     /// </summary>
     public class Flashlight : MonoBehaviour
     {
+        [Tooltip("数值来源（player.flashlightIntensity），由 SceneBuilder 赋值；为空时用代码默认值")]
+        public CombatConfig config;
         [Tooltip("挂在相机下面的那盏聚光灯，由 SceneBuilder 赋值")]
         public Light beam;
 
@@ -31,6 +33,10 @@ namespace FPSGan.Gameplay
 
         void Update()
         {
+            // 亮度跟着配置走：Play 途中在 Inspector 里改 player.flashlightIntensity 立即生效
+            float intensity = config != null ? config.player.flashlightIntensity : PlayerTuning.Default.flashlightIntensity;
+            if (beam != null && beam.intensity != intensity) beam.intensity = intensity;
+
             if (health != null && health.IsDead)
             {
                 if (IsOn) Apply(false);

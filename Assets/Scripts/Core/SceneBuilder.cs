@@ -433,7 +433,12 @@ namespace FPSGan.Core
             playerRoot.AddComponent<Squad.CommandWheel>().config = combat;
             playerRoot.AddComponent<Downable>().config = combat;
             playerRoot.AddComponent<MateAid>().config = combat;
-            playerRoot.AddComponent<Flashlight>().beam = Torch(camGo.transform, new Vector3(0.15f, -0.12f, 0.2f));
+            // 手电挂在相机的左前方，和枪（在右边）隔开：枪模离相机只有 0.4–0.9 m，灯在它后面的话整把枪被照成一片纯白
+            // （v0.9.1 之前灯在 (0.15, -0.12, 0.2)，正好在枪托后面）。现在腰射和开镜时枪都在光锥外面。
+            // 往前 0.3、往左 0.25 都小于角色的碰撞半径 0.35：贴着墙时灯不会穿到墙里去
+            var flashlight = playerRoot.AddComponent<Flashlight>();
+            flashlight.config = combat;
+            flashlight.beam = Torch(camGo.transform, new Vector3(-0.25f, -0.12f, 0.3f));
 
             // 身体胶囊占位（从外面截图时能看见玩家在哪；自己的相机在胶囊里面，看不到它）
             var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
@@ -508,16 +513,20 @@ namespace FPSGan.Core
             mate.beam = Torch(go.transform, new Vector3(0f, 0.55f, 0.6f));
         }
 
-        /// <summary>手电：一盏聚光灯，默认关着。亮度和角度只是代码基线，最终效果由用户手调。</summary>
-        static Light Torch(Transform parent, Vector3 localPos)
+        /// <summary>
+        /// 手电：一盏聚光灯，默认关着。角度只是代码基线，最终效果由用户手调。
+        /// 亮度在 CombatConfig.player.flashlightIntensity（坎德拉），Flashlight / SquadMate 运行时每帧写进灯里，这里写的只是初始值。核显：不投影。
+        /// </summary>
+        Light Torch(Transform parent, Vector3 localPos)
         {
             var go = new GameObject("Flashlight");
             go.transform.SetParent(parent, false);
             go.transform.localPosition = localPos;
-            // 3600 坎德拉：10 m 处 36 lux，是月光的 4 倍多；20 m 处还剩 9 lux，和月光差不多。核显：不投影
-            var light = HdLight.Add(go, LightType.Spot, 3600f, new Color(1f, 0.96f, 0.88f), 32f);
-            light.spotAngle = 62f;
-            light.innerSpotAngle = 38f;
+            float intensity = combat != null ? combat.player.flashlightIntensity : PlayerTuning.Default.flashlightIntensity;
+            var light = HdLight.Add(go, LightType.Spot, intensity, new Color(1f, 0.96f, 0.88f), 32f);
+            // 56° / 30°（原来是 62° / 38°）：边缘收得软一点；开镜时枪移到屏幕中间，光锥再宽就会扫到枪管
+            light.spotAngle = 56f;
+            light.innerSpotAngle = 30f;
             light.enabled = false;
             return light;
         }

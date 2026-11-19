@@ -10,11 +10,12 @@ namespace FPSGan.Squad
 {
     /// <summary>
     /// 队友（SPEC §5.2–§5.4）：突击位（数值在 CombatConfig.mate）和支援位（CombatConfig.support）是同一个组件，role 不同。
-    /// 站在哪由小队指令（SquadOrders）决定：
-    ///   跟随   离队长超过 followMax 就跟上；有已察觉的敌人就打（State = Combat）。
-    ///   坚守   守在坚守点附近的掩护位，追击不离开坚守点 holdLeash 以外。
+    /// 站在哪由小队指令（SquadOrders，四个模式的完整规则写在那个类的注释里）决定：
+    ///   跟随   刚下指令时先归队（回到队长 rallyReach 内，边走边打）；之后离队长超过 followMax 就跟上，有已察觉的敌人就打（State = Combat）。
+    ///   坚守   先走到坚守点附近的掩护位，到位之后才追击，而且不离开坚守点 holdLeash 以外。
     ///   掩护   不是指令：指令是"跟随"、而玩家正在读 relay 时，自己占住 relay 周围的掩护位，读完回到跟随。
     ///   协助   走到 relay 旁边帮忙读条，期间不开火。
+    /// 指令一来（SquadOrders.Serial 变了）当帧就重新决定去哪、打谁，不等例行扫描。
     /// 打谁：集火指令指定的目标优先（够得着的话）；否则最近的已察觉敌人，精英排在最后。不打还没察觉的敌人。
     /// HP 归零先倒地（躺着等人扶，流血归 Downable 管）；有人倒地时，离得最近的那名队友会去扶。
     /// 流血流完才算阵亡，阵亡后在下一次切断 relay 时重新部署（SPEC §5.4）。玩家开补给箱时回血。撤退重整还没做。
@@ -25,7 +26,7 @@ namespace FPSGan.Squad
     public class SquadMate : MonoBehaviour
     {
         public enum MateRole { Assault, Support }
-        public enum MateState { Follow, Combat, Hold, Cover, Assist, Revive, Downed }
+        public enum MateState { Follow, Combat, Hold, Cover, Assist, Revive, Downed, Rally }
 
         [Tooltip("数值来源，由 SceneBuilder 赋值；为空时用代码默认值")]
         public CombatConfig config;
@@ -81,9 +82,15 @@ namespace FPSGan.Squad
         float sidestepUntil;
         float sidestepSign = 1f;
 
-        MateState mode = MateState.Follow; // 站位方式：Follow / Hold / Cover / Assist（Combat 只是 Follow 下的一个显示状态）
+        MateState mode = MateState.Follow; // 站位方式：Follow / Hold / Cover / Assist（Combat、Rally 只是 Follow 下的显示状态）
         Vector3 postCenter;
         RelayObjective postRelay;
+        bool postReached;        // 坚守：这个位置到过没有。没到过之前不追击、也不就地站住打
+
+        int seenSerial;          // 上一次照办的是第几条指令（SquadOrders.Serial）
+        float rallyUntil;        // 刚下"跟随"：在这之前先回到队长身边
+        bool pointedOut;         // 现在的目标是队长点名的（集火）
+        float quickShotReadyAt;  // "点名之后不等点射间歇"下一次能用的时间
 
         Collider leaderBody;
         PlayerMotor leaderMotor;
@@ -117,6 +124,7 @@ namespace FPSGan.Squad
         {
             SquadRegistry.Register(GetComponent<Health>());
             PassThroughLeader(); // 物体被关掉再打开之后，忽略碰撞的设置会丢
+            seenSerial = SquadOrders.Serial; // 不在场的时候下过的指令不追认（上一局的、阵亡期间的）：回来之后按现在的指令照常站位
         }
 
         void OnDisable() => SquadRegistry.Unregister(GetComponent<Health>());
@@ -216,8 +224,13 @@ namespace FPSGan.Squad
 
         void Update()
         {
-            // 手电跟着队长开关（SPEC §5.2：队友使用手电，灯光计入暴露规则）
-            if (beam != null) beam.enabled = SquadLight.FlashlightOn && !health.IsOut;
+            // 手电跟着队长开关（SPEC §5.2：队友使用手电，灯光计入暴露规则）；亮度和队长的手电用同一个数
+            if (beam != null)
+            {
+                beam.enabled = SquadLight.FlashlightOn && !health.IsOut;
+                float intensity = config != null ? config.player.flashlightIntensity : PlayerTuning.Default.flashlightIntensity;
+                if (beam.intensity != intensity) beam.intensity = intensity;
+            }
 
             if (health.IsDead || Leader == null) return;
             if (health.IsDowned)
@@ -227,7 +240,12 @@ namespace FPSGan.Squad
             }
             if (!OnMesh) return;
 
+            // 起步 / 转身的快慢跟着配置走（Play 途中改资产立即生效）
+            if (agent.acceleration != S.mateAcceleration) agent.acceleration = S.mateAcceleration;
+            if (agent.angularSpeed != S.mateTurnSpeed) agent.angularSpeed = S.mateTurnSpeed;
+
             SquadOrders.Tick();
+            if (SquadOrders.Serial != seenSerial) OnOrder();
             ResolvePost();
 
             scanTimer -= Time.deltaTime;
@@ -235,7 +253,17 @@ namespace FPSGan.Squad
             {
                 scanTimer = 0.3f;
                 var next = PickTarget();
-                if (next != Target) acquiredAt = Time.time; // 换目标要重新反应
+                if (next != Target)
+                {
+                    acquiredAt = Time.time; // 换目标要重新反应
+                    pointedOut = SquadOrders.Current == SquadOrder.Focus && next != null && ReferenceEquals(next, SquadOrders.FocusTarget);
+                    if (pointedOut && Time.time >= quickShotReadyAt)
+                    {
+                        // 队长点了名：不用自己再认一遍，手里的点射间歇也不等了
+                        quickShotReadyAt = Time.time + S.orderReactionCooldown;
+                        nextShotTime = Mathf.Min(nextShotTime, Time.time + S.orderReaction);
+                    }
+                }
                 Target = next;
             }
 
@@ -273,6 +301,13 @@ namespace FPSGan.Squad
                     break;
                 default:
                     float leaderDist = Vector3.Distance(transform.position, Leader.position);
+                    if (Time.time < rallyUntil && leaderDist > S.rallyReach)
+                    {
+                        State = MateState.Rally;
+                        TickRally();
+                        break;
+                    }
+                    rallyUntil = 0f; // 到了（或者赶了 rallySeconds 还没到）：照常跟随 / 交战
                     if (!Gone(Target))
                     {
                         State = MateState.Combat;
@@ -285,6 +320,25 @@ namespace FPSGan.Squad
                     }
                     break;
             }
+        }
+
+        /// <summary>
+        /// 队长刚下了一条指令（或者游戏把指令收回到"跟随"）：当帧就重新看一遍该打谁，不等 0.3 s 一次的例行扫描；
+        /// 下的是"跟随"的话先归队。去哪由紧接着的 ResolvePost 决定。
+        /// </summary>
+        void OnOrder()
+        {
+            seenSerial = SquadOrders.Serial;
+            scanTimer = 0f;
+            rallyUntil = SquadOrders.Current == SquadOrder.Follow ? Time.time + S.rallySeconds : 0f;
+        }
+
+        /// <summary>归队：放下手里的事往队长那边赶，路上照打射程内的目标（不停下来、不往前压）。</summary>
+        void TickRally()
+        {
+            agent.isStopped = false;
+            agent.SetDestination(Leader.position);
+            if (!Gone(Target)) TryShoot(Vector3.Distance(transform.position, Target.AimPoint));
         }
 
         // ---------- 站位 ----------
@@ -325,6 +379,7 @@ namespace FPSGan.Squad
             postRelay = relay;
             AtPost = false;
             PostIsCover = false;
+            postReached = false;
             if (next == MateState.Follow) return;
 
             if (next == MateState.Assist) Post = Beside(center, 2.2f);
@@ -382,11 +437,14 @@ namespace FPSGan.Squad
         /// <summary>
         /// 坚守 / 掩护：守着 Post 打。leash > 0（坚守）时，够不着的目标可以往前追，但不离开中心点 leash 以外；
         /// leash = 0（掩护）时不离开掩护位。
+        /// 坚守先到位：刚下指令、还没走到 Post 之前不追击也不就地站住，路上只打射程内的——
+        /// 不然交战中下"坚守"，只要目标在射程里，人就一步都不挪（v0.9.1 之前就是这样）。
         /// </summary>
         void TickPost(float leash)
         {
             State = mode;
             AtPost = Flat(transform.position, Post) <= PostReach;
+            if (AtPost) postReached = true;
 
             Vector3 destination = Post;
             bool hasTarget = !Gone(Target);
@@ -396,14 +454,15 @@ namespace FPSGan.Squad
                 Vector3 toTarget = Target.AimPoint - transform.position;
                 dist = toTarget.magnitude;
                 FaceTarget(toTarget);
-                if (leash > 0f && dist > T.engageRange * T.advanceBeyond)
+                if (leash <= 0f || !postReached) { } // 掩护不离位；坚守还没到位，先到位
+                else if (dist > T.engageRange * T.advanceBeyond)
                 {
                     Vector3 fromCenter = Target.transform.position - postCenter;
                     fromCenter.y = 0f;
                     destination = postCenter + Vector3.ClampMagnitude(fromCenter, leash);
                 }
                 // 追出去之后够得着了：就地站住打。不这样的话它会掉头走回 Post，一出射程又追，在射程边上来回抖
-                else if (leash > 0f && Flat(transform.position, postCenter) <= leash) destination = transform.position;
+                else if (Flat(transform.position, postCenter) <= leash) destination = transform.position;
             }
             else if (AtPost) FaceTarget(transform.position - postCenter); // 没有目标：背对要守的东西，朝外看
 
@@ -565,7 +624,7 @@ namespace FPSGan.Squad
 
         void TryShoot(float dist)
         {
-            if (Time.time < acquiredAt + T.reactionDelay) return;
+            if (Time.time < acquiredAt + (pointedOut ? S.orderReaction : T.reactionDelay)) return;
             if (Time.time < nextShotTime) return;
             if (dist > T.engageRange) return;
             Shoot(Target.AimPoint);

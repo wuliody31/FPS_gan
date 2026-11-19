@@ -129,6 +129,11 @@ namespace FPSGan.Core
         [Tooltip("落点周围这么远以内要有能站人的地方（NavMesh），否则这次不传送、信标返还。集装箱顶、围墙外都站不了人")]
         public float blinkSnapRadius = 3f;
 
+        [Header("手电（L）")]
+        [Tooltip("手电的亮度，坎德拉（= 1 m 处的 lux 数；月光是 8 lux）。玩家和两名队友的手电都用这个数。\n" +
+                 "v0.9.1 试玩反馈\"主视角人物手电灯光太亮了\"：3600 → 900。900 = 3 m 处 100 lux、10 m 处 9 lux（和月光差不多）、15 m 以外基本看不出来")]
+        public float flashlightIntensity = 900f;
+
         [Header("治疗针（SPEC §5.1）")]
         public int stimStart = 2;
         public int stimMax = 2;
@@ -598,6 +603,20 @@ namespace FPSGan.Core
         public float coverSearchRadius = 10f;
         [Tooltip("协助：队友走到离 relay 这么近才算在帮忙读条。比 relay 的交互半径（2.5）大一点，两个人站得开")]
         public float assistRadius = 3.5f;
+
+        [Header("指令的反应（v0.9.1，试玩反馈：指令要更灵敏）")]
+        [Tooltip("刚下「跟随」时，队友放下手里的事往队长那边赶（边走边打），最多赶这么久。不设上限的话，队长一直跑他们就一直顾不上站定还手")]
+        public float rallySeconds = 6f;
+        [Tooltip("归队：回到离队长这么近才算到。比 mate.followMax（8）小——下了指令要看得出人回来了")]
+        public float rallyReach = 6f;
+        [Tooltip("集火点名的目标，过这么久就开第一枪（自己发现的目标要等 mate.reactionDelay = 0.35 s），手里的点射间歇也不等")]
+        public float orderReaction = 0.15f;
+        [Tooltip("「不等点射间歇」多久才能再用一次。不设的话来回点名两个目标，队友就成了全自动")]
+        public float orderReactionCooldown = 3f;
+        [Tooltip("队友起步 / 刹车的加速度（m/s²）。NavMeshAgent 默认是 8：从站定到 5.5 m/s 要 0.7 s，下了指令人是慢慢动起来的")]
+        public float mateAcceleration = 24f;
+        [Tooltip("队友转身的速度（度 / 秒）。NavMeshAgent 默认是 120：掉头要 1.5 s")]
+        public float mateTurnSpeed = 360f;
 
         [Header("倒地与扶起（SPEC §5.5）：玩家和队友共用。拖拽和手枪还没做")]
         [Tooltip("倒地后流血多久死亡。被扶的时候计时暂停")]

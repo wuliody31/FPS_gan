@@ -55,6 +55,9 @@ namespace FPSGan.UI
         float blinkFlashUntil;
         float blinkFizzleUntil;
         float interruptedUntil;
+        float orderBannerUntil;
+        string orderBanner = "";
+        int ordersSeen;
         float fps;
         float vw; // 虚拟屏幕宽度
 
@@ -64,6 +67,7 @@ namespace FPSGan.UI
             RelayObjective.Interrupted += OnInterrupted;
             BlinkThrower.Blinked += OnBlinked;
             BlinkThrower.Fizzled += OnBlinkFizzled;
+            SquadOrders.Changed += OnSquadOrder;
         }
 
         void OnDisable()
@@ -72,6 +76,7 @@ namespace FPSGan.UI
             RelayObjective.Interrupted -= OnInterrupted;
             BlinkThrower.Blinked -= OnBlinked;
             BlinkThrower.Fizzled -= OnBlinkFizzled;
+            SquadOrders.Changed -= OnSquadOrder;
             if (hp != null) hp.DamagedFrom -= OnDamaged;
             if (GameState.Instance != null) GameState.Instance.PhaseChanged -= OnPhase;
         }
@@ -149,6 +154,33 @@ namespace FPSGan.UI
         }
 
         void OnInterrupted(RelayObjective relay) => interruptedUntil = Time.time + 1f;
+
+        SquadTuning SQ => weapon != null && weapon.config != null ? weapon.config.squad : SquadTuning.Default;
+        MateTuning MT => weapon != null && weapon.config != null ? weapon.config.mate : MateTuning.Default;
+
+        /// <summary>
+        /// 指令变了：屏幕下方写 3 秒"现在是哪条指令、队友会怎么做"——既是"收到了"的回执，也是这个模式的规则。
+        /// 不是玩家下的（集火到时间、relay 切断、登船窗口打开）标"自动"。
+        /// </summary>
+        void OnSquadOrder(SquadOrder order)
+        {
+            bool byPlayer = SquadOrders.Issued != ordersSeen;
+            ordersSeen = SquadOrders.Issued;
+            orderBanner = $"{(byPlayer ? "指令" : "指令（自动）")}：{OrderTitle(order)} — {OrderEffect(order)}";
+            orderBannerUntil = Time.time + 3f;
+        }
+
+        /// <summary>一句话：下了这条指令之后队友马上会做什么。</summary>
+        string OrderEffect(SquadOrder order)
+        {
+            switch (order)
+            {
+                case SquadOrder.Hold: return $"队友去守准星指的位置，到位后追击不离开那里 {SQ.holdLeash:F0} 米";
+                case SquadOrder.Focus: return $"队友集中打你点名的敌人 {SQ.focusSeconds:F0} 秒";
+                case SquadOrder.Assist: return "队友过来帮你读条，期间不开火";
+                default: return $"队友回到你身边 {SQ.rallyReach:F0} 米内";
+            }
+        }
 
         const float BlinkFlashTime = 0.35f;
         void OnBlinked(Vector3 from, Vector3 to) => blinkFlashUntil = Time.time + BlinkFlashTime;
@@ -313,7 +345,7 @@ namespace FPSGan.UI
             if (anyMate && wheel != null)
             {
                 var oc = SquadOrders.Current == SquadOrder.Follow ? new Color(1f, 1f, 1f, 0.7f) : new Color(1f, 0.85f, 0.4f);
-                Label(new Rect(x, my + 2f, 420f, 24f), $"指令：{OrderStatus()}   [Q]", 18, oc, TextAnchor.UpperLeft);
+                Label(new Rect(x, my + 2f, 560f, 24f), $"指令：{OrderStatus()}   [Q] 轮盘 / [Z] [X] [C] [B]", 18, oc, TextAnchor.UpperLeft);
             }
         }
 
@@ -379,6 +411,7 @@ namespace FPSGan.UI
                 case SquadMate.MateState.Assist: return m.AtPost ? "协助读条" : "前往中继器";
                 case SquadMate.MateState.Revive: return "扶人";
                 case SquadMate.MateState.Downed: return "倒地";
+                case SquadMate.MateState.Rally: return "归队";
                 default: return "跟随";
             }
         }
@@ -394,15 +427,21 @@ namespace FPSGan.UI
             }
         }
 
-        static string OrderStatus()
+        string OrderStatus()
         {
-            if (SquadOrders.Current == SquadOrder.Focus) return $"集火 {Mathf.CeilToInt(SquadOrders.FocusRemaining)} s";
-            return OrderTitle(SquadOrders.Current);
+            if (SquadOrders.Current != SquadOrder.Focus) return OrderTitle(SquadOrders.Current);
+            // 集火只对够得着的人有用（射程 × 1.3 内）：两个人都够不着就写出来，不然看着像指令没生效
+            bool engaged = false;
+            foreach (var m in mates)
+                if (m != null && m.isActiveAndEnabled && ReferenceEquals(m.Target, SquadOrders.FocusTarget)) engaged = true;
+            return $"集火 {Mathf.CeilToInt(SquadOrders.FocusRemaining)} s{(engaged ? "" : "（目标太远，队友够不着）")}";
         }
 
         /// <summary>
         /// 指令轮盘（按住 Q）：上 集火 / 右 坚守 / 下 跟随 / 左 协助。鼠标往哪边移就选哪项，松开确认。
+        /// 每一项下面两行写的是这个模式的规则（和 SquadOrders 的注释是同一套，数字取自配置）。
         /// 下不了的指令（没指着敌人、旁边没有 relay）松开后在屏幕中间说明原因。
+        /// 轮盘关着的时候，刚下的指令在屏幕下方留 3 秒（OnSquadOrder）。
         /// </summary>
         void DrawWheel()
         {
@@ -412,33 +451,52 @@ namespace FPSGan.UI
             {
                 if (Time.time - wheel.RefusedAt < 2f)
                     Label(new Rect(0f, VH * 0.56f, vw, 28f), wheel.Refusal, 22, new Color(1f, 0.7f, 0.4f), TextAnchor.UpperCenter);
+                if (Time.time < orderBannerUntil)
+                {
+                    float fade = Mathf.Clamp01((orderBannerUntil - Time.time) / 0.5f);
+                    Label(new Rect(0f, VH * 0.78f, vw, 30f), orderBanner, 22, new Color(1f, 0.85f, 0.4f, fade), TextAnchor.UpperCenter);
+                }
                 return;
             }
 
-            Box(new Rect(cx - 330f, cy - 200f, 660f, 400f), new Color(0f, 0f, 0f, 0.5f));
-            Label(new Rect(cx - 330f, cy - 196f, 660f, 26f), "小队指令 — 移动鼠标选择，松开 [Q] 确认", 18, new Color(1f, 1f, 1f, 0.75f), TextAnchor.UpperCenter);
+            Box(new Rect(cx - 530f, cy - 230f, 1060f, 460f), new Color(0f, 0f, 0f, 0.55f));
+            Label(new Rect(cx - 530f, cy - 226f, 1060f, 26f), "小队指令 — 移动鼠标选择，松开 [Q] 确认；不开轮盘也可以直接按方括号里的键", 18, new Color(1f, 1f, 1f, 0.75f), TextAnchor.UpperCenter);
             for (int i = 0; i < CommandWheel.Slots.Length; i++)
             {
                 var order = CommandWheel.Slots[i];
                 bool available = order != SquadOrder.Assist || wheel.AssistAvailable;
                 bool selected = wheel.Selected == i;
                 // 顺序：上 / 右 / 下 / 左（屏幕坐标 y 向下）
-                float ox = i == 1 ? 210f : i == 3 ? -210f : 0f;
-                float oy = i == 0 ? -110f : i == 2 ? 110f : 0f;
+                float ox = i == 1 ? 300f : i == 3 ? -300f : 0f;
+                float oy = i == 0 ? -130f : i == 2 ? 130f : 0f;
                 var c = !available ? new Color(1f, 1f, 1f, 0.35f) : selected ? new Color(1f, 0.85f, 0.3f) : Color.white;
-                string hint;
+                string rule1, rule2;
                 switch (order)
                 {
-                    case SquadOrder.Focus: hint = "优先打准星指着的敌人"; break;
-                    case SquadOrder.Hold: hint = "守住准星指着的位置"; break;
-                    case SquadOrder.Assist: hint = available ? "一起读条：更快，但没人掩护" : "要站在中继器旁边"; break;
-                    default: hint = "跟着我"; break;
+                    case SquadOrder.Focus:
+                        rule1 = "两人优先打准星上的敌人，没察觉的也打";
+                        rule2 = $"{SQ.focusSeconds:F0} 秒后或目标倒下，回到上一条指令";
+                        break;
+                    case SquadOrder.Hold:
+                        rule1 = "先到准星指的位置站定，路上只打射程内的";
+                        rule2 = $"到位后追击不离开那里 {SQ.holdLeash:F0} 米；你走远也不跟";
+                        break;
+                    case SquadOrder.Assist:
+                        rule1 = available ? "两人到中继器旁帮你读条，读得更快" : "要站在能切的中继器旁边才能下";
+                        rule2 = available ? "期间不开火、没人掩护；切断后回到跟随" : "";
+                        break;
+                    default:
+                        rule1 = $"马上回到你身边 {SQ.rallyReach:F0} 米内，边走边打";
+                        rule2 = $"之后跟着你；交战时不离开你 {MT.followMax + 6f:F0} 米";
+                        break;
                 }
-                Label(new Rect(cx + ox - 160f, cy + oy - 30f, 320f, 40f), OrderTitle(order), selected ? 34 : 28, c, TextAnchor.MiddleCenter);
-                Label(new Rect(cx + ox - 160f, cy + oy + 8f, 320f, 24f), hint, 16, new Color(c.r, c.g, c.b, c.a * 0.8f), TextAnchor.MiddleCenter);
+                var rc = new Color(c.r, c.g, c.b, c.a * 0.8f);
+                Label(new Rect(cx + ox - 220f, cy + oy - 46f, 440f, 40f), $"{OrderTitle(order)}  [{CommandWheel.Hotkey(order)}]", selected ? 34 : 28, c, TextAnchor.MiddleCenter);
+                Label(new Rect(cx + ox - 220f, cy + oy - 6f, 440f, 22f), rule1, 16, rc, TextAnchor.MiddleCenter);
+                Label(new Rect(cx + ox - 220f, cy + oy + 16f, 440f, 22f), rule2, 16, rc, TextAnchor.MiddleCenter);
             }
             if (wheel.Selected < 0)
-                Label(new Rect(cx - 160f, cy - 12f, 320f, 24f), "松开 = 取消", 16, new Color(1f, 1f, 1f, 0.5f), TextAnchor.MiddleCenter);
+                Label(new Rect(cx - 70f, cy - 12f, 140f, 24f), "松开 = 取消", 16, new Color(1f, 1f, 1f, 0.5f), TextAnchor.MiddleCenter);
         }
 
         void DrawAmmo()
@@ -842,7 +900,7 @@ namespace FPSGan.UI
                     Bar(y + 36f, r.Progress, new Color(1f, 0.65f, 0.15f));
                     string squadLine = helping > 0 ? $"队友协助 ×{helping}：读条 {r.Duration:F1} s，没人掩护"
                         : SquadOrders.Current == SquadOrder.Assist ? "队友正在赶来协助…"
-                        : "队友在掩护 — 按住 [Q] 选「协助」读得更快";
+                        : "队友在掩护 — 按 [B]（或按住 [Q] 选「协助」）读得更快";
                     Label(new Rect(0f, y + 56f, vw, 24f), squadLine, 18, new Color(1f, 1f, 1f, 0.75f), TextAnchor.UpperCenter);
                 }
                 else if (r.Progress > 0f)

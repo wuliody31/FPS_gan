@@ -8,10 +8,12 @@ using FPSGan.Objectives;
 namespace FPSGan.Squad
 {
     /// <summary>
-    /// 指令轮盘（SPEC §5.3）：按住 Q 出轮盘，移动鼠标选一项，松开确认。挂在玩家身上。
-    ///   上 = 集火（准星指着的敌人）   右 = 坚守（准星指着的位置）   下 = 跟随   左 = 协助（站在可读的 relay 旁才有）
+    /// 小队指令的输入（SPEC §5.3），挂在玩家身上。两种下法，走的是同一个 Issue()：
+    ///   轮盘：按住 Q 出轮盘，移动鼠标选一项，松开确认。
+    ///         上 = 集火（准星指着的敌人）   右 = 坚守（准星指着的位置）   下 = 跟随   左 = 协助（站在可读的 relay 旁才有）
+    ///   直接按键（v0.9.1）：Z 跟随 / X 坚守 / C 集火 / B 协助，按下的那一帧就生效。
     /// 轮盘开着时鼠标不转视角（准星停在按下 Q 时指的地方，所以"集火 / 坚守"用的还是那个目标）。
-    /// 不动鼠标就松开 = 取消。指令本身存在 SquadOrders 里；bot 和自检走 Issue() 或者直接写 SquadOrders。
+    /// 不动鼠标就松开 = 取消。指令本身存在 SquadOrders 里（四个模式的规则也写在那里）；bot 和自检走 Issue() 或者直接写 SquadOrders。
     /// </summary>
     public class CommandWheel : MonoBehaviour
     {
@@ -20,6 +22,10 @@ namespace FPSGan.Squad
 
         /// <summary>轮盘上的四项，顺序是 上 / 右 / 下 / 左。</summary>
         public static readonly SquadOrder[] Slots = { SquadOrder.Focus, SquadOrder.Hold, SquadOrder.Follow, SquadOrder.Assist };
+
+        /// <summary>直接下这条指令的键（HUD 上显示用）。</summary>
+        public static string Hotkey(SquadOrder order) =>
+            order == SquadOrder.Follow ? "Z" : order == SquadOrder.Hold ? "X" : order == SquadOrder.Focus ? "C" : "B";
 
         public bool IsOpen { get; private set; }
         /// <summary>鼠标现在指着 Slots 里的第几项；-1 = 还在中间的死区里。</summary>
@@ -70,6 +76,12 @@ namespace FPSGan.Squad
             if (!IsOpen)
             {
                 if (kb.qKey.wasPressedThisFrame) Open();
+                // 直接下指令（v0.9.1）：按下的那一帧就生效，不用开轮盘、不打断视角。目标和轮盘一样，取准星现在指的地方。
+                // 用 Z X C B 而不是数字键：SPEC §5.1 把 1 / 2 留给了切换步枪 / 手枪；V 是近战，所以第四个键跳到 B
+                else if (kb.zKey.wasPressedThisFrame) Issue(SquadOrder.Follow);
+                else if (kb.xKey.wasPressedThisFrame) Issue(SquadOrder.Hold);
+                else if (kb.cKey.wasPressedThisFrame) Issue(SquadOrder.Focus);
+                else if (kb.bKey.wasPressedThisFrame) Issue(SquadOrder.Assist);
                 return;
             }
 
@@ -125,6 +137,19 @@ namespace FPSGan.Squad
             int chosen = Selected;
             Close();
             return chosen >= 0 && Issue(Slots[chosen]);
+        }
+
+        /// <summary>测试用：把轮盘开着不关（鼠标停在 pointerOffset 上），或者不下指令直接关掉。给自检截图用。</summary>
+        public void DebugShow(bool open, Vector2 pointerOffset = default)
+        {
+            if (!open)
+            {
+                Close();
+                return;
+            }
+            Open();
+            pointer = Vector2.ClampMagnitude(pointerOffset, MaxPointer);
+            Selected = SlotAt(pointer);
         }
 
         /// <summary>按现在准星指的地方下一条指令。下不了（没指着敌人 / 旁边没有 relay）返回 false。</summary>

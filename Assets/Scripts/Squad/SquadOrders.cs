@@ -8,12 +8,20 @@ namespace FPSGan.Squad
     public enum SquadOrder { Follow, Hold, Focus, Assist }
 
     /// <summary>
-    /// 小队当前的指令。全队共用一条：轮盘（CommandWheel）、bot、自检都往这里写，队友（SquadMate）每帧读。
-    ///   跟随   默认。
-    ///   坚守   守在一个点附近的掩护位，追击不离开太远。
-    ///   集火   优先打指定的敌人（还没察觉的也打——这一枪是队长下令开的），到时间或目标没了就回到上一条指令。
-    ///   协助   到 relay 旁边帮忙读条，期间不开火；relay 切断后自动回到跟随。
-    /// "掩护"不是指令：玩家读条而且没下"协助"时，队友自己占住 relay 周围的掩护位（见 SquadMate）。
+    /// 小队当前的指令。全队共用一条：轮盘 / Z X C B（CommandWheel）、bot、自检都往这里写，队友（SquadMate）每帧读。
+    ///
+    /// 四个模式的规则（v0.9.1 写明；数值在 CombatConfig.squad / .mate，HUD 的轮盘上写的是同一套）：
+    ///   跟随 [Z]  默认。刚下指令时放下手里的事回到队长身边（rallyReach 内，边走边打，最多赶 rallySeconds）。
+    ///             之后离队长超过 followMax 就跟上；有已察觉的敌人就打，交战时不离开队长 followMax + 6 m。不打没察觉的敌人。
+    ///             玩家读 relay 时自己去占掩护位（"掩护"不是指令），读完回来。一直有效，直到下别的指令。
+    ///   坚守 [X]  先走到准星指的位置旁边的掩护位（coverSearchRadius 内找，没有就站在点的两侧），路上只打射程内的；
+    ///             到位之后才追击，而且不离开坚守点 holdLeash。队长走远了也不跟。一直有效；登船窗口打开时游戏把它收回到跟随。
+    ///   集火 [C]  两个人优先打点名的敌人（还没察觉的也打——这一枪是队长下令开的），orderReaction 后开第一枪。
+    ///             只改"打谁"，不改"站哪"：站位还是集火之前的那条指令。目标在 射程 × 1.3 之外的人够不着，照常打身边的。
+    ///             focusSeconds 到了或者目标没了，自动回到上一条指令。
+    ///   协助 [B]  要站在一个没切断、没锁着的 relay 旁边才能下。两个人走到 relay 旁（assistRadius 内）帮忙读条，
+    ///             期间不开火、也不占掩护位。relay 切断后自动回到跟随；这时下集火会把协助顶掉（集火结束后是跟随）。
+    /// 不管哪个模式：先躲迫击炮红圈和精英的冲撞通道；有人倒地时离他最近的那名队友去扶；自己倒地了什么指令都不执行。
     /// </summary>
     public static class SquadOrders
     {
@@ -24,6 +32,11 @@ namespace FPSGan.Squad
         public static RelayObjective AssistRelay { get; private set; }
         /// <summary>本局下过几次指令（不含自动回退）。</summary>
         public static int Issued { get; private set; }
+        /// <summary>
+        /// 每来一条"要马上照办"的指令加一：玩家下的每一条（重复下同一条也算），和游戏收回到跟随的那一次。
+        /// 队友看到这个数变了，就立刻重新决定去哪、打谁，不等下一次例行扫描。到期的自动回退不算。
+        /// </summary>
+        public static int Serial { get; private set; }
         public static event System.Action<SquadOrder> Changed;
 
         static SquadOrder beforeFocus = SquadOrder.Follow;
@@ -58,7 +71,9 @@ namespace FPSGan.Squad
             FocusTarget = null;
             AssistRelay = null;
             beforeFocus = SquadOrder.Follow;
-            if (Current != SquadOrder.Follow) Set(SquadOrder.Follow, false);
+            if (Current == SquadOrder.Follow) return;
+            Set(SquadOrder.Follow, false);
+            Serial++; // 和玩家下的"跟随"一样：守着点的人马上往队长那边赶
         }
 
         public static void Hold(Vector3 point)
@@ -117,7 +132,11 @@ namespace FPSGan.Squad
         {
             bool changed = order != Current;
             Current = order;
-            if (byPlayer) Issued++;
+            if (byPlayer)
+            {
+                Issued++;
+                Serial++;
+            }
             if (!changed && !byPlayer) return;
             Debug.Log($"[SQUAD] order -> {order}{(byPlayer ? "" : " (automatic)")}");
             Changed?.Invoke(order);

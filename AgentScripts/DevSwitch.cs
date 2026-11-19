@@ -24,10 +24,19 @@ public static class DevSwitch
         return Get();
     }
 
+    /// <summary>自检只跑哪几个探针（逗号分隔，例如 "relay,command"）；"" = 全跑。调单个探针时用，用完改回 ""。</summary>
+    public static string Only(string probes)
+    {
+        EditorPrefs.SetString("FPSGan.DevSelfTest.Only", probes ?? "");
+        return Get();
+    }
+
     public static string Get()
     {
         string order = EditorPrefs.GetString("FPSGan.AutoPlayBot.Order", "");
+        string only = EditorPrefs.GetString("FPSGan.DevSelfTest.Only", "");
         return $"selfTest={EditorPrefs.GetBool("FPSGan.DevSelfTest", false)} autoPlay={EditorPrefs.GetBool("FPSGan.AutoPlayBot.Enabled", false)} " +
-               $"mute={EditorPrefs.GetBool("FPSGan.MuteAudio", false)} order={(order == "" ? "nearest" : order)} playing={EditorApplication.isPlaying}";
+               $"mute={EditorPrefs.GetBool("FPSGan.MuteAudio", false)} order={(order == "" ? "nearest" : order)} playing={EditorApplication.isPlaying} " +
+               $"only={(only == "" ? "all" : only)}";
     }
 }
