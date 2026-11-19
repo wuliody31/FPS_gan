@@ -47,8 +47,8 @@ Assets/
   Scripts/AI/                      ← DogAI（机器狗）、DroneAI（无人机，不走 NavMesh）、GunnerAI（枪兵：持枪人形，隔着十几米点射）、
                                      EliteAI + EliteVent（精英「破城者」与背部散热口）、EnemySense（三通道侦测的共用实现，枪兵在用）
   Scripts/Squad/                   ← SquadMate（队友 AI：突击位和支援位是同一个组件，role 不同）、SquadOrders（静态：全队共用的当前指令；
-                                     跟随 / 坚守 / 集火 / 协助四个模式的规则写在它的类注释里，改行为先改那里）、
-                                     CommandWheel（玩家身上的指令输入：按住 Q 的轮盘 + Z / X / C / B 直接下令）、CoverPoints（掩护位表，挂在 Squad 物体上）
+                                     跟随 / 保护 / 坚守 / 集火 / 协助五个模式的规则写在它的类注释里，改行为先改那里）、
+                                     CommandWheel（玩家身上的指令输入：按住 Q 的轮盘 + Z / X / C / V / B 直接下令）、CoverPoints（掩护位表，挂在 Squad 物体上）
   Scripts/Director/AIDirector.cs   ← AI Director（SPEC §6）：压力值 P、build-up / peak / relax 三态机、散兵预算、遭遇卡；
                                      同时拿着狗 / 无人机 / 枪兵 / 精英四个未激活的模板（刷怪和自检都从这里克隆）
   Scripts/Objectives/              ← RelayObjective（relay 读条）、ExfilController（撤离防守 → 登船 → 胜利结算；船和着陆台是运行时生成的占位）
@@ -102,7 +102,7 @@ AgentScripts/                      ← agent 用 `script run` 跑的编辑器脚
 - **Play Mode 测试纪律**：
   - 游戏内自检写在 `Assets/Scripts/Dev/DevSelfTest.cs`（`[RuntimeInitializeOnLoadMethod]` 自动挂载，菜单 `FPSGan/Dev/Enable Self Test` 开关），结果打到 Console 搜 `[SELFTEST]`，**不要在 Play Mode 里用 `script run` 驱动运行中对象**——它引起的编译重载会把 Play Mode 踢掉。
   - **自检平时保持关闭**（EditorPrefs `FPSGan.DevSelfTest`）：它会传送玩家、造狗、切断 relay、最后杀死玩家并重开一局，开着的话手动试玩会被打乱。agent 跑自检前打开，跑完关掉。整套约 5 分半（86 行；`selftest.sh` 等 325 s），跑完打印 `[SELFTEST] DONE`；每行都写了期望值。只调一个探针时用 `DevSwitch.Only`（比如 `'["relay,command"]'` 约 1 分半：`command` 的后两段要 relay C 已解锁，所以带上 `relay`），提交前再整套跑一遍。
-  - 自检走的是 `FireAt` / `DebugSlamNow` / `DebugExecuteNow` / `DebugHold` / `ExternalHold` / `ExternalAim` / `TryUse` / `TryOpen` 这些代码入口，**不覆盖真实按键路径**（左键 / 右键 / 空格跳 / F 猛击和处决 / H / 按住 E / R / F5 / 按住 Q 的轮盘 / Z X C B 下指令），按键手感要人工试。
+  - 自检走的是 `FireAt` / `DebugSlamNow` / `DebugExecuteNow` / `DebugHold` / `ExternalHold` / `ExternalAim` / `TryUse` / `TryOpen` 这些代码入口，**不覆盖真实按键路径**（左键 / 右键 / 空格跳 / F 猛击和处决 / H / 按住 E / R / F5 / 按住 Q 的轮盘 / Z X C V B 下指令），按键手感要人工试。
   - 探针之间要互相隔离：除了"出生点"探针，其余都不用场景里的巡逻狗 / 无人机 / 精英（开头就整体禁用），而是用 `AIDirector.Instance` 上的 `dogTemplate` / `droneTemplate` / `gunnerTemplate` / `eliteTemplate` 在测试区现造、用完 `ClearEnemies()`；测狗时禁用队友（否则狗没扑到就被打死）。**支援位在自检开头就被禁用，只在 `CommandProbe` 里出场**——原有的探针都按"只有突击位一名队友"写的期望值；`MateActive()` 只开关突击位。用 `SetActive(false)` 整体禁用，只关脚本的话 NavMeshAgent 还会走。敌人自己带定时行为的（精英启动 8 s 后召唤），探针要先把它推迟掉，不然会落进后面的步骤里。**Director 在自检开头就被冻住**（`DebugFreeze(true)`：不采样、不发卡、不补散兵），否则潜行一被打破它就开始刷怪；要看它的探针（`AlarmProbe` / `DirectorProbe`）自己解冻、用完再冻上。
   - 改了玩家姿态（蹲 / 跑）之后要 `yield` 两帧再做依赖它的事：姿态要等 `PlayerMotor` 下一次 Update 才写进 `SquadNoise`。
   - 采样"峰值"类的量（扩散、后坐力、是否进入过某状态）要逐帧采，不能只在某一刻看一眼。

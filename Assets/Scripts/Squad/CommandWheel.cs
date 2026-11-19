@@ -10,8 +10,9 @@ namespace FPSGan.Squad
     /// <summary>
     /// 小队指令的输入（SPEC §5.3），挂在玩家身上。两种下法，走的是同一个 Issue()：
     ///   轮盘：按住 Q 出轮盘，移动鼠标选一项，松开确认。
-    ///         上 = 集火（准星指着的敌人）   右 = 坚守（准星指着的位置）   下 = 跟随   左 = 协助（站在可读的 relay 旁才有）
-    ///   直接按键（v0.9.1）：Z 跟随 / X 坚守 / C 集火 / B 协助，按下的那一帧就生效。
+    ///         上 = 集火（准星指着的敌人）   右 = 坚守（准星指着的位置）   下 = 跟随   左 = 保护
+    ///         左下 = 协助（站在可读的 relay 旁才有这一项；没有的时候左下那一片归跟随 / 保护）
+    ///   直接按键：Z 跟随 / X 坚守 / C 集火 / V 保护 / B 协助，按下的那一帧就生效。
     /// 轮盘开着时鼠标不转视角（准星停在按下 Q 时指的地方，所以"集火 / 坚守"用的还是那个目标）。
     /// 不动鼠标就松开 = 取消。指令本身存在 SquadOrders 里（四个模式的规则也写在那里）；bot 和自检走 Issue() 或者直接写 SquadOrders。
     /// </summary>
@@ -20,12 +21,12 @@ namespace FPSGan.Squad
         [Tooltip("数值来源，由 SceneBuilder 赋值；为空时用代码默认值")]
         public CombatConfig config;
 
-        /// <summary>轮盘上的四项，顺序是 上 / 右 / 下 / 左。</summary>
-        public static readonly SquadOrder[] Slots = { SquadOrder.Focus, SquadOrder.Hold, SquadOrder.Follow, SquadOrder.Assist };
+        /// <summary>轮盘上的五项，顺序是 上 / 右 / 下 / 左 / 左下。</summary>
+        public static readonly SquadOrder[] Slots = { SquadOrder.Focus, SquadOrder.Hold, SquadOrder.Follow, SquadOrder.Protect, SquadOrder.Assist };
 
         /// <summary>直接下这条指令的键（HUD 上显示用）。</summary>
         public static string Hotkey(SquadOrder order) =>
-            order == SquadOrder.Follow ? "Z" : order == SquadOrder.Hold ? "X" : order == SquadOrder.Focus ? "C" : "B";
+            order == SquadOrder.Follow ? "Z" : order == SquadOrder.Hold ? "X" : order == SquadOrder.Focus ? "C" : order == SquadOrder.Protect ? "V" : "B";
 
         public bool IsOpen { get; private set; }
         /// <summary>鼠标现在指着 Slots 里的第几项；-1 = 还在中间的死区里。</summary>
@@ -77,18 +78,18 @@ namespace FPSGan.Squad
             {
                 if (kb.qKey.wasPressedThisFrame) Open();
                 // 直接下指令（v0.9.1）：按下的那一帧就生效，不用开轮盘、不打断视角。目标和轮盘一样，取准星现在指的地方。
-                // 用 Z X C B 而不是数字键：SPEC §5.1 把 1 / 2 留给了切换步枪 / 手枪。
-                // 第四个键是 B 不是 V：V 以前是猛击（v0.9.1 改到了 F），按惯了的手还会去按它
+                // 用左手底下那一排 Z X C V B 而不是数字键：1 / 2 留给了切换武器
                 else if (kb.zKey.wasPressedThisFrame) Issue(SquadOrder.Follow);
                 else if (kb.xKey.wasPressedThisFrame) Issue(SquadOrder.Hold);
                 else if (kb.cKey.wasPressedThisFrame) Issue(SquadOrder.Focus);
+                else if (kb.vKey.wasPressedThisFrame) Issue(SquadOrder.Protect);
                 else if (kb.bKey.wasPressedThisFrame) Issue(SquadOrder.Assist);
                 return;
             }
 
             var mouse = Mouse.current;
             if (mouse != null) pointer = Vector2.ClampMagnitude(pointer + mouse.delta.ReadValue(), MaxPointer);
-            Selected = SlotAt(pointer);
+            Selected = SlotAt(pointer, AssistAvailable);
 
             if (!kb.qKey.isPressed)
             {
@@ -98,9 +99,15 @@ namespace FPSGan.Squad
             }
         }
 
-        static int SlotAt(Vector2 p)
+        /// <summary>鼠标指着哪一项。协助（左下）只在能下的时候占一片 45° 的扇区；别的时候四个方向各占 90°。</summary>
+        static int SlotAt(Vector2 p, bool assistAvailable)
         {
             if (p.magnitude < DeadZone) return -1;
+            if (assistAvailable && p.x < 0f && p.y < 0f)
+            {
+                float fromLeft = Mathf.Atan2(-p.y, -p.x) * Mathf.Rad2Deg; // 0 = 正左，90 = 正下
+                if (fromLeft > 22.5f && fromLeft < 67.5f) return 4;
+            }
             if (Mathf.Abs(p.y) >= Mathf.Abs(p.x)) return p.y > 0f ? 0 : 2;
             return p.x > 0f ? 1 : 3;
         }
@@ -133,7 +140,7 @@ namespace FPSGan.Squad
         {
             Open();
             pointer = Vector2.ClampMagnitude(pointerOffset, MaxPointer);
-            Selected = SlotAt(pointer);
+            Selected = SlotAt(pointer, AssistAvailable);
             lookLocked = motor != null && motor.LookSuppressed;
             int chosen = Selected;
             Close();
@@ -150,7 +157,7 @@ namespace FPSGan.Squad
             }
             Open();
             pointer = Vector2.ClampMagnitude(pointerOffset, MaxPointer);
-            Selected = SlotAt(pointer);
+            Selected = SlotAt(pointer, AssistAvailable);
         }
 
         /// <summary>按现在准星指的地方下一条指令。下不了（没指着敌人 / 旁边没有 relay）返回 false。</summary>
@@ -160,6 +167,9 @@ namespace FPSGan.Squad
             {
                 case SquadOrder.Follow:
                     SquadOrders.Follow();
+                    return true;
+                case SquadOrder.Protect:
+                    SquadOrders.Protect();
                     return true;
                 case SquadOrder.Hold:
                     SquadOrders.Hold(AimGroundPoint());

@@ -68,6 +68,7 @@ namespace FPSGan.Dev
         DroneTuning DR => weapon.config != null ? weapon.config.drone : DroneTuning.Default;
         EliteTuning E => weapon.config != null ? weapon.config.elite : EliteTuning.Default;
         MateTuning M => weapon.config != null ? weapon.config.mate : MateTuning.Default;
+        SquadTuning SqT => weapon.config != null ? weapon.config.squad : SquadTuning.Default;
         GunnerTuning G => weapon.config != null ? weapon.config.gunner : GunnerTuning.Default;
 
         IEnumerator Start()
@@ -1047,7 +1048,7 @@ namespace FPSGan.Dev
                 yield return new WaitForSeconds(0.1f);
             }
 
-            Log($"squad: followState={followState} dist={followDist:F1} (expect Follow, <=8) combatSeen={combatSeen} " +
+            Log($"squad: followState={followState} dist={followDist:F1} (expect Follow, <= {SqT.followRadius:F0}) combatSeen={combatSeen} " +
                 $"shots +{mate.ShotsFired - shots0} hits +{mate.ShotsHit - hits0} dogHP 60->{dogHP1} (expect True, shots > 0, hits > 0, HP drops)");
             ClearEnemies();
 
@@ -1115,7 +1116,7 @@ namespace FPSGan.Dev
             Log($"command A: order={SquadOrders.Current}: assault {mate.State} {FlatDist(mate.transform.position, pp):F1} m, " +
                 $"support {support.State} {FlatDist(support.transform.position, pp):F1} m from the leader; " +
                 $"support maxHP={supportHP.maxHP} squadMembers={SquadRegistry.Members.Count} " +
-                $"(expect Follow: Follow <= {M.followMax}, Follow <= {SU.followMax}; {SU.maxHP}, 3)");
+                $"(expect Follow: Follow <= {SQ.followRadius}, Follow <= {SQ.followRadius}; {SU.maxHP}, 3)");
 
             // B
             Vector3 hold = Ground(100f, -70f);
@@ -1224,13 +1225,17 @@ namespace FPSGan.Dev
             bool up = wheel.DebugWheel(new Vector2(0f, 100f), out _);
             bool onDog = ReferenceEquals(SquadOrders.FocusTarget, dogD);
             bool left = wheel.DebugWheel(new Vector2(-100f, 0f), out _);
+            var afterLeft = SquadOrders.Current;
+            bool downLeft = wheel.DebugWheel(new Vector2(-80f, -80f), out _);   // 不在 relay 旁边：没有"协助"这一项，这一片归跟随
+            var afterDownLeft = SquadOrders.Current;
+            wheel.Issue(SquadOrder.Protect);
             bool down = wheel.DebugWheel(new Vector2(0f, -100f), out _);
             var afterDown = SquadOrders.Current;
             ClearEnemies();
             Log($"command D: wheel: centre -> issued={centre} order={afterCentre} lookLockedWhileOpen={locked} openAfter={wheel.IsOpen}; right -> {right} {afterRight} {holdAhead:F1} m ahead; " +
                 $"up with nothing under the crosshair -> {upEmpty} refused={refused} order={afterUpEmpty}; up with a dog 20 m ahead -> {up} focusOnThatDog={onDog}; " +
-                $"left away from any relay -> {left}; down -> {down} {afterDown}; orders issued +{SquadOrders.Issued - issued0} " +
-                $"(expect False Follow True False; True Hold ~15.0 = nothing hit, so 15 m straight ahead; False True Hold; True True; False; True Follow; +3)");
+                $"left -> {left} {afterLeft}; down-left away from any relay -> {downLeft} {afterDownLeft}; down -> {down} {afterDown}; orders issued +{SquadOrders.Issued - issued0} " +
+                $"(expect False Follow True False; True Hold ~15.0 = nothing hit, so 15 m straight ahead; False True Hold; True True; True Protect; True Follow = no assist slot away from a relay; True Follow; +6)");
 
             // 两张截图：开着的轮盘（每一项下面写着这个模式的规则），和下完指令之后屏幕下方的回执
             wheel.DebugShow(true, new Vector2(100f, 0f));
@@ -1290,7 +1295,7 @@ namespace FPSGan.Dev
             yield return OrderLatency(5f, m => m.AtPost, lat, keepPinned);
             string g2 = $"moving {Sec(lat[0])} at post {Sec(lat[1])}";
 
-            // G3 正在交战时下"跟随"：队友守在离队长 12 m 的坚守点上（没到"离队长太远"的 followMax + 6）
+            // G3 正在交战时下"跟随"：队友守在离队长 12 m 的坚守点上（v0.9.1 之前这个距离上他们不跟；现在出了跟随的圈就回来）
             ClearEnemies();
             pinned.Clear();
             SquadOrders.Hold(Ground(100f, -78f));
@@ -1301,7 +1306,7 @@ namespace FPSGan.Dev
             while (Time.time < until) { keepPinned(); yield return null; }
             float leaderGap = Mathf.Max(FlatDist(mate.transform.position, pp), FlatDist(support.transform.position, pp));
             SquadOrders.Follow();
-            yield return OrderLatency(5f, m => FlatDist(m.transform.position, player.transform.position) <= (m == support ? SU.followMax : M.followMax), lat, keepPinned);
+            yield return OrderLatency(5f, m => FlatDist(m.transform.position, player.transform.position) <= SQ.followRadius, lat, keepPinned);
             string g3 = $"moving {Sec(lat[0])} regrouped {Sec(lat[1])}";
 
             // G4 正在交战时下"集火"：两个目标都在射程里，点名远的那个
@@ -1342,6 +1347,138 @@ namespace FPSGan.Dev
                 $"retarget {Sec(Worst(tTarget))} first shot {Sec(Worst(tShot))}";
             yield return null;
 
+            // H 跟随的范围：两个人正在打 18 m 外的目标，队长往后走 10 m——跟不跟？
+            PlacePlayer(pp, pp + Vector3.forward);
+            mate.DebugPlace(Ground(98f, -88f));
+            support.DebugPlace(Ground(102f, -88f));
+            playerHP.ResetHP(); mateHP.ResetHP(); supportHP.ResetHP();
+            pin(Ground(100f, -70f));
+            nextZap = 0f;
+            until = Time.time + 1.5f;
+            while (Time.time < until) { keepPinned(); yield return null; }
+            int shotsH0 = mate.ShotsFired + support.ShotsFired;
+            motor.UseExternalMove = true;
+            motor.ExternalMove = Vector3.back;
+            until = Time.time + 2f;
+            while (Time.time < until) { keepPinned(); yield return null; }
+            motor.ExternalMove = Vector3.zero;
+            until = Time.time + 1.5f;
+            while (Time.time < until) { keepPinned(); yield return null; }
+            motor.UseExternalMove = false;
+            float gapAssault = FlatDist(mate.transform.position, player.transform.position);
+            float gapSupport = FlatDist(support.transform.position, player.transform.position);
+            int shotsH = mate.ShotsFired + support.ShotsFired - shotsH0;
+            string followLine = $"leader walked {FlatDist(player.transform.position, pp):F1} m back while both mates were firing at a target 18 m ahead: " +
+                $"1.5 s later assault {gapAssault:F1} m, support {gapSupport:F1} m from the leader, shots meanwhile +{shotsH}";
+            ClearEnemies();
+            pinned.Clear();
+
+            // J 精英面前不站桩：两个人守在精英正前方 12 m，它开一轮机炮（8 发，站着不动基本全中）
+            PlacePlayer(pp, pp + Vector3.forward);       // 队长离精英 24 m：机炮点名的是离它近的队友
+            Vector3 bossAt = Ground(100f, -66f);
+            SquadOrders.Hold(Ground(100f, -78f));
+            mate.DebugPlace(Ground(98.2f, -78f));
+            support.DebugPlace(Ground(101.8f, -78f));
+            playerHP.ResetHP(); mateHP.ResetHP(); supportHP.ResetHP();
+            var boss = SpawnElite(bossAt, Vector3.back, bossAt);
+            boss.DebugAbilities(false, true, false, false);
+            yield return new WaitForSeconds(0.4f);
+            boss.DebugDelaySummon(999f);
+            var lastAt = new[] { mate.transform.position, support.transform.position };
+            var walked = new float[2];
+            int bossShots0 = EnemyBullet.FiredCount, bossHits0 = EnemyBullet.HitCount;
+            bool aimedAtMate = false, cannonSeen = false;
+            boss.DebugCannonNow();
+            until = Time.time + 6f;
+            while (Time.time < until)
+            {
+                yield return null;
+                bool cannon = boss.Action == EliteAI.EliteAction.Cannon;
+                if (cannon)
+                {
+                    cannonSeen = true;
+                    if (EliteAI.CannonAimingAt(mateHP, out _) || EliteAI.CannonAimingAt(supportHP, out _)) aimedAtMate = true;
+                }
+                else if (cannonSeen) break;
+                for (int i = 0; i < 2; i++)
+                {
+                    walked[i] += FlatDist(pair[i].transform.position, lastAt[i]);
+                    lastAt[i] = pair[i].transform.position;
+                }
+            }
+            yield return new WaitForSeconds(0.5f);       // 等最后一发落地
+            int bossShots = EnemyBullet.FiredCount - bossShots0, bossHits = EnemyBullet.HitCount - bossHits0;
+            float hpLost = mateHP.maxHP - mateHP.currentHP + supportHP.maxHP - supportHP.currentHP;
+            float nearestToBoss = Mathf.Min(FlatDist(mate.transform.position, boss.transform.position), FlatDist(support.transform.position, boss.transform.position));
+            string bossLine = $"both mates holding 12 m in front of the elite, one cannon burst: aimedAtAMate={aimedAtMate} shots={bossShots} hits={bossHits} mates lost {hpLost:F0} hp; " +
+                $"during the burst assault walked {walked[0]:F1} m, support {walked[1]:F1} m; nearest mate ends {nearestToBoss:F1} m from it";
+
+            // I 保护：精英在场、队长身边有一只小怪——两个人只打小怪；小怪没了就不开火；改回"跟随"才去打精英，而且不站桩
+            boss.DebugAbilities(false, false, false, false);
+            boss.DebugChargeNow();                       // 冲撞关着，这一下只是把下一发迫击炮推到 8 s 之后
+            SquadOrders.Protect();
+            PlacePlayer(pp, pp + Vector3.forward);
+            mate.DebugPlace(Ground(98f, -92f));
+            support.DebugPlace(Ground(102f, -92f));
+            playerHP.ResetHP(); mateHP.ResetHP(); supportHP.ResetHP();
+            var add = pin(Ground(109f, -84f));           // 离队长 11 m
+            var addHP = add.GetComponent<Health>();
+            addHP.maxHP = 600f;
+            addHP.ResetHP();
+            float bossHP0 = boss.Health.currentHP;
+            int shotsI0 = mate.ShotsFired + support.ShotsFired, framesOnBoss = 0;
+            float farthest = 0f;
+            nextZap = 0f;
+            until = Time.time + 2.5f;
+            while (Time.time < until)
+            {
+                keepPinned();
+                yield return null;
+                if (ReferenceEquals(mate.Target, boss) || ReferenceEquals(support.Target, boss)) framesOnBoss++;
+                farthest = Mathf.Max(farthest, Mathf.Max(FlatDist(mate.transform.position, player.transform.position), FlatDist(support.transform.position, player.transform.position)));
+            }
+            int shotsAtAdd = mate.ShotsFired + support.ShotsFired - shotsI0;
+            float addLeft = addHP.currentHP;
+            bool bossUntouched = Mathf.Approximately(boss.Health.currentHP, bossHP0);
+            pinned.Clear();
+            addHP.TakeDamage(99999f, add.transform.position, Vector3.up, gameObject);
+            yield return null;
+            yield return null;
+            int shotsI1 = mate.ShotsFired + support.ShotsFired;
+            yield return new WaitForSeconds(1.5f);
+            int shotsNoAdds = mate.ShotsFired + support.ShotsFired - shotsI1;
+            string protectStates = $"{mate.State},{support.State}";
+            bool bossStillUntouched = Mathf.Approximately(boss.Health.currentHP, bossHP0);
+
+            boss.DebugChargeNow();
+            SquadOrders.Follow();
+            lastAt[0] = mate.transform.position;
+            lastAt[1] = support.transform.position;
+            walked[0] = walked[1] = 0f;
+            bool bothOnBoss = false;
+            float closestToBoss = float.MaxValue, widest = 0f;
+            until = Time.time + 3.5f;
+            while (Time.time < until)
+            {
+                yield return null;
+                if (ReferenceEquals(mate.Target, boss) && ReferenceEquals(support.Target, boss)) bothOnBoss = true;
+                for (int i = 0; i < 2; i++)
+                {
+                    walked[i] += FlatDist(pair[i].transform.position, lastAt[i]);
+                    lastAt[i] = pair[i].transform.position;
+                    closestToBoss = Mathf.Min(closestToBoss, FlatDist(pair[i].transform.position, boss.transform.position));
+                    widest = Mathf.Max(widest, FlatDist(pair[i].transform.position, player.transform.position));
+                }
+            }
+            string protectLine = $"an active elite and one aware dog 11 m from the leader: framesAimedAtTheElite={framesOnBoss} shots at the dog +{shotsAtAdd} (hp 600->{addLeft:F0}) eliteUntouched={bossUntouched} " +
+                $"farthest from the leader {farthest:F1} m; the dog dies: next 1.5 s shots +{shotsNoAdds} states={protectStates} eliteUntouched={bossStillUntouched}; " +
+                $"order follow: bothOnTheElite={bothOnBoss} eliteHP {bossHP0:F0}->{boss.Health.currentHP:F0}, in 3.5 s assault walked {walked[0]:F1} m, support {walked[1]:F1} m, " +
+                $"closest to the elite {closestToBoss:F1} m, farthest from the leader {widest:F1} m";
+            ClearEnemies();
+            SquadOrders.Follow();
+            playerHP.ResetHP(); mateHP.ResetHP(); supportHP.ResetHP();
+            yield return null;
+
             // E
             Vector3 rc = c.transform.position;
             rc.y = 0f;
@@ -1368,7 +1505,7 @@ namespace FPSGan.Dev
             c.DebugRelease(20f);
             Log($"command E: order follow, reading relay C={reading}: bothCovering={covering} atPost={atPosts} onRealCoverPoints={realPoints} posts {postsApart:F1} m apart, " +
                 $"{post1:F1} / {post2:F1} m from the relay; read time {coverRead:F1} s; leader walked 20 m away -> {awayStates} " +
-                $"(expect True: True True True, > 2, both <= {SQ.coverSearchRadius}; {baseRead:F1} = no bonus for covering; Follow,Follow)");
+                $"(expect True: True True True, > 2, both <= {SQ.coverSearchRadius}; {baseRead:F1} = no bonus for covering; Rally,Rally = out of the follow radius, on their way back)");
 
             // F
             PlacePlayer(Ground(rc.x, rc.z - 2f), rc);
@@ -1377,7 +1514,12 @@ namespace FPSGan.Dev
             yield return null;
             yield return null;                        // PlayerInRange 要等 relay 的下一次 Update
             bool available = wheel.AssistAvailable;
-            bool ordered = wheel.DebugWheel(new Vector2(-100f, 0f), out _);
+            wheel.DebugShow(true, new Vector2(-80f, -80f));                    // 截图：站在 relay 旁边时轮盘左下多出"协助"
+            yield return null;
+            Shot("selftest_wheel_relay.png");
+            yield return new WaitForSeconds(0.3f);
+            wheel.DebugShow(false);
+            bool ordered = wheel.DebugWheel(new Vector2(-80f, -80f), out _);   // 协助在左下
             var assistLat = new float[2];
             yield return OrderLatency(7f, m => m.IsAssisting(c), assistLat, null);
             int helping = c.AssistingTeammates;
@@ -1408,6 +1550,12 @@ namespace FPSGan.Dev
                 $"assist from 9 m away: moving {Sec(assistLat[0])} helping {Sec(assistLat[1])} " +
                 $"(expect every 'moving' <= 0.15 and no 'never'; at post / regrouped / helping within ~3 s; retarget <= 0.05; first shot <= {SQ.orderReaction + 0.1f:F2}. " +
                 $"before v0.9.1: hold and follow while fighting were both 'never', retarget up to 0.30, first shot ~0.7)");
+            Log($"command H: follow radius: {followLine} (expect ~10.0 m; both <= {SQ.followRadius + 0.5f:F1} = they stay inside the follow radius while fighting, shots > 0. " +
+                $"before v0.9.2 they stood their ground until the leader was 14 m away: ~12 m)");
+            Log($"command I: protect: {protectLine} (expect 0 frames, shots > 0 and the dog's hp drops, True, <= {SQ.protectRadius + 0.5f:F1}; +0 Protect,Protect True = with no small enemies left they hold fire; " +
+                $"True and the elite's hp drops; both walked > 2 m = they keep shifting sideways instead of standing still, >= {SQ.eliteKeepAway - 0.5f:F1}, <= {SQ.followRadius + 0.5f:F1})");
+            Log($"command J: {bossLine} (expect True, 8 shots, at most 2 hits and <= {2f * E.cannonDamage:F0} hp lost = the mate being aimed at strafes out of the burst; that mate walked > 3 m. " +
+                $"before v0.9.2: 0.0 m walked, 7-8 hits)");
 
             playerHP.ResetHP(); mateHP.ResetHP(); supportHP.ResetHP();
             support.gameObject.SetActive(false);      // 后面的探针还是只用突击位

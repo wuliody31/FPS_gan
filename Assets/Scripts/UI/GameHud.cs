@@ -178,7 +178,8 @@ namespace FPSGan.UI
                 case SquadOrder.Hold: return $"队友去守准星指的位置，到位后追击不离开那里 {SQ.holdLeash:F0} 米";
                 case SquadOrder.Focus: return $"队友集中打你点名的敌人 {SQ.focusSeconds:F0} 秒";
                 case SquadOrder.Assist: return "队友过来帮你读条，期间不开火";
-                default: return $"队友回到你身边 {SQ.rallyReach:F0} 米内";
+                case SquadOrder.Protect: return $"队友守在你身边 {SQ.protectRadius:F0} 米内，只清小怪，不打精英";
+                default: return $"队友待在你身边 {SQ.followRadius:F0} 米内，交战时也不出这个圈";
             }
         }
 
@@ -345,7 +346,7 @@ namespace FPSGan.UI
             if (anyMate && wheel != null)
             {
                 var oc = SquadOrders.Current == SquadOrder.Follow ? new Color(1f, 1f, 1f, 0.7f) : new Color(1f, 0.85f, 0.4f);
-                Label(new Rect(x, my + 2f, 560f, 24f), $"指令：{OrderStatus()}   [Q] 轮盘 / [Z] [X] [C] [B]", 18, oc, TextAnchor.UpperLeft);
+                Label(new Rect(x, my + 2f, 560f, 24f), $"指令：{OrderStatus()}   [Q] 轮盘 / [Z] [X] [C] [V] [B]", 18, oc, TextAnchor.UpperLeft);
             }
         }
 
@@ -412,6 +413,7 @@ namespace FPSGan.UI
                 case SquadMate.MateState.Revive: return "扶人";
                 case SquadMate.MateState.Downed: return "倒地";
                 case SquadMate.MateState.Rally: return "归队";
+                case SquadMate.MateState.Protect: return "保护";
                 default: return "跟随";
             }
         }
@@ -423,6 +425,7 @@ namespace FPSGan.UI
                 case SquadOrder.Hold: return "坚守";
                 case SquadOrder.Focus: return "集火";
                 case SquadOrder.Assist: return "协助";
+                case SquadOrder.Protect: return "保护";
                 default: return "跟随";
             }
         }
@@ -460,15 +463,16 @@ namespace FPSGan.UI
             }
 
             Box(new Rect(cx - 530f, cy - 230f, 1060f, 460f), new Color(0f, 0f, 0f, 0.55f));
-            Label(new Rect(cx - 530f, cy - 226f, 1060f, 26f), "小队指令 — 移动鼠标选择，松开 [Q] 确认；不开轮盘也可以直接按方括号里的键", 18, new Color(1f, 1f, 1f, 0.75f), TextAnchor.UpperCenter);
+            Label(new Rect(cx - 530f, cy - 226f, 1060f, 26f), "小队指令 — 移动鼠标选择，松开 [Q] 确认；不开轮盘也可以直接按方括号里的键。「协助」要站在中继器旁边才有", 18, new Color(1f, 1f, 1f, 0.75f), TextAnchor.UpperCenter);
             for (int i = 0; i < CommandWheel.Slots.Length; i++)
             {
                 var order = CommandWheel.Slots[i];
                 bool available = order != SquadOrder.Assist || wheel.AssistAvailable;
                 bool selected = wheel.Selected == i;
-                // 顺序：上 / 右 / 下 / 左（屏幕坐标 y 向下）
-                float ox = i == 1 ? 300f : i == 3 ? -300f : 0f;
-                float oy = i == 0 ? -130f : i == 2 ? 130f : 0f;
+                if (order == SquadOrder.Assist && !available) continue; // 协助只在中继器旁边才出现在轮盘上
+                // 顺序：上 / 右 / 下 / 左 / 左下（屏幕坐标 y 向下）
+                float ox = i == 1 ? 300f : i == 3 ? -300f : i == 4 ? -330f : 0f;
+                float oy = i == 0 ? -140f : i == 2 ? 140f : i == 4 ? 150f : i == 3 ? -20f : 0f;
                 var c = !available ? new Color(1f, 1f, 1f, 0.35f) : selected ? new Color(1f, 0.85f, 0.3f) : Color.white;
                 string rule1, rule2;
                 switch (order)
@@ -482,12 +486,16 @@ namespace FPSGan.UI
                         rule2 = $"到位后追击不离开那里 {SQ.holdLeash:F0} 米；你走远也不跟";
                         break;
                     case SquadOrder.Assist:
-                        rule1 = available ? "两人到中继器旁帮你读条，读得更快" : "要站在能切的中继器旁边才能下";
-                        rule2 = available ? "期间不开火、没人掩护；切断后回到跟随" : "";
+                        rule1 = "两人到中继器旁帮你读条，读得更快";
+                        rule2 = "期间不开火、没人掩护；切断后回到跟随";
+                        break;
+                    case SquadOrder.Protect:
+                        rule1 = "只清小怪（狗 / 无人机 / 枪兵），不打精英";
+                        rule2 = $"先打离你最近的；守在你身边 {SQ.protectRadius:F0} 米内";
                         break;
                     default:
-                        rule1 = $"马上回到你身边 {SQ.rallyReach:F0} 米内，边走边打";
-                        rule2 = $"之后跟着你；交战时不离开你 {MT.followMax + 6f:F0} 米";
+                        rule1 = $"待在你身边 {SQ.followRadius:F0} 米内，交战时也不出这个圈";
+                        rule2 = "出了圈马上回来，边走边打；没敌人时站在你身后";
                         break;
                 }
                 var rc = new Color(c.r, c.g, c.b, c.a * 0.8f);

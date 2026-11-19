@@ -11,11 +11,14 @@ namespace FPSGan.Squad
     /// <summary>
     /// 队友（SPEC §5.2–§5.4）：突击位（数值在 CombatConfig.mate）和支援位（CombatConfig.support）是同一个组件，role 不同。
     /// 站在哪由小队指令（SquadOrders，四个模式的完整规则写在那个类的注释里）决定：
-    ///   跟随   刚下指令时先归队（回到队长 rallyReach 内，边走边打）；之后离队长超过 followMax 就跟上，有已察觉的敌人就打（State = Combat）。
+    ///   跟随   待在队长身边 followRadius 的圈里，交战时也不出圈（够不着的目标挪到圈边上打）；出了圈先归队，边走边打。没目标时站在队长身后两侧。
+    ///   保护   圈大一些（protectRadius），只清小怪：狗 / 无人机 / 枪兵里离队长最近的那个；不打精英。
     ///   坚守   先走到坚守点附近的掩护位，到位之后才追击，而且不离开坚守点 holdLeash 以外。
     ///   掩护   不是指令：指令是"跟随"、而玩家正在读 relay 时，自己占住 relay 周围的掩护位，读完回到跟随。
     ///   协助   走到 relay 旁边帮忙读条，期间不开火。
     /// 指令一来（SquadOrders.Serial 变了）当帧就重新决定去哪、打谁，不等例行扫描。
+    /// 精英在场时不站桩（v0.9.2）：被它的机炮点名就横着走；离它不到 eliteKeepAway 就往外退；正在打它时每隔一会儿横着挪一步。
+    /// 这些走位都不出当前指令允许的范围（跟随 / 保护的圈、坚守的追击距离）。
     /// 打谁：集火指令指定的目标优先（够得着的话）；否则最近的已察觉敌人，精英排在最后。不打还没察觉的敌人。
     /// HP 归零先倒地（躺着等人扶，流血归 Downable 管）；有人倒地时，离得最近的那名队友会去扶。
     /// 流血流完才算阵亡，阵亡后在下一次切断 relay 时重新部署（SPEC §5.4）。玩家开补给箱时回血。撤退重整还没做。
@@ -26,7 +29,7 @@ namespace FPSGan.Squad
     public class SquadMate : MonoBehaviour
     {
         public enum MateRole { Assault, Support }
-        public enum MateState { Follow, Combat, Hold, Cover, Assist, Revive, Downed, Rally }
+        public enum MateState { Follow, Combat, Hold, Cover, Assist, Revive, Downed, Rally, Protect }
 
         [Tooltip("数值来源，由 SceneBuilder 赋值；为空时用代码默认值")]
         public CombatConfig config;
@@ -82,15 +85,21 @@ namespace FPSGan.Squad
         float sidestepUntil;
         float sidestepSign = 1f;
 
-        MateState mode = MateState.Follow; // 站位方式：Follow / Hold / Cover / Assist（Combat、Rally 只是 Follow 下的显示状态）
+        MateState mode = MateState.Follow; // 站位方式：Follow / Protect / Hold / Cover / Assist（Combat、Rally 只是 Follow / Protect 下的显示状态）
         Vector3 postCenter;
         RelayObjective postRelay;
         bool postReached;        // 坚守：这个位置到过没有。没到过之前不追击、也不就地站住打
 
         int seenSerial;          // 上一次照办的是第几条指令（SquadOrders.Serial）
-        float rallyUntil;        // 刚下"跟随"：在这之前先回到队长身边
+        bool returning;          // 跟随 / 保护：出了圈，正在往回赶
+        bool formationMoving;    // 没目标时：正在走向队长身后的位置
         bool pointedOut;         // 现在的目标是队长点名的（集火）
         float quickShotReadyAt;  // "点名之后不等点射间歇"下一次能用的时间
+        float shuffleAt;         // 打精英时下一次横向挪位的时间
+        float shuffleSign = 1f;  // 往哪一侧挪：两名队友相反，慢慢分到它两侧
+        Vector3 shuffleGoal;
+        bool cannonDodging;      // 正在躲精英的机炮
+        float dodgeSign = 1f;
 
         Collider leaderBody;
         PlayerMotor leaderMotor;
@@ -153,6 +162,8 @@ namespace FPSGan.Squad
             }
             agent.speed = T.moveSpeed;
             agent.stoppingDistance = 0.3f;
+            shuffleSign = Slot == 0 ? 1f : -1f;
+            shuffleGoal = transform.position;
 
             // 这两个订阅不随 enabled 开关：阵亡后组件是禁用的，但还要听得到"relay 切断了"
             if (GameState.Instance != null) GameState.Instance.RelayCut += OnRelayCut;
@@ -286,6 +297,15 @@ namespace FPSGan.Squad
                 return;
             }
 
+            // 被精英的机炮点名：横着走，一直走到它打完（子弹只做一部分预判，站着不动 8 发全中）。协助的人照样不开火
+            if (EliteAI.CannonAimingAt(health, out var cannonMuzzle))
+            {
+                StrafeFrom(cannonMuzzle);
+                if (mode != MateState.Assist && !Gone(Target)) TryShoot(Vector3.Distance(transform.position, Target.AimPoint));
+                return;
+            }
+            cannonDodging = false;
+
             if (TickRevive()) return;
 
             switch (mode)
@@ -299,46 +319,173 @@ namespace FPSGan.Squad
                 case MateState.Cover:
                     TickPost(0f);
                     break;
+                case MateState.Protect:
+                    TickEscort(S.protectRadius);
+                    break;
                 default:
-                    float leaderDist = Vector3.Distance(transform.position, Leader.position);
-                    if (Time.time < rallyUntil && leaderDist > S.rallyReach)
-                    {
-                        State = MateState.Rally;
-                        TickRally();
-                        break;
-                    }
-                    rallyUntil = 0f; // 到了（或者赶了 rallySeconds 还没到）：照常跟随 / 交战
-                    if (!Gone(Target))
-                    {
-                        State = MateState.Combat;
-                        TickCombat(leaderDist > T.followMax + 6f);
-                    }
-                    else
-                    {
-                        State = MateState.Follow;
-                        TickFollow(leaderDist);
-                    }
+                    TickEscort(S.followRadius);
                     break;
             }
         }
 
         /// <summary>
-        /// 队长刚下了一条指令（或者游戏把指令收回到"跟随"）：当帧就重新看一遍该打谁，不等 0.3 s 一次的例行扫描；
-        /// 下的是"跟随"的话先归队。去哪由紧接着的 ResolvePost 决定。
+        /// 队长刚下了一条指令（或者游戏把指令收回到"跟随"）：当帧就重新看一遍该打谁，不等 0.3 s 一次的例行扫描。
+        /// 去哪由紧接着的 ResolvePost 和各模式自己的走位决定。
         /// </summary>
         void OnOrder()
         {
             seenSerial = SquadOrders.Serial;
             scanTimer = 0f;
-            rallyUntil = SquadOrders.Current == SquadOrder.Follow ? Time.time + S.rallySeconds : 0f;
         }
 
-        /// <summary>归队：放下手里的事往队长那边赶，路上照打射程内的目标（不停下来、不往前压）。</summary>
-        void TickRally()
+        /// <summary>现在的指令让我围着哪个点转：坚守 / 掩护 / 协助是那个位置，跟随 / 保护是队长。</summary>
+        Vector3 Anchor => mode == MateState.Hold || mode == MateState.Cover || mode == MateState.Assist ? postCenter : Leader.position;
+
+        /// <summary>
+        /// 横着走开（躲机炮）：垂直于"炮口 → 我"的方向，朝离锚点更近的那一侧，免得越躲离队长越远；那一侧没路就换另一侧。
+        /// 方向在开始躲的那一帧定下来，躲的途中不换。
+        /// </summary>
+        void StrafeFrom(Vector3 from)
         {
+            Vector3 line = transform.position - from;
+            line.y = 0f;
+            if (line.sqrMagnitude < 0.01f) line = transform.forward;
+            Vector3 side = Vector3.Cross(Vector3.up, line.normalized);
+            if (!cannonDodging)
+            {
+                cannonDodging = true;
+                Vector3 toAnchor = Anchor - transform.position;
+                toAnchor.y = 0f;
+                // 就在锚点旁边：两个人各走一边
+                dodgeSign = toAnchor.sqrMagnitude < 4f ? shuffleSign : Vector3.Dot(side, toAnchor) >= 0f ? 1f : -1f;
+            }
+            if (!NavMesh.SamplePosition(transform.position + side * (dodgeSign * 4f), out var hit, 1.5f, NavMesh.AllAreas))
+            {
+                dodgeSign = -dodgeSign;
+                if (!NavMesh.SamplePosition(transform.position + side * (dodgeSign * 4f), out hit, 1.5f, NavMesh.AllAreas)) return;
+            }
             agent.isStopped = false;
-            agent.SetDestination(Leader.position);
-            if (!Gone(Target)) TryShoot(Vector3.Distance(transform.position, Target.AimPoint));
+            agent.SetDestination(hit.position);
+        }
+
+        /// <summary>
+        /// 跟随 / 保护：以队长为圆心、leash 为半径的圈。出了圈先回来（边走边打）；在圈里有目标就打——
+        /// 够不着的挪到圈边上打，不出圈；没目标就站到队长身后。
+        /// </summary>
+        void TickEscort(float leash)
+        {
+            float leaderDist = Flat(transform.position, Leader.position);
+            bool hasTarget = !Gone(Target);
+
+            // 出圈了：归队。回到圈里 1.5 m 才算完，免得在圈边上来回抖
+            if (leaderDist > leash) returning = true;
+            else if (leaderDist < leash - 1.5f) returning = false;
+            if (returning)
+            {
+                State = MateState.Rally;
+                formationMoving = false;
+                agent.isStopped = false;
+                agent.SetDestination(Leader.position);
+                if (hasTarget) TryShoot(Vector3.Distance(transform.position, Target.AimPoint));
+                return;
+            }
+
+            if (!hasTarget)
+            {
+                State = mode == MateState.Protect ? MateState.Protect : MateState.Follow;
+                if (!TickEliteSpacing(Leader.position, leash)) TickFormation(leaderDist, leash);
+                return;
+            }
+
+            State = MateState.Combat;
+            formationMoving = false;
+            Vector3 toTarget = Target.AimPoint - transform.position;
+            float dist = toTarget.magnitude;
+            FaceTarget(toTarget);
+
+            if (Time.time < sidestepUntil) agent.isStopped = false; // 射界被队友挡住：正在横向挪开
+            else if (TickEliteSpacing(Leader.position, leash)) { }  // 精英在场：保持距离、不站桩
+            else if (Target.Kind != "elite" && dist > T.engageRange * T.advanceBeyond)
+            {
+                // 够不着：往目标那边挪到圈边上。不追出去；精英不往前凑
+                Vector3 edge = Leashed(Target.transform.position, Leader.position, leash);
+                edge.y = transform.position.y; // 目标可能在天上（无人机）
+                MoveTo(edge);
+            }
+            else agent.isStopped = true;
+
+            TryShoot(dist);
+        }
+
+        /// <summary>没有目标时待的位置：队长身后一左一右。站定之后队长原地转身不跟着挪，离远了才重新就位。</summary>
+        void TickFormation(float leaderDist, float leash)
+        {
+            if (!formationMoving && leaderDist <= leash * 0.6f)
+            {
+                agent.isStopped = true;
+                return;
+            }
+            Vector3 slot = OnNav(Leader.position - Leader.forward * 2.6f + Leader.right * (Slot == 0 ? -2.2f : 2.2f), 2f);
+            formationMoving = Flat(transform.position, slot) > 1f;
+            if (formationMoving)
+            {
+                agent.isStopped = false;
+                agent.SetDestination(slot);
+            }
+            else agent.isStopped = true;
+        }
+
+        /// <summary>
+        /// 精英在场时的走位（返回 true = 这一帧往哪走由它定）：
+        /// 离已经启动的精英不到 eliteKeepAway 就往外退；正在打它、又没别的理由走动时，每隔 eliteShuffleEvery 横着挪一步。
+        /// 往哪走都不出 anchor 周围 leash 的圈——队长自己贴着它的话，退无可退，就只剩横着挪。
+        /// </summary>
+        bool TickEliteSpacing(Vector3 anchor, float leash)
+        {
+            var elite = EliteAI.Engaged;
+            if (elite == null) return false;
+            Vector3 fromElite = transform.position - elite.transform.position;
+            fromElite.y = 0f;
+            float d = fromElite.magnitude;
+            Vector3 away = d > 0.1f ? fromElite / d : -transform.forward;
+
+            bool tooClose = d < S.eliteKeepAway;
+            if (tooClose)
+            {
+                Vector3 back = Leashed(transform.position + away * 4f, anchor, leash);
+                if (Flat(back, transform.position) > 1f)
+                {
+                    agent.isStopped = false;
+                    agent.SetDestination(back);
+                    return true;
+                }
+            }
+            if (!tooClose && (Gone(Target) || Target.Kind != "elite")) return false;
+
+            if (Time.time >= shuffleAt)
+            {
+                shuffleAt = Time.time + S.eliteShuffleEvery;
+                Vector3 step = Vector3.Cross(Vector3.up, away) * (shuffleSign * 3.5f) + away * 0.5f;
+                Vector3 goal = Leashed(transform.position + step, anchor, leash);
+                if (Flat(goal, transform.position) < 1.2f || !NavMesh.SamplePosition(goal, out var hit, 1.5f, NavMesh.AllAreas))
+                {
+                    shuffleSign = -shuffleSign; // 这一侧走不动了（到圈边 / 没路）：下一次换另一侧
+                    shuffleGoal = transform.position;
+                }
+                else shuffleGoal = hit.position;
+            }
+            MoveTo(shuffleGoal);
+            return true;
+        }
+
+        /// <summary>把 p 拉回以 anchor 为圆心、leash 为半径的圈里（留 0.8 m 的余量）。</summary>
+        static Vector3 Leashed(Vector3 p, Vector3 anchor, float leash)
+        {
+            Vector3 offset = p - anchor;
+            offset.y = 0f;
+            Vector3 inside = anchor + Vector3.ClampMagnitude(offset, Mathf.Max(0f, leash - 0.8f));
+            inside.y = p.y;
+            return inside;
         }
 
         // ---------- 站位 ----------
@@ -362,6 +509,7 @@ namespace FPSGan.Squad
                 next = MateState.Hold;
                 center = SquadOrders.HoldPoint;
             }
+            else if (order == SquadOrder.Protect) next = MateState.Protect; // 保护的人不去占掩护位：圈跟着队长走
             else
             {
                 relay = ReadingRelay();
@@ -372,7 +520,8 @@ namespace FPSGan.Squad
                 }
             }
 
-            if (next == mode && (next == MateState.Follow || Flat(center, postCenter) < 0.1f)) return;
+            bool escort = next == MateState.Follow || next == MateState.Protect;
+            if (next == mode && (escort || Flat(center, postCenter) < 0.1f)) return;
 
             mode = next;
             postCenter = center;
@@ -380,7 +529,9 @@ namespace FPSGan.Squad
             AtPost = false;
             PostIsCover = false;
             postReached = false;
-            if (next == MateState.Follow) return;
+            returning = false;
+            formationMoving = false;
+            if (escort) return;
 
             if (next == MateState.Assist) Post = Beside(center, 2.2f);
             else if (CoverPoints.TryPick(center, S.coverSearchRadius, Slot, out var cover))
@@ -423,17 +574,6 @@ namespace FPSGan.Squad
             agent.SetDestination(destination);
         }
 
-        void TickFollow(float leaderDist)
-        {
-            if (leaderDist <= T.followMax)
-            {
-                agent.isStopped = true;
-                return;
-            }
-            agent.isStopped = false;
-            agent.SetDestination(Leader.position);
-        }
-
         /// <summary>
         /// 坚守 / 掩护：守着 Post 打。leash > 0（坚守）时，够不着的目标可以往前追，但不离开中心点 leash 以外；
         /// leash = 0（掩护）时不离开掩护位。
@@ -467,6 +607,7 @@ namespace FPSGan.Squad
             else if (AtPost) FaceTarget(transform.position - postCenter); // 没有目标：背对要守的东西，朝外看
 
             if (Time.time < sidestepUntil) agent.isStopped = false; // 正在给队友让射界
+            else if (leash > 0f && postReached && TickEliteSpacing(postCenter, leash)) { } // 精英在场：保持距离、不站桩，但不出坚守的范围
             else MoveTo(destination);
 
             if (hasTarget) TryShoot(dist);
@@ -590,38 +731,6 @@ namespace FPSGan.Squad
 
         // ---------- 交战 ----------
 
-        void TickCombat(bool tooFarFromLeader)
-        {
-            // 离队长太远就先回到队形
-            if (tooFarFromLeader)
-            {
-                agent.isStopped = false;
-                agent.SetDestination(Leader.position);
-                return;
-            }
-
-            Vector3 toTarget = Target.AimPoint - transform.position;
-            float dist = toTarget.magnitude;
-            FaceTarget(toTarget);
-
-            if (Time.time < sidestepUntil)
-            {
-                // 射界被队友挡住：横向挪两步再打
-                agent.isStopped = false;
-            }
-            else if (dist > T.engageRange * T.advanceBeyond)
-            {
-                // 目标可能在天上（无人机）：只取它的水平位置
-                Vector3 under = Target.transform.position;
-                under.y = transform.position.y;
-                agent.isStopped = false;
-                agent.SetDestination(under);
-            }
-            else agent.isStopped = true;
-
-            TryShoot(dist);
-        }
-
         void TryShoot(float dist)
         {
             if (Time.time < acquiredAt + (pointedOut ? S.orderReaction : T.reactionDelay)) return;
@@ -694,13 +803,28 @@ namespace FPSGan.Squad
         {
             if (mode == MateState.Assist) return null; // 协助的人不开火
 
-            // 集火：队长点了名的目标优先，还没察觉的也打（这一枪是队长下令开的）
+            // 集火：队长点了名的目标优先，还没察觉的也打（这一枪是队长下令开的）；保护模式下点名精英也照打
             if (SquadOrders.Current == SquadOrder.Focus)
             {
                 var focus = SquadOrders.FocusTarget;
                 if (!Gone(focus) && Vector3.Distance(transform.position, focus.AimPoint) <= T.engageRange * FocusReach) return focus;
             }
-            return FindNearestEnemy();
+            return mode == MateState.Protect ? FindProtectTarget() : FindNearestEnemy();
+        }
+
+        /// <summary>保护：只清小怪。射程内、已察觉、不是精英的敌人里，离队长最近的那个——先打正冲着队长去的。没有就不开火。</summary>
+        IEnemy FindProtectTarget()
+        {
+            IEnemy best = null;
+            float bestScore = float.MaxValue;
+            foreach (var e in EnemyRegistry.All)
+            {
+                if (Gone(e) || e.IsUnaware || e.Kind == "elite") continue;
+                if (Vector3.Distance(transform.position, e.AimPoint) > T.engageRange) continue;
+                float score = Flat(e.transform.position, Leader.position);
+                if (score < bestScore) { bestScore = score; best = e; }
+            }
+            return best;
         }
 
         IEnemy FindNearestEnemy()

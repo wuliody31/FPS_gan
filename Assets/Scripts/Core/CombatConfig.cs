@@ -560,9 +560,9 @@ namespace FPSGan.Core
         public float aimErrorDeg = 4.5f;
         public float reactionDelay = 0.35f;
         public float engageRange = 25f;
-        [Tooltip("目标比 射程 × 这个比例 还远就往前靠。突击位 0.7 = 会主动推进；1 = 不推进，只打射程内的（支援位）")]
+        [Tooltip("目标比 射程 × 这个比例 还远就往前靠（不出当前指令的范围：跟随 / 保护的圈、坚守的追击距离；精英不往前凑）。" +
+                 "突击位 0.7 = 会往前挪；1 = 不挪，只打射程内的（支援位）")]
         [Range(0.1f, 1f)] public float advanceBeyond = 0.7f;
-        public float followMax = 8f;
         public float moveSpeed = 5.5f;
         [Tooltip("阵亡的队友在下一次切断 relay 时重新部署，血量为上限的这个比例（SPEC §5.4）")]
         [Range(0.1f, 1f)] public float redeployHealthFraction = 0.5f;
@@ -609,11 +609,18 @@ namespace FPSGan.Core
         [Tooltip("协助：队友走到离 relay 这么近才算在帮忙读条。比 relay 的交互半径（2.5）大一点，两个人站得开")]
         public float assistRadius = 3.5f;
 
+        [Header("跟随 / 保护的范围，和精英保持的距离（v0.9.2，试玩反馈）")]
+        [Tooltip("跟随：队友待在队长身边这么远以内，交战时也不出这个圈（够不着的目标只挪到圈边上打）。\n" +
+                 "v0.9.2 之前交战时能离开队长 14 m，突击位还会往前压到目标 17 m 内——打精英时就成了「站在 boss 面前」")]
+        public float followRadius = 7f;
+        [Tooltip("保护：只清小怪（狗 / 无人机 / 枪兵），不打精英，优先打离队长最近的。为了截住冲向队长的敌人，活动范围比跟随大一圈")]
+        public float protectRadius = 11f;
+        [Tooltip("离已经启动的精英至少这么远（它的震地半径是 7）。比这近就往外退，退的方向不出当前指令允许的范围")]
+        public float eliteKeepAway = 10f;
+        [Tooltip("正在打精英、又没有别的理由要走动时，每隔这么久横着挪一次位（3 m 左右）：不站桩，两个人慢慢分到它两侧")]
+        public float eliteShuffleEvery = 1.6f;
+
         [Header("指令的反应（v0.9.1，试玩反馈：指令要更灵敏）")]
-        [Tooltip("刚下「跟随」时，队友放下手里的事往队长那边赶（边走边打），最多赶这么久。不设上限的话，队长一直跑他们就一直顾不上站定还手")]
-        public float rallySeconds = 6f;
-        [Tooltip("归队：回到离队长这么近才算到。比 mate.followMax（8）小——下了指令要看得出人回来了")]
-        public float rallyReach = 6f;
         [Tooltip("集火点名的目标，过这么久就开第一枪（自己发现的目标要等 mate.reactionDelay = 0.35 s），手里的点射间歇也不等")]
         public float orderReaction = 0.15f;
         [Tooltip("「不等点射间歇」多久才能再用一次。不设的话来回点名两个目标，队友就成了全自动")]
