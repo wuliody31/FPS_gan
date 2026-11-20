@@ -3,24 +3,114 @@
 > **用户输入"继续"时：先读完本文件，然后从 §3"下一步"里第一条没打勾的做起，不要重新讨论已定的设计，不要向用户复述本文件。**
 > 每到一个检查点（编译通过 / 场景重建 / 自检全绿 / bot 跑完 / 提交）就更新 §0 和 §3 并提交。
 > 配套文件：`CLAUDE.md`（铁律、场景生成流程、反馈闭环、工具链用法）、`SPEC.md`（设计，当前 v0.9.4；v0.6 起各版都待确认；**v0.10 画面基线的改动还没写进去**）、`立项卡.md`。
-> **接手先看 §0 和 §3 第 25 条（正在做的美术管线）、第 24 条（它的依据）、第 17 条（灯光）**。§0b 是 2026-11-19 上午那次会话（上下文耗尽断掉）的交接：v0.10 画面基线做到一半、用户叫停——它现在已经存成了一个 WIP 提交（`fd0948e`），但画面工作仍然停着。
+> **接手先看 §0 和 §0a**（2026-11-20 16:06 断掉的那次会话：美术管线第 3 步做到一半，**工作区现在编译不过**），然后是 §3 第 25 条（美术管线的总账和还要做的清单）、第 24 条（它的依据）、第 17 条（灯光）。§0b 是 2026-11-19 上午那次会话（上下文耗尽断掉）的交接：v0.10 画面基线做到一半、用户叫停——它现在已经存成了一个 WIP 提交（`fd0948e`），但画面工作仍然停着。
 
-## 0. 现状（**2026-11-20 15:00 起在做 §3 第 25 条"美术管线"，分支 `m3-art-pipeline`；`main` = 标签 `m2-accepted` = v0.9.4。下面这张表是 14:20 的，分支和"正在做"两行已过时**；原标题：最后更新：2026-11-20 14:20，第 25 次存档＝v0.9.3（重机枪调低 / boss 增强 / 斩杀线 1/6）和 v0.9.4（更多建筑 / 两座能走上去的高台 / 怪物总量增加）都做完并提交；自检 100 行全对；bot v0.9.3 是 3 胜 1 负、v0.9.4 是 2 胜 1 负；§3 第 23 条等用户试玩）
+## 0. 现状（最后更新：2026-11-20 17:25。美术管线第 3 步"外观接口"做到一半时会话断了，这是事后补的存档：**工作区现在编译不过**，接手第一件事见 §0a.4。分支 `m3-art-pipeline`；`main` = 标签 `m2-accepted` = v0.9.4）
 
 | 项 | 值 |
 |---|---|
-| 当前分支 | `m2b`（从 `m2a` 切出）。**`m2a` / `m2b` 都没有合并进 `main`**（用户没有明确说合并） |
-| HEAD | 本次提交：v0.9.4 建筑 / 地形 / 怪物。它前面是 `4b07c76` v0.9.3 重机枪 / boss / 斩杀线、`305c521` v0.9.2 最后一颗子弹、`8d3e184` 空投强力武器、`197cdd1` 打击感、`de7d6a4` 队友跟随范围 / 保护、`74592d6` 删掉拖拽、`5be5437` v0.9.1 跳跃 + F 键、`fd0948e` WIP v0.10-1 画面基线（用户叫停时的存档）、`3640977` v0.9 |
-| 工作区 | 干净 |
-| 能不能编译 / Play | 能：编译 0 错；场景重建过（`VerifyScene` missingScripts=0，`CheckLayout` 全过）；最后一版整套自检 100 行逐行符合期望 |
-| 稳定版本 | `main`，标签 `m1.5-accepted`：M1 + 紧张感 / 难度一轮 + 试玩反馈调整，用户已确认 |
-| 正在做 | 没有进行中的代码。用户 2026-11-20 的两批反馈（§3 第 21、22 条）都做完了，等他试玩 v0.9.4。他那句"使这个游戏变得更有趣"我只给了建议（§3 第 23 条 ③），没有开工。第 17 条（"灯光太亮了"里除手电以外的部分 + v0.10-1 画面基线收尾）仍然等他说可以动画面 |
-| Unity 编辑器 | 开着（2026-11-20 10:25 我按 §5 重开的），不在 Play Mode；`selfTest=False autoPlay=False mute=False order=nearest only=all`（14:15 读的） |
+| 当前分支 | `m3-art-pipeline`（从标签 `m2-accepted` 切出，没有合并；没有远端仓库） |
+| HEAD | 本次提交（只改了本文件）。它前面是 `4481442` 美术管线 2：冒烟包、`757a680` 美术管线 1：场景文件变回文本、`79e36fb` HANDOFF（试玩通过 / 打标签 / 开分支）、`e60acf1`（= 标签 `m2-accepted`，v0.9.4 的评估存档）、`2ab7eeb` v0.9.4 建筑 / 地形 / 怪物。更早的：`4b07c76` v0.9.3 重机枪 / boss / 斩杀线、`305c521` v0.9.2 最后一颗子弹、`8d3e184` 空投强力武器、`197cdd1` 打击感、`de7d6a4` 队友跟随范围 / 保护、`74592d6` 删掉拖拽、`5be5437` v0.9.1 跳跃 + F 键、`fd0948e` WIP v0.10-1 画面基线（用户叫停时的存档）、`3640977` v0.9 |
+| 工作区 | **不干净**：第 25-3 条做到一半的 4 个文件没提交——`Assets/Scripts/Core/SceneBuilder.cs`（改，+149 / −34 行）、`Assets/Scripts/Dev/DevSelfTest.cs`（改，+30 行）、`Assets/Scripts/Core/VisualRig.cs` 和 `Assets/Scripts/Core/ArtSet.cs`（新，各带 `.meta`） |
+| 场景 | `Assets/Scenes/Bootstrap.unity` 没被动过，还是 `757a680` 那次重建的 v0.9.4 灰盒结构。`SceneBuilder` 里的新代码一次都没跑过 |
+| 能不能编译 / Play | **不能**。`script recompile_status`（2026-11-20 16:39 读的）：3 个 CS0117，`SceneBuilder.cs` 第 601 / 607 / 608 行用了还不存在的 `Squad.SquadMate.CenterHeight`。有编译错误时编辑器进不了 Play Mode，所以**用户现在没法在编辑器里试玩**；25-2 打的包 `Build/FPS_gan.exe`（内容 = `4481442`）不受影响 |
+| 稳定版本 | `main` = 标签 `m2-accepted` = v0.9.4（`e60acf1`）。用户 2026-11-20 14:39 答复"试玩现在可以" |
+| 正在做 | §3 第 25-3 条：外观接口 + 灰盒开关（美术管线第 3 步），做到一半。做了什么、停在哪、接下来怎么做在 §0a。第 17 条（"灯光太亮了"里除手电以外的部分 + v0.10-1 画面基线收尾）仍然等用户说可以动画面 |
+| Unity 编辑器 | 开着（pipeline 有响应）。开关是 2026-11-20 16:39 从注册表里的 EditorPrefs 直接读的（没有跑 `DevSwitch.Get`，所以 `playing` 没读）：`selfTest=False autoPlay=False mute=False order=nearest`，**`only=bodies` 还没改回空**——现在跑整套自检只会跑这一个探针 |
 | 画质档 | Performant |
+
+（表里 HEAD 那一行的哈希都用 `git log` 核对过。）
 
 用户 2026-11-16 的两条指示：① 试玩反馈（狗伤害偏高、开镜和后坐力不明显、弹反来不及）→ 已改，用户答复"可以接受，保留改动"；② "继续做下一步" → 即 M2a，范围按 SPEC §13，没有另外约定。
 
-## 0b. 上一次会话最后一段的交接（2026-11-19 10:41–12:41，v0.10）
+## 0a. 2026-11-20 16:06 断掉的那次会话的交接（美术管线第 3 步，做到一半）
+
+这一节是 2026-11-20 17:25 整理的。材料：`CLAUDE.md`、`Assets/Scripts/` 和 `AgentScripts/` 的目录、`~/.claude/projects/C--Users-Lenovo-FPS-gan/` 下最近两份会话记录各自的最后 20 条消息，逐项和工作区的 `git diff`、编辑器现在的编译结果对过。**这次存档只改了本文件**：编译错误没有修（修它要先定一个数，见 0a.4），编辑器和开关也没碰。
+
+- `3a95eaa8-c1c1-46f3-8104-59aabeb0290c.jsonl`（今天做 v0.9.3 / v0.9.4 和美术管线的那次会话）：最后 20 条是 16:03–16:06，全是第 25-3 条的代码改动，最后一条是 `API Error: API returned an empty or malformed response (HTTP 200)`。多半是上下文又耗尽了（这个报错的含义记在 §5；当时用了多少没法核实）。改到一半就断了：**没编译、没重建场景、没写文档、没提交**。
+- `a74fa999-a272-4c73-8fc4-b8c1bcf4d448.jsonl`（2026-11-19 上午做 v0.10 的旧会话）：最后 20 条里没有任何工作。是 11-19 12:31–12:41 那几次"写交接 / 停止画面工作"（已记在 §0b.1），加上用户今天 16:13–16:14 回到这个旧会话又发的两次写交接的要求（"请把当前会话的所有关键内容整理成一份交接文档……写完后只回复文件路径。"、"唯一任务：写 HANDOFF.md 交接文档。"），都没有得到回应。
+
+### 0a.1 已完成的工作
+
+已提交（细节在 §3 第 25-0 / 25-1 / 25-2 条，这里不重复）：`757a680` 场景文件变回文本、NavMesh 数据另存成资产、美术和音频走 Git LFS；`4481442` 冒烟包——包里整套自检 100 行和编辑器里一致，bot 在包里 1080p 打完一局。
+
+没提交、留在工作区的（都属于第 25-3 条）：
+
+- `Assets/Scripts/Dev/DevSelfTest.cs`：新探针 `bodies`（`LogBodies`；跟着 `spawn` 一起跑，也可以 `DevSwitch.Only '["bodies"]'` 单跑）。打印每种角色的根离 NavMesh 多高、所有碰撞体合起来的包围盒、碰撞体个数、根的缩放。**只有这一份编译过、跑过**（15:58），量到的 v0.9.4 灰盒基线在 0a.3。
+- `Assets/Scripts/Core/VisualRig.cs`（新；同一个文件里还有静态类 `VisualIds`）：外观接口。按 id 登记信号灯（`signals`）和挂点（`sockets`），可选一个 `Animator`。玩法代码用 `VisualRig.Of(this)` 拿到它（物体上没有就补一个空的，所有调用变成空操作，不用判空），`Index(id)` 取一次序号，之后是 `Set(序号, 发光颜色)` / `Show(序号, 开关)` / `Find(挂点 id)` / `Play(状态名)` / `SetBool` / `SetFloat`。`CreateArtRoot` / `AddSignal` / `AddSocket` / `MarkGreybox` 只在编辑器里有，给 `SceneBuilder` 搭灰盒用。
+- `Assets/Scripts/Core/ArtSet.cs`（新）：美术替换表（ScriptableObject，菜单 `FPSGan/Art Set`）。一项 = `key` + `prefab` + `nominalSize` + `fit`（`Exact` / `Stretch`）+ `keepGreybox`。`Find(key)` 给角色和机关用，`FindObstacle(种类, 标签, 尺寸)` 给障碍物用，`Required(key)` 列出每种角色的美术 prefab 必须带的信号灯。
+- `Assets/Scripts/Core/SceneBuilder.cs`（+149 / −34 行）：
+  - `art` 字段和 `SetArt`；`ApplyArt(rig, key)`（角色 / 机关）和 `ApplyObstacleArt(go, 障碍物)`。
+  - `Box` 改成调新的 `Solid`：根物体不缩放，上面只有 `BoxCollider`（尺寸 = size），看得见的方块是子物体 `Greybox`。坡道也改用 `Solid`（坡道先不接美术）。补给箱的根跟着不缩放了，盖子的局部坐标换算成了米。
+  - relay：根上挂 `VisualRig`，顶灯 `lamp`、光柱 `beam` 登记成信号灯，`Visual` 的原点在地面，`ApplyArt(rig, "relay")`。
+  - 玩家的枪模：`ViewModel` 上挂 `VisualRig`，整把枪是信号灯 `body`，`barrel` / `muzzle` 是挂点，`ApplyArt(viewRig, "viewmodel")`。
+  - 队友（`BuildMate`）：根不再是缩放过的胶囊，改成空物体 + `CapsuleCollider`（半径 0.325、高 1.8），胶囊方块挪到 `Visual` 下；key 是 `mate.assault` / `mate.support`；手电的局部坐标换算成米 (0, 0.495, 0.39)。**3 个编译错误都在这一段。**
+  - 枪兵（`CreateGunner`）：身体 / 头 / 枪三个方块挪到 `Visual` 下，头登记成信号灯 `head`。
+  - 精英（`CreateElite`）：机身的 `BoxCollider` 放在根上；散热口的命中体是单独的子物体 `Vent`（`BoxCollider` + `EliteVent`）；看得见的四个方块（`Body` / `Cannon` / `Eye` / `VentPlate`）在 `Visual` 下，`eye`、`vent` 登记成信号灯。
+
+### 0a.2 关键技术决策和理由
+
+1. **逻辑根和外观分开。** 逻辑根不缩放，上面是碰撞体、NavMeshAgent、AI；看得见的东西全在子物体 `Visual`（`VisualRig.artRoot`）下面。理由：v0.9.4 里队友、狗、无人机和所有障碍物的根本身就是一个被缩放的方块，美术模型挂上去会被压扁，藏掉方块又会把碰撞一起藏掉。
+2. **`Visual` 的约定**：原点在脚下（地面），+Z 朝前，1 单位 = 1 米，不缩放；飞行单位的原点在机身中心。
+3. **玩法代码只认 id，不认方块的名字。** id 集中在 `VisualIds`：信号灯 `head`（狗的头灯、枪兵的面罩）/ `eye`（无人机、精英）/ `vent`（精英的散热口）/ `lamp`、`beam`（relay）/ `body`（枪模），挂点 `barrel` / `muzzle`。理由：现在 AI 脚本是 `transform.Find("Head")` 再直接改发光，每换一个模型都要改 AI 代码。
+4. **灰盒和美术一起受信号驱动，玩法代码不用知道现在显示的是哪一个。** 美术 prefab 的根上也挂一个 `VisualRig`（`isArt = true`），信号灯、挂点、Animator 由用户在 Inspector 里填；逻辑根上的 rig 在 `Awake` 里找到它，把两边同 id 的 renderer 合在一起改，并把灰盒的 renderer 关掉。灰盒不删；`keepGreybox` 让两者同时显示，用来对位置。
+5. **动画是可选的，状态名 = 玩法代码里的枚举名。** `Play("Windup")` 这类调用在没有 Animator、或者 Animator 里没有这个状态时返回 false，调用方这时自己做占位表现（比如死亡时把灰盒放倒）。理由：敌人可以先换成不带动画的刚性模型，不用等动画。
+6. **换什么由一张表（`ArtSet`）决定，用户在 Inspector 里填，重建场景不丢。** 这是铁律 1 的落实：agent 不碰 prefab，用户也不用往 `Generated` 下面手摆。表是空的、或者某一项没填，那一样就还是灰盒，所以可以一样一样换。key 的写法：`dog` / `drone` / `gunner` / `elite` / `mate.assault` / `mate.support` / `relay` / `viewmodel`；`obstacle.<ObstacleKind 的名字>`；`obstacle.<种类>:<LevelConfig 里的 label>`（单独一个障碍物，比按种类的优先）。
+7. **读招信号不能丢。** `ArtSet.Required(key)` 规定了必需的信号灯：狗 `head`、无人机 `eye`、枪兵 `head`、精英 `eye` + `vent`、relay `lamp` + `beam`、枪模 `body`。prefab 缺 `VisualRig`、没勾 `isArt`、或者缺任何一个必需的灯，`ApplyArt` 就不用它，打一条警告，继续用灰盒。
+8. **命中体不跟着外观走。** 碰撞体留在逻辑根（或它的直接子物体）上，尺寸和 v0.9.4 一样。精英的散热口因此拆成了两个东西：命中体 `Vent`（名字没变，`EliteVent` 挂在上面，bot 也按这个名字找它）和看得见的 `VentPlate`。
+9. **障碍物的美术 prefab 自己不许带碰撞体。** 它实例化在 `Generated` 下面，带了就会被烘进 NavMesh、挡子弹，`LevelConfig` 里的布局和实际的碰撞就对不上了。尺寸对不上时：`Exact` 只用在每边差 5 cm 以内的障碍物上，`Stretch` 把 prefab 拉伸到障碍物的尺寸（墙这类长度不一的先用它顶着）。
+10. **用一行自检守住"换外观不改玩法"。** `bodies` 探针量的是命中判定、扑咬距离、导航避让用的那些数；改之前先量了基线，改之后必须一样。
+11. 这一步在代码注释里叫 **v0.9.5**（SPEC 里还没有这一条）。
+
+### 0a.3 进行中的任务：停在哪里
+
+第 25-3 条。那次会话给这一步立的范围：角色改成"不缩放的逻辑根 + 碰撞体 + `Visual` 子物体"；AI 脚本不再按名字找方块；障碍物改成"不缩放的根 + 碰撞 + `Greybox` 子物体"；`ArtSet` 按种类 / 标签换外观 prefab、可以隐藏灰盒；`ART.md`（尺寸表、接口、信号规范、目录约定）；整套自检的行为不变；提交。
+
+`bodies` 的基线（15:58 量的，v0.9.4 的场景和代码；单位米）：
+
+| 角色 | 根离 NavMesh | 碰撞体合起来的包围盒 | 包围盒底离 NavMesh | 碰撞体个数 | 根的缩放 |
+|---|---|---|---|---|---|
+| 狗 | 0.25 | 1.10 × 1.10 × 1.10 | −0.30 | 1 | (0.60, 0.50, 1.10) |
+| 枪兵 | 0.00 | 0.70 × 1.80 × 0.70 | 0.00 | 1 | 1 |
+| 精英 | 0.00 | 1.80 × 2.60 × 1.65 | 0.00 | 2 | 1 |
+| 突击位 / 支援位 | 0.81 | 0.65 × 1.80 × 0.65 | −0.09 | 1 | (0.65, 0.90, 0.65) |
+| 玩家 | 0.05 | 0.70 × 1.80 × 0.70 | 记录里这一段被截断了 | | |
+
+做了的和没做的（"没有"的几项都用 grep 核对过）：
+
+| 部分 | 状态 |
+|---|---|
+| `VisualRig` / `VisualIds` / `ArtSet` | 写完了，没编译过 |
+| `SceneBuilder`：障碍物、relay、枪模、队友、枪兵、精英 | 改了，没编译过、没跑过 |
+| `SceneBuilder`：狗（`CreateDog`）、无人机（`CreateDrone`） | **没改**：根还是缩放过的方块，没有 `VisualRig` |
+| `Squad.SquadMate.CenterHeight` | **不存在**，3 个编译错误都是它。`SquadMate.cs` 第 129 行还是 `agent.baseOffset = 0.9f` |
+| 玩法脚本改走 `VisualRig` | **一个都没改**，还在按名字找：`DogAI`（`Find("Head")`）、`DroneAI`（`Find("Eye")`）、`GunnerAI`（`Find("Head")`）、`EliteAI`（`Find("Eye")` / `Find("Vent")`）、`RelayObjective`（`Find("Lamp")` / `Find("Beam")`）、`Weapon`（`viewModel.Find("Barrel")`） |
+| `AssetRefs.ArtSetPath`、`ArtSet.asset`、`BakeNav` 里调 `SetArt` | 都没有（`ArtSetPath` 只出现在注释里） |
+| `AgentScripts/CheckArt.cs`、`ART.md` | 都没有（代码注释和那条警告里已经提到它们） |
+| 重建场景、`VerifyScene`、`CheckLayout`、自检、打包 | 都没做 |
+| SPEC 的 v0.9.5、CLAUDE.md | 没写 |
+
+### 0a.4 下一步
+
+按顺序的清单在 §3 第 25-3 条（a–j），从第一条没打勾的做起。先知道三件事：
+
+- **第一步是恢复编译**：在 `SquadMate` 里加 `CenterHeight`。我建议 0.81，不是 0.9。基线里队友的根离 NavMesh 是 0.81，正好是代码里写的 0.9 乘根的 y 缩放 0.9（狗是 0.5 × 0.5 = 0.25）——我由此推断 `NavMeshAgent.baseOffset` 被根的缩放乘了一遍，没有单独做实验确认。根不缩放之后想让 `bodies` 那一行不变，就得写 0.81。
+- **用户急着在编辑器里试玩的话**：`git stash -u` 就回到 `4481442`（能编译、能玩），接着做的时候 `git stash pop`。我没有这么做，这次只写了文档。
+- 25-3 做完是 25-4（断电光照方案 + 性能样板），然后**停下来等用户**定风格、模型和动画从哪来、A 区样板。
+
+### 0a.5 坑
+
+1. **`SceneBuilder` 和玩法脚本要一起改完，再重建场景。** 枪兵的 `Head`、精英的 `Eye` 已经挪到 `Visual` 下面了，而 `transform.Find("Head")` 只找直接子物体：现在重建场景的话，面罩和眼灯的发光会不报错地失效；`EliteAI` 的 `Find("Vent")` 找到的是没有 renderer 的命中体，散热口也不亮了——那是"打这里"的信号。relay 的 `Lamp` / `Beam` 和枪模的 `Barrel` 没挪位置，暂时还找得到。
+2. **根的缩放一去掉，被它悄悄乘过的数都会变。** 实测到的是 `baseOffset`（见 0a.4）；`NavMeshAgent` 的半径和高度我推断也一样（队友和狗的代码里都没有显式设，枪兵和精英设了），没量过——改的时候显式写出来，再用 `bodies` 和整套自检对。挂在根下面、按缩放后的局部坐标写的子物体也要换算（队友的手电、补给箱的盖子已经换算了；运行时挂上去的东西没查）。狗最麻烦：根缩放 (0.6, 0.5, 1.1) 下实测的碰撞包围盒是边长 1.1 m 的立方体（胶囊被缩放成了一个球），中心离地只有 0.25 m——`DogAI` 第 132 行的注释以为是 0.5 m。
+3. **`bodies` 探针里的期望文字是量之前写的，和实测对不上**：写的是狗 0.42、精英包围盒 1.70 深、队友 0.82，实测是 0.25、1.65、0.81。以实测为准，把期望文字改掉。
+4. 整套自检多了 `bodies` 这一行，现在是 **101 行**（CLAUDE.md 和 `selftest.sh` 的说明里还是 100）。
+5. `DevSwitch.Only` 还是 `bodies`，没改回空（CLAUDE.md："用完改回 `'[""]'`"）。
+6. **打中闪白是按目标根上的 `Renderer` 找的**（`CombatFeedback.OnHit`）。根变成空物体之后就闪不了：狗和无人机改完会丢掉这个反馈，要改成走 `VisualRig`。枪兵和精英的根本来就是空物体，v0.9.4 里它们有没有闪白我没核对。
+7. **死亡 / 倒地现在是把整个根放倒**（`DogAI` 第 732 行、`SquadMate` 第 719 行），碰撞体跟着倒。这一步只加 `rig.Play(...)` 的入口，返回 false 时照旧放倒根；别顺手改成"只放倒 `Visual`"，那会改变倒地队友的命中体，自检的期望值是按现在的写的。
+8. **加了 `CenterHeight`、还没重建场景的中间状态不要交给用户**：场景里的队友还是缩放过的根，按 0a.4 的推断，`baseOffset` 改成 0.81 之后会再被乘一次 0.9，人会往地里陷 8 cm。§3 第 25-3 条的 b–f 连着做完再停。
+9. 16:04 又撞了一次"一条 Bash 命令太长被截断，一个文件都没写出来"（CLAUDE.md 里写过）：一个 python heredoc 塞了 6 处替换。之后改用 Edit 工具一处一处改，6 处都落下去了。
+
+## 0b. 更早的一次交接：2026-11-19 上午那次会话的最后一段（2026-11-19 10:41–12:41，v0.10）
 
 这一节是 2026-11-19 12:50 整理的：材料是上一次会话记录（`~/.claude/projects/C--Users-Lenovo-FPS-gan/a74fa999-a272-4c73-8fc4-b8c1bcf4d448.jsonl`）的最后 100 条消息，逐项和工作区的 `git diff` 对过。那 100 条从 11:20 开始；v0.10-1 的前半段（10:41–11:20）是照 diff、代码注释和更早的几条消息补的。那次会话在上下文耗尽后连续 4 次空响应，**没来得及写文档，也没有提交**。这次存档只改了本文件。
 
@@ -316,12 +406,22 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
   - [x] 22c. （做了：巡逻 19 → 25；`alarm.maxAwareThreat` 16 → 20；`director.capBase` → [5, 8, 10, 12]；新卡 `horde` 6 狗 / `strike_team` 2 狗 + 1 机 + 2 枪兵）**怪物增加**：v0.9 时"数量更多"我只改了比例没改总量，这次他又说了一遍，所以**这次加总量**：开场巡逻的数量，和 / 或同时已察觉敌人的上限（`alarm.maxAwareThreat` 16）、散兵预算。改完跑 bot ≥ 3 局看帧率和胜负。
   - [x] 22d. 整套自检 100 行逐行符合期望；bot 3 局 2 胜 1 负（`Autoplay/run_20261120_135839 / 140522 / 140907.log`）；截图 `Screenshots/layout_v093_top.png` / `layout_v094_top.png` / `layout_v094_west.png`；SPEC v0.9.4、CLAUDE.md 都跟上了。
   - 接手要知道的：① 高台上的巡逻路点要写 y（`new Vector3(x, 1.2f, z)`），`CheckLayout` 按"采到的高度和路点写的高度差不超过 0.6 m"查；② `CheckLayout` 现在把离地 0.6 m 以上的 NavMesh 顶点分成"高台 / 坡道上的"和"别的障碍物上的"，后者要是 0——这次查严之后发现补给箱顶上一直有一小块孤立的 NavMesh，给补给箱加了 `NavMeshModifier`；③ 补给箱顶面 0.7 m，玩家跳 0.68 m，差 2 cm 上不去——以后谁动 `player.jumpHeight` 要留意；④ bot 3 局里每 5 s 采样的已察觉威胁点最高 16，没碰到新上限 20。
-- [ ] 25. **美术管线（M3 的前半）**——用户 2026-11-20 15 点左右的原话："试玩现在可以，按顺序以游戏美术工程师的视角开始按建议顺序开始做"。"建议顺序"是第 24 条最后一行。他 14:18–14:29 自己打过一局 v0.9.4（`Autoplay/run_20261120_141809.log`）。
+- [ ] 25. **美术管线（M3 的前半）**——用户 2026-11-20 14:39 的原话："试玩现在可以，按顺序以游戏美术工程师的视角开始按建议顺序开始做"。"建议顺序"是第 24 条最后一行。他 14:18–14:29 自己打过一局 v0.9.4（`Autoplay/run_20261120_141809.log`）。
   - [x] 25-0. 合并、打标签：标签 `m2-accepted`（= `e60acf1`），`main` 快进到它（用 `git fetch . m2b:main`，没切工作区）；之后的工作在新分支 **`m3-art-pipeline`** 上，没有合并。没有远端仓库。
   - [x] 25-1.（= 第 24 条 A1）**场景文件变回文本 + 大文件存储**。猜对了：NavMeshData 嵌在场景里把整个文件逼成了二进制。`SceneBuilder.SaveNavMeshAsset` 把它另存成 `Assets/Scenes/Bootstrap/NavMesh.asset`（`AssetRefs.NavMeshDataPath`；每次重建覆盖，GUID 可能变，场景同一次保存里跟着改），`Bootstrap.unity` 现在是 `%YAML`（5.4 万行）。`.gitattributes`：NavMesh / LightingData 资产标 `binary`（它们永远是二进制，盖过 `*.asset text` 那条）；Git LFS（`git lfs install --local`，本机 3.5.1）**只管 `Assets/Art/**` 和 `Assets/Audio/**`** 下的模型 / 贴图 / 音频，模板遗留的图片不动。重建后 `VerifyScene` / `CheckLayout` 全过，整套自检 100 行和 v0.9.4 一致。注意：每次重建场景，文本场景的 fileID 会整个换一遍，diff 仍然是整文件——能看、能合并手摆的部分，但别指望重建的 diff 小。
   - [x] 25-2.（= A5）**冒烟包：游戏第一次在编辑器外跑，结果是通的**。`unity command "build run" --target StandaloneWindows64 --output-path Build/FPS_gan.exe --confirm true`（管线自带的异步构建；`build status` 轮询。首次 282 s、146 MB、0 错 0 警告；之后增量 16 s）。打包后的程序用命令行参数开自动化（`DevFlags`）：`-selftest` / `-autoplay` / `-only x,y` / `-order BC` / `-mute` / `-quitwhendone`。**结果**：包里整套自检 100 行和编辑器里一致，日志里没有异常、没有着色器报错，截图正常（运行时 `Shader.Find` 的 HDRP/Unlit 没被裁掉）；bot 在包里 1080p 打完一局（S，265 s），帧率中位数 120、最低 117——**是垂直同步的上限**，灰盒场景远没吃满这台机器。坑：① 工程设置"后台运行"是关的，窗口一失焦游戏就暂停，第一次测试 10 分钟只跑了 33 行——自动化模式下 `RuntimeServices` 把 `Application.runInBackground` 打开；② 用 `cmd //c start "" Build\FPS_gan.exe … -logFile Build\x.log` 脱离启动再轮询日志，不要让一条 Bash 命令等它（10 分钟上限）；③ `EditorApplication.delayCall` 在编辑器失焦时不触发，别用它安排构建（`AgentScripts/SmokeBuild.cs` 里留了 `Scenes` 和撤销入口）；④ 构建顺手把 `ProjectSettings/UnityConnectSettings.asset` 的 `m_Enabled` 改成了 1（Unity 服务连接），我还原了；`HDRenderPipelineGlobalSettings.asset` 被 HDRP 填了一张设置表，是它自己的账，留着。Build Settings 里游戏场景排第一，模板的 OutdoorsScene 留在表里但不勾选。
-  - [ ] 25-3.（= A2 + A3）外观接口 + 灰盒开关 + `ART.md`。
-  - [ ] 25-4.（= A4 + B2）断电光照方案 + 性能样板。
+  - [ ] 25-3.（= A2 + A3）外观接口 + 灰盒开关 + `ART.md`。**做到一半，2026-11-20 16:06 会话断了，工作区编译不过。** 已经做了什么、决策、停在哪、坑，都在 §0a；下面是还要做的，做完一步打一个勾：
+    - [ ] a. 开工前：`DevSwitch.Get` 看 `playing`；`DevSwitch.Only '[""]'`（现在还是 `bodies`）。
+    - [ ] b. 恢复编译：`Assets/Scripts/Squad/SquadMate.cs` 加 `public const float CenterHeight`（建议 0.81，理由在 §0a.4），第 129 行的 `agent.baseOffset` 和第 926 行都改用它；`agent.radius` / `agent.height` 也显式写出来（§0a.5 第 2 条）。
+    - [ ] c. `SceneBuilder.CreateDog` / `CreateDrone` 照枪兵和精英的样子改：不缩放的逻辑根 + 碰撞体 + `Visual`，头灯 / 眼灯登记成信号灯，`ApplyArt(rig, "dog")` / `ApplyArt(rig, "drone")`。
+    - [ ] d. 玩法脚本改走 `VisualRig`：`DogAI` / `DroneAI` / `GunnerAI` / `EliteAI` / `RelayObjective` / `Weapon`（按名字找方块的那几行列在 §0a.3 的表里）；`CombatFeedback.OnHit` 的打中闪白；死亡 / 倒地先调 `rig.Play(...)`，返回 false 再照旧放倒（§0a.5 第 6、7 条）。
+    - [ ] e. `AssetRefs.ArtSetPath`；`BakeNav` 把 `ArtSet.asset` 交给 `SceneBuilder.SetArt`（照 LookProfile 的做法；资产不存在时全是灰盒）。
+    - [ ] f. 编译 0 错 → `BakeNav.Run` → `VerifyScene.Run`（missingScripts=0）→ `CheckLayout.Run`。
+    - [ ] g. 自检：先 `DevSwitch.Only '["bodies"]'`，和 §0a.3 的基线逐项对；再整套跑（现在是 101 行），和 v0.9.4 那遍逐行对，行为不许变。跑完关开关、`Only '[""]'`。
+    - [ ] h. `AgentScripts/CheckArt.cs`（`CheckArt.Run`）：`ArtSet` 里每一项的 prefab 有没有 `VisualRig` / `isArt` / 必需的信号灯，障碍物的 prefab 带没带碰撞体。
+    - [ ] i. `ART.md`：尺寸表、外观接口（`VisualIds`、`Visual` 的约定、状态名和每个状态多长）、读招信号规范、目录约定（只有 `Assets/Art/`、`Assets/Audio/` 进 LFS）。
+    - [ ] j. 打一次包跑整套自检（改了资产引用，CLAUDE.md 的规矩）；SPEC 变更记录 v0.9.5、CLAUDE.md（目录结构、"场景是怎么生成的"、自检行数）、本文件；提交"美术管线 3"。
+  - [ ] 25-4.（= A4 + B2）断电光照方案 + 性能样板。那次会话给这一步立的范围：验证"全实时直接光、不烘焙"撑不撑得住断电（量同屏灯数和帧率）；合成负载的性能样板（程序生成的带骨骼角色 × 25 + 带贴图的静态网格），在编辑器和冒烟包里各量一次帧率，给出面数 / 贴图预算；结果写进 `ART.md`。**这一步是量和定方案，不调画面**：灯的亮度、Bloom 这些仍然归第 17 条，等用户说可以动。
   - 做完 25-4 停下来：风格、模型和动画从哪来（资产包 / 生成 / 外包）、A 区样板，都要他定。
 - [x] 24.（评估已被采纳：第 25 条照它的顺序在做） **美术开工前还要改什么**（用户 2026-11-20 下午的提问，原话："深度思考在开始做游戏美术之前还有什么要改的"）。**这是评估，一件都没开工，等他挑**。查代码得到的事实和结论（只读地查的，没改任何东西）：
   - A 组：不先做，美术会返工或者丢。
@@ -408,3 +508,4 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
 - **一条 Bash 命令只跑一局 bot / 一遍自检**（2026-11-19）：Bash 的超时上限是 10 分钟，后台跑也一样。我把三局 bot 串在一个 `for` 里（约 15 分钟），发现之后只能中途杀掉——杀掉的那一刻 bot 开关是开着的、编辑器在 Play Mode 里，要立刻手动 `editor.playmode stop` + `DevSwitch.Set '[false, false]'`。
 - **bot 跑到一半没了日志，先看 `Editor.log`**：2026-11-19 14:49 第 4 局跑到 55 s 就没有新日志了，`botsum.sh` 干等了 480 s。`Editor.log` 里是 `Loaded scene 'Temp/__Backupscenes/0.backup'`——Play Mode 被正常退出了，不是我的脚本停的（多半是用户在编辑器里按了停止）。这种时候那一局不算，也不要马上再开一局去抢编辑器。
 - Git Bash 的 `/tmp` 在 python 代码里不通（`open('/tmp/x')` 会去找 `C:\tmp`）：临时文件的路径用命令行参数传进去（`python - /tmp/x <<'EOF'`，`sys.argv[1]`），或者干脆用 Edit 工具。
+- **2026-11-20 16:06 会话又断了一次**（多半还是上下文耗尽：那份会话记录有 17 MB，一个下午连着做了 v0.9.3、v0.9.4、美术管线第 1、2 步，又开了第 3 步）。前两步是提交过的，丢的只有第 3 步的半截，但工作区被留在了编译不过的状态，用户没法进 Play Mode。补两条纪律：① 做完一个提交、要开下一大步之前先看上下文还剩多少，不够就停在提交点上更新本文件，不要开新的一步；② 跨文件的改动先写被引用的定义（这次缺的是 `SquadMate.CenterHeight`），再改用到它的地方，这样断在哪一步都还能编译。
