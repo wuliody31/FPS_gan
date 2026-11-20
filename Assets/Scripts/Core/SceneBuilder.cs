@@ -79,6 +79,7 @@ namespace FPSGan.Core
                 surface.useGeometry = UnityEngine.AI.NavMeshCollectGeometry.PhysicsColliders;
                 Physics.SyncTransforms();
                 surface.BuildNavMesh();
+                SaveNavMeshAsset(surface);
             }
 
             // 3. 会动的东西
@@ -93,6 +94,27 @@ namespace FPSGan.Core
 
             Debug.Log($"[SceneBuilder] built: relays={config.relays.Length} obstacles={config.obstacles.Length} " +
                       $"patrols={config.patrolRoutes.Length} dronePatrols={config.dronePatrols.Length} gunnerPatrols={config.gunnerPatrols.Length} elites={config.elitePosts.Length} spawnPoints={config.enemySpawnPoints.Length} lights={config.lights.Length}");
+        }
+
+        /// <summary>
+        /// 把刚烘好的 NavMeshData 存成单独的资产（AssetRefs.NavMeshDataPath）。不存的话它会嵌进场景文件，
+        /// 而 NavMeshData 只能按二进制序列化——整个场景文件跟着变成二进制。Play Mode 里不存（那时烘的是临时数据）。
+        /// </summary>
+        static void SaveNavMeshAsset(NavMeshSurface surface)
+        {
+            var data = surface.navMeshData;
+            if (data == null || Application.isPlaying) return;
+            string path = AssetRefs.NavMeshDataPath;
+            int slash = path.LastIndexOf('/');
+            string dir = path.Substring(0, slash);              // Assets/Scenes/Bootstrap
+            if (!AssetDatabase.IsValidFolder(dir))
+            {
+                int parentSlash = dir.LastIndexOf('/');
+                AssetDatabase.CreateFolder(dir.Substring(0, parentSlash), dir.Substring(parentSlash + 1));
+            }
+            data.name = System.IO.Path.GetFileNameWithoutExtension(path);
+            AssetDatabase.CreateAsset(data, path); // 已经有的话整个覆盖
+            EditorUtility.SetDirty(surface);
         }
 
         // ---------- 静态几何 ----------

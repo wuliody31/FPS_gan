@@ -18,3 +18,32 @@
 *.fbx     binary
 *.wav     binary
 *.ogg     binary
+
+# 永远按二进制序列化的 Unity 资产（工程是 Force Text 也一样）：烘出来的 NavMesh 数据、将来的光照数据。
+# 写在 *.asset 那条后面才盖得过它——按文本处理的话 git 会对它做换行转换，碰上 0D 0A 就把文件改坏
+Assets/Scenes/*/NavMesh*.asset   binary
+Assets/Scenes/*/LightingData.asset binary
+
+*.tga     binary
+*.psd     binary
+*.tif     binary
+*.tiff    binary
+*.mp3     binary
+*.ttf     binary
+*.otf     binary
+
+# 大文件（Git LFS）：只管美术和音频目录。模板遗留的图片不在这两个目录里，保持原样。
+# 新机器上要先装 git-lfs 再克隆，否则这些文件拿到的是指针
+Assets/Art/**/*.fbx   filter=lfs diff=lfs merge=lfs -text
+Assets/Art/**/*.obj   filter=lfs diff=lfs merge=lfs -text
+Assets/Art/**/*.blend filter=lfs diff=lfs merge=lfs -text
+Assets/Art/**/*.png   filter=lfs diff=lfs merge=lfs -text
+Assets/Art/**/*.jpg   filter=lfs diff=lfs merge=lfs -text
+Assets/Art/**/*.tga   filter=lfs diff=lfs merge=lfs -text
+Assets/Art/**/*.psd   filter=lfs diff=lfs merge=lfs -text
+Assets/Art/**/*.tif   filter=lfs diff=lfs merge=lfs -text
+Assets/Art/**/*.exr   filter=lfs diff=lfs merge=lfs -text
+Assets/Art/**/*.hdr   filter=lfs diff=lfs merge=lfs -text
+Assets/Audio/**/*.wav filter=lfs diff=lfs merge=lfs -text
+Assets/Audio/**/*.ogg filter=lfs diff=lfs merge=lfs -text
+Assets/Audio/**/*.mp3 filter=lfs diff=lfs merge=lfs -text

@@ -318,7 +318,7 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
   - 接手要知道的：① 高台上的巡逻路点要写 y（`new Vector3(x, 1.2f, z)`），`CheckLayout` 按"采到的高度和路点写的高度差不超过 0.6 m"查；② `CheckLayout` 现在把离地 0.6 m 以上的 NavMesh 顶点分成"高台 / 坡道上的"和"别的障碍物上的"，后者要是 0——这次查严之后发现补给箱顶上一直有一小块孤立的 NavMesh，给补给箱加了 `NavMeshModifier`；③ 补给箱顶面 0.7 m，玩家跳 0.68 m，差 2 cm 上不去——以后谁动 `player.jumpHeight` 要留意；④ bot 3 局里每 5 s 采样的已察觉威胁点最高 16，没碰到新上限 20。
 - [ ] 25. **美术管线（M3 的前半）**——用户 2026-11-20 15 点左右的原话："试玩现在可以，按顺序以游戏美术工程师的视角开始按建议顺序开始做"。"建议顺序"是第 24 条最后一行。他 14:18–14:29 自己打过一局 v0.9.4（`Autoplay/run_20261120_141809.log`）。
   - [x] 25-0. 合并、打标签：标签 `m2-accepted`（= `e60acf1`），`main` 快进到它（用 `git fetch . m2b:main`，没切工作区）；之后的工作在新分支 **`m3-art-pipeline`** 上，没有合并。没有远端仓库。
-  - [ ] 25-1.（= 第 24 条 A1）场景文件变回文本 + 大文件存储。
+  - [x] 25-1.（= 第 24 条 A1）**场景文件变回文本 + 大文件存储**。猜对了：NavMeshData 嵌在场景里把整个文件逼成了二进制。`SceneBuilder.SaveNavMeshAsset` 把它另存成 `Assets/Scenes/Bootstrap/NavMesh.asset`（`AssetRefs.NavMeshDataPath`；每次重建覆盖，GUID 可能变，场景同一次保存里跟着改），`Bootstrap.unity` 现在是 `%YAML`（5.4 万行）。`.gitattributes`：NavMesh / LightingData 资产标 `binary`（它们永远是二进制，盖过 `*.asset text` 那条）；Git LFS（`git lfs install --local`，本机 3.5.1）**只管 `Assets/Art/**` 和 `Assets/Audio/**`** 下的模型 / 贴图 / 音频，模板遗留的图片不动。重建后 `VerifyScene` / `CheckLayout` 全过，整套自检 100 行和 v0.9.4 一致。注意：每次重建场景，文本场景的 fileID 会整个换一遍，diff 仍然是整文件——能看、能合并手摆的部分，但别指望重建的 diff 小。
   - [ ] 25-2.（= A5）冒烟包：游戏第一次在编辑器外跑。
   - [ ] 25-3.（= A2 + A3）外观接口 + 灰盒开关 + `ART.md`。
   - [ ] 25-4.（= A4 + B2）断电光照方案 + 性能样板。

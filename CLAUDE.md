@@ -69,6 +69,8 @@ AgentScripts/                      ← agent 用 `script run` 跑的编辑器脚
 - `Bootstrap.unity` 里的内容全部由 `SceneBuilder.Build` 生成，挂在 `Generated` 根下；**重建会删掉整棵 `Generated` 子树**，所以不要往它下面手摆东西（手摆的放在 `Generated` 外面）。
 - 生成顺序是有意的：静态几何（地面 / 障碍物 / relay / 补给箱 / EMP 拾取点）→ 烘 NavMesh（只看物理碰撞体）→ 再放油桶、玩家、队友、狗、无人机、Director（带狗 / 无人机 / 精英三个未激活的模板）、精英。这样 NavMesh 上不会留下角色形状的洞。
 - **存进场景的 MonoBehaviour 必须一个类一个文件、类名和文件名相同。** 同一个文件里的第二个 MonoBehaviour 没有自己的脚本资产，重建场景后会变成"脚本丢失"（`EmpPickup` 就这样丢过）。只在运行时 `AddComponent` 的类不受影响。重建后跑 `VerifyScene.Run` 检查。
+- **烘出来的 NavMesh 数据存成单独的资产**（`Assets/Scenes/Bootstrap/NavMesh.asset`，`AssetRefs.NavMeshDataPath`，重建时覆盖）。它永远是二进制的；嵌在场景里会把 `Bootstrap.unity` 整个逼成二进制（v0.9.4 及之前就是这样）。场景文件现在是文本，`.gitattributes` 里 NavMesh / LightingData 这类资产单独标了 `binary`。
+- **美术和音频的大文件走 Git LFS**，只认 `Assets/Art/` 和 `Assets/Audio/` 两个目录（规则在 `.gitattributes`）：模型、贴图、音频放别处不会进 LFS。
 - 障碍物带 `NavMeshModifier`（不可行走），否则集装箱顶上会烘出孤立的 NavMesh。
 - 障碍物种类（`LevelConfig.ObstacleKind`，**新种类只能加在末尾**，资产里存的是序号）：集装箱 / 墙 / 矮掩体 / 箱子 / `Building`（实心的设备、小屋、烟囱）/ `Roof`（屋顶板，`position.y` 填墙的高度）/ `Platform`（高台：顶面能走，四面直壁）/ `Ramp`（坡道：`size` = 宽、升高、水平长度，yaw 0 朝 +z 往上）/ `Rock`（歪着的实心岩石，高度别低于 1.8 m）。**高台和坡道是唯一不标"不可行走"的障碍物**（顶面烘进 NavMesh，狗 / 枪兵 / 队友都上得来）；摆它们有三条规矩：高度别超过 1.5 m（无人机最低飞 4 m）、离精英的岗位 60 m 以上（迫击炮的预警圈画在地面上，人在台上看不见）、离 relay 20 m 以上（空投落点在 relay 周围 18 m 内现找）。高台上的巡逻路点要写 y（= 台面高度）。**能进人的屋子顶面不要超过 4 m**（`drone.minAltitude`）：无人机不避障，只靠"飞得比掩体高"，屋子再高它就会穿墙。门洞至少 2.5 m 宽。**不带坡道的、能站人的顶面（矮掩体、箱子、窗台）不要低于 0.9 m**：玩家跳 0.7 m（`player.jumpHeight`），再低就会被跳上去，而狗只走地面的 NavMesh，够不着站在上面的人。
 - 改完布局、重建之后跑 `CheckLayout.Run`：所有功能点（relay / 刷怪点 / 巡逻点 / 掩护位 / 补给 / 入口 / 着陆台…）还在 NavMesh 上、从出生点走得到，屋顶下面有路；高台的台面从出生点走得上去（= 坡道接上了）；除了高台和坡道，别的障碍物顶上没有烘出 NavMesh（`navMeshVertsOnOtherObstacles` 要是 0）。新障碍物压住了点、堵死了路，都在这里报。
