@@ -2711,8 +2711,19 @@ namespace FPSGan.Dev
                 if (brace3 > 0f && !elite.VentExposed) { ventOff3 = Time.time; break; }
                 yield return null;
             }
+            // 狂暴之后再召一次：这次是 summonCountEnraged 只（v0.9.3）
+            elite.DebugSummonNow();
+            yield return new WaitForSeconds(0.9f); // 它可能还在收开炮的架势：等这一招收完、过了空档才轮到召唤
+            int summonedEnraged = DogAI.All.Count(d => d != null && d.name.StartsWith("Dog_elite"));
+            foreach (var d in DogAI.All.ToArray())
+            {
+                d.gameObject.SetActive(false);
+                Destroy(d.gameObject);
+            }
+            elite.DebugDelaySummon(999f);
             Log($"elite E: dogsBefore={dogsBefore} summonEvents={summonEvents} summoned={summoned} aware={summonedAware}; hp={eliteHP.currentHP:F0}/{E.maxHP:F0} enraged {enragedBefore}->{enraged} " +
-                $"vent open for {ventOff3 - brace3:F2} s (expect 0, 1, {E.summonCount}, {E.summonCount}; False->True, ~{E.ventWindowEnraged:F2})");
+                $"vent open for {ventOff3 - brace3:F2} s; summon again while enraged: {summonedEnraged} " +
+                $"(expect 0, 1, {E.summonCount}, {E.summonCount}; False->True, ~{E.ventWindowEnraged:F2}; {E.summonCountEnraged})");
 
             // F：断电后感知距离缩短；一开枪又恢复
             var relayB = RelayObjective.All.FirstOrDefault(r => r.relayId == "B");
@@ -2784,7 +2795,7 @@ namespace FPSGan.Dev
         // ---------- 最后一颗子弹（v0.9.2）----------
 
         /// <summary>
-        /// A 触发：一下重击把精英从 1/4 线上方打下去——血量停在线上（不会直接打死），它踉跄、散热口大开；玩家的枪锁住只剩一发，
+        /// A 触发：一下重击把精英从斩杀线上方打下去——血量停在线上（不会直接打死），它踉跄、散热口大开；玩家的枪锁住只剩一发，
         ///   没有散布，换枪 / 换弹都不行，刚上膛的 0.6 s 里打不出去；之后再打它不掉血；队友不再拿它当目标。
         /// B 打中：中间隔着一名枪兵照样打得到（穿过去、不伤他）——精英当场停机、掉战利品，枪解锁，弹匣和强力武器的子弹都没动过。
         /// C 打空：中间隔着一堵墙——任务失败。
@@ -2823,7 +2834,7 @@ namespace FPSGan.Dev
                 e.DebugLastBullet(true);
                 return e;
             };
-            // 一下重击打穿 1/4 线：从线上方 30 点打 500
+            // 一下重击打穿斩杀线：从线上方 30 点打 500
             System.Action<EliteAI> breach = e =>
             {
                 e.Health.currentHP = floor + 30f;

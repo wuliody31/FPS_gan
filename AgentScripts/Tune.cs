@@ -11,6 +11,8 @@ using FPSGan.Core;
 ///   script run --file AgentScripts/Tune.cs --entry Tune.SetCapBase --args '[4, 6, 8, 10]'  # 散兵预算的基数（已切 0 / 1 / 2 / 3 个 relay）
 ///   script run --file AgentScripts/Tune.cs --entry Tune.Cards                              # 列出遭遇卡牌组
 ///   script run --file AgentScripts/Tune.cs --entry Tune.AddMissingCards                    # 代码默认牌组里新加的卡补进资产（已有的不动）
+///   script run --file AgentScripts/Tune.cs --entry Tune.Weapons                             # 列出空投武器表
+///   script run --file AgentScripts/Tune.cs --entry Tune.SetWeapon --args '["lmg", "ammo", 100]'  # 改某一把空投武器的某一个数
 ///   script run --file AgentScripts/Tune.cs --entry Tune.ResetGroup --args '["dog"]'   # 把一整组恢复成代码里的初始值
 /// 路径是"组.字段"，组为 player / dog / drone / elite / gunner / mate / support / squad / relay / exfil / alarm / director。改完资产后，把 CombatConfig.cs 里的初始值也改成一样的。
 /// Play 途中改也立即生效（运行中的角色每帧读资产）。
@@ -107,6 +109,42 @@ public static class Tune
         EditorUtility.SetDirty(cfg);
         AssetDatabase.SaveAssets();
         return $"cards: added {string.Join(", ", added)} -> {cards.Count} cards";
+    }
+
+    /// <summary>列出空投武器表（airdrop.weapons）：每把的 id、伤害、射速、弹药、破甲。</summary>
+    public static string Weapons()
+    {
+        var cfg = Load();
+        if (cfg == null) return "FAIL: CombatConfig.asset not found";
+        var parts = new System.Collections.Generic.List<string>();
+        foreach (var w in cfg.airdrop.weapons)
+            parts.Add($"{w.id}: damage {w.damage.ToString(CultureInfo.InvariantCulture)} x {w.roundsPerMinute.ToString(CultureInfo.InvariantCulture)} rpm, ammo {w.ammo}, " +
+                      $"armorPierce {w.armorPierce.ToString(CultureInfo.InvariantCulture)}, pierce {w.pierce}");
+        return string.Join(" | ", parts);
+    }
+
+    /// <summary>
+    /// 改空投武器表里某一把的某一个数（float / int 字段），别的武器、别的字段都不动：
+    ///   script run --file AgentScripts/Tune.cs --entry Tune.SetWeapon --args '["lmg", "ammo", 100]'
+    /// </summary>
+    public static string SetWeapon(string id, string fieldName, float value)
+    {
+        var cfg = Load();
+        if (cfg == null) return "FAIL: CombatConfig.asset not found";
+        var weapon = System.Array.Find(cfg.airdrop.weapons, w => w != null && w.id == id);
+        if (weapon == null) return $"FAIL: no weapon '{id}' in airdrop.weapons";
+        var field = typeof(PowerWeapon).GetField(fieldName);
+        if (field == null) return $"FAIL: no field '{fieldName}' in PowerWeapon";
+
+        object before = field.GetValue(weapon);
+        if (field.FieldType == typeof(float)) field.SetValue(weapon, value);
+        else if (field.FieldType == typeof(int)) field.SetValue(weapon, Mathf.RoundToInt(value));
+        else return $"FAIL: {fieldName} is {field.FieldType.Name}, only float / int can be set here";
+
+        EditorUtility.SetDirty(cfg);
+        AssetDatabase.SaveAssets();
+        return $"{id}.{fieldName}: {System.Convert.ToString(before, CultureInfo.InvariantCulture)} -> " +
+               $"{System.Convert.ToString(field.GetValue(weapon), CultureInfo.InvariantCulture)}";
     }
 
     public static string ResetGroup(string group)

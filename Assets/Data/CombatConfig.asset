@@ -169,7 +169,7 @@ MonoBehaviour:
     crashDamage: 20
     crashRadius: 3
   elite:
-    maxHP: 1400
+    maxHP: 1800
     moveSpeed: 3
     turnRate: 40
     wakeRadius: 30
@@ -184,15 +184,16 @@ MonoBehaviour:
     mortarDamage: 40
     mortarRadius: 4
     mortarWarning: 1.5
-    mortarInterval: 6
-    mortarIntervalEnraged: 4
+    mortarInterval: 5
+    mortarIntervalEnraged: 3.5
     mortarFirstDelay: 2.5
     summonCount: 2
+    summonCountEnraged: 3
     summonCooldown: 20
     summonCooldownEnraged: 12
     summonFirstDelay: 8
-    actionGap: 0.8
-    actionGapEnraged: 0.5
+    actionGap: 0.65
+    actionGapEnraged: 0.4
     chargeMinRange: 7
     chargeMaxRange: 24
     chargeArcDeg: 25
@@ -205,8 +206,8 @@ MonoBehaviour:
     chargeDamage: 35
     chargeOverheat: 1.6
     chargeCrashStun: 2.5
-    chargeCooldown: 11
-    chargeCooldownEnraged: 7
+    chargeCooldown: 9
+    chargeCooldownEnraged: 6
     chargeFirstDelay: 6
     chargeRetryDelay: 3
     cannonRange: 40
@@ -214,12 +215,12 @@ MonoBehaviour:
     cannonAimTime: 0.7
     cannonShots: 8
     cannonInterval: 0.12
-    cannonDamage: 5
+    cannonDamage: 6
     cannonBulletSpeed: 55
     cannonErrorDeg: 0.6
     cannonTrackSpeed: 3.5
-    cannonCooldown: 8
-    cannonCooldownEnraged: 5.5
+    cannonCooldown: 6.5
+    cannonCooldownEnraged: 4.5
     cannonFirstDelay: 4
     stompTriggerRadius: 5
     stompLinger: 0.8
@@ -231,7 +232,7 @@ MonoBehaviour:
     salvoStagger: 0.3
     enrageBelow: 0.5
     retreatDelay: 5
-    lastBulletBelow: 0.25
+    lastBulletBelow: 0.16666667
     lastBulletStagger: 6
     perceiveRadius: 45
     blackoutPerceiveRadius: 14
@@ -505,9 +506,9 @@ MonoBehaviour:
     weapons:
     - id: lmg
       title: "\u91CD\u673A\u67AA"
-      damage: 26
+      damage: 22
       roundsPerMinute: 900
-      ammo: 150
+      ammo: 100
       spreadDeg: 1.6
       armorPierce: 0.5
       pierce: 0

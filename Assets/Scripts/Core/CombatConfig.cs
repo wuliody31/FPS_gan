@@ -338,8 +338,9 @@ namespace FPSGan.Core
         public static readonly EliteTuning Default = new EliteTuning();
 
         [Header("基础")]
-        [Tooltip("试玩反馈（2026-11-17）：精英强度不足。1200 -> 1400。打暴露的散热口每发 40，要 35 发")]
-        public float maxHP = 1400f;
+        [Tooltip("试玩反馈（2026-11-17）：精英强度不足。1200 -> 1400。v0.9.3 试玩反馈（2026-11-20）\"boss再增强一些，现在有点简单了\"：1400 -> 1800。\n" +
+                 "到斩杀线（lastBulletBelow = 1/6，300 血）要打掉 1500：步枪打暴露的散热口每发 40，要 38 发")]
+        public float maxHP = 1800f;
         public float moveSpeed = 3f;
         [Tooltip("转身速度（度 / 秒）。很慢：贴到 5 m 内绕着跑就能绕到背后")]
         public float turnRate = 40f;
@@ -368,13 +369,15 @@ namespace FPSGan.Core
         public float mortarRadius = 4f;
         [Tooltip("预警圈出现到落地的秒数。走着的人 1.5 s 能走出 7.5 m，所以只有站着不动（读条）的人会挨炸")]
         public float mortarWarning = 1.5f;
-        public float mortarInterval = 6f;
-        public float mortarIntervalEnraged = 4f;
+        public float mortarInterval = 5f;
+        public float mortarIntervalEnraged = 3.5f;
         [Tooltip("启动后多久打第一炮")]
         public float mortarFirstDelay = 2.5f;
 
         [Header("召唤")]
         public int summonCount = 2;
+        [Tooltip("狂暴之后一次召几只（v0.9.3：3）。第三只刷在它身后")]
+        public int summonCountEnraged = 3;
         public float summonCooldown = 20f;
         public float summonCooldownEnraged = 12f;
         [Tooltip("启动后多久第一次召唤")]
@@ -382,8 +385,8 @@ namespace FPSGan.Core
 
         [Header("出招节奏（v0.7）")]
         [Tooltip("一次只做一个动作；两个动作之间至少隔这么久。太短的话招式连成一片，看不清、也没有还手的空档")]
-        public float actionGap = 0.8f;
-        public float actionGapEnraged = 0.5f;
+        public float actionGap = 0.65f;
+        public float actionGapEnraged = 0.4f;
 
         [Header("冲撞（v0.7）：横着闪开，它就冲到你身后、背对着你")]
         [Tooltip("目标在正前方这个距离范围内才会冲")]
@@ -407,8 +410,8 @@ namespace FPSGan.Core
         public float chargeOverheat = 1.6f;
         [Tooltip("撞上墙 / 掩体 / relay 的塔身 / 油桶之后眩晕多久，散热口暴露")]
         public float chargeCrashStun = 2.5f;
-        public float chargeCooldown = 11f;
-        public float chargeCooldownEnraged = 7f;
+        public float chargeCooldown = 9f;
+        public float chargeCooldownEnraged = 6f;
         [Tooltip("启动后多久才会第一次冲")]
         public float chargeFirstDelay = 6f;
         [Tooltip("蓄力途中目标躲到掩体后面，冲撞取消；过这么久再找机会")]
@@ -422,13 +425,13 @@ namespace FPSGan.Core
         public float cannonAimTime = 0.7f;
         public int cannonShots = 8;
         public float cannonInterval = 0.12f;
-        public float cannonDamage = 5f;
+        public float cannonDamage = 6f;
         public float cannonBulletSpeed = 55f;
         public float cannonErrorDeg = 0.6f;
         [Tooltip("瞄准点追人的速度（m/s）。要低于玩家走路的速度（5），否则横移躲不掉")]
         public float cannonTrackSpeed = 3.5f;
-        public float cannonCooldown = 8f;
-        public float cannonCooldownEnraged = 5.5f;
+        public float cannonCooldown = 6.5f;
+        public float cannonCooldownEnraged = 4.5f;
         [Tooltip("启动后多久才会第一次开机炮")]
         public float cannonFirstDelay = 4f;
 
@@ -455,10 +458,10 @@ namespace FPSGan.Core
         [Tooltip("relay C 切断后多久退场（SPEC §4.1）")]
         public float retreatDelay = 5f;
 
-        [Header("最后一颗子弹（v0.9.2，试玩反馈：boss 最后 1/4 血量时胜负由一颗子弹定）")]
+        [Header("最后一颗子弹（v0.9.2，试玩反馈：boss 血量见底时胜负由一颗子弹定；v0.9.3 斩杀线 1/4 → 1/6）")]
         [Tooltip("血量掉到上限的这个比例时停在那里，开始「最后一颗子弹」：玩家只剩一发，打中它 = 它当场停机，打空 = 任务失败；\n" +
                  "这期间别的伤害对它都不算数。0 = 关掉这段剧情，像以前一样把血打光")]
-        [Range(0f, 0.9f)] public float lastBulletBelow = 0.25f;
+        [Range(0f, 0.9f)] public float lastBulletBelow = 1f / 6f;
         [Tooltip("触发时它踉跄多久：站着不动、散热口大开——这几秒是最好打的。缓过来之后它照常攻击，那一发还在，只是更难打了")]
         public float lastBulletStagger = 6f;
 
@@ -962,7 +965,9 @@ namespace FPSGan.Core
         [Tooltip("空投里的武器：第一次空投给第一把，第二次给第二把，轮着来")]
         public PowerWeapon[] weapons =
         {
-            new PowerWeapon { id = "lmg", title = "重机枪", damage = 26f, roundsPerMinute = 900f, ammo = 150, spreadDeg = 1.6f, armorPierce = 0.5f, pierce = false, kick = 0.9f, tracerWidth = 0.03f, barrelThickness = 2.2f, glow = new Color(0.35f, 0.16f, 0.03f) },
+            // 重机枪 v0.9.3（试玩反馈"重机枪子弹数值调低"）：单发 26 → 22、弹药 150 → 100。打精英的护甲每发 14.3，一整条弹链 1430——
+            // 比它到斩杀线要掉的血（1800 × 5/6 = 1500）少一点：光靠这一把站着扫打不完，得打散热口或者换枪
+            new PowerWeapon { id = "lmg", title = "重机枪", damage = 22f, roundsPerMinute = 900f, ammo = 100, spreadDeg = 1.6f, armorPierce = 0.5f, pierce = false, kick = 0.9f, tracerWidth = 0.03f, barrelThickness = 2.2f, glow = new Color(0.35f, 0.16f, 0.03f) },
             new PowerWeapon { id = "rail", title = "磁轨炮", damage = 240f, roundsPerMinute = 50f, ammo = 8, spreadDeg = 0.15f, armorPierce = 1f, pierce = true, kick = 3f, tracerWidth = 0.09f, barrelThickness = 1.5f, glow = new Color(0.04f, 0.3f, 0.4f) },
         };
     }

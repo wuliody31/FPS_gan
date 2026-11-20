@@ -770,17 +770,20 @@ namespace FPSGan.AI
 
             int room = Alarm.maxAwareThreat - EnemyRegistry.AwareThreatPoints();
             int made = 0;
-            for (int i = 0; i < T.summonCount; i++)
+            int count = IsEnraged ? T.summonCountEnraged : T.summonCount;
+            for (int i = 0; i < count; i++)
             {
                 if (room < Alarm.dogThreat) break;
-                Vector3 side = transform.right * (i % 2 == 0 ? 3f : -3f) + transform.forward * 1.5f;
+                // 头两只在身体两侧靠前，第三只起刷在身后（左右错开），不和前两只叠在一起
+                Vector3 side = i < 2 ? transform.right * (i == 0 ? 3f : -3f) + transform.forward * 1.5f
+                    : transform.right * (i % 2 == 0 ? 1.5f : -1.5f) - transform.forward * 3f;
                 if (!NavMesh.SamplePosition(transform.position + side, out var hit, 4f, NavMesh.AllAreas)) continue;
 
                 var go = Instantiate(dogTemplate, hit.position + Vector3.up * 0.5f, transform.rotation, transform.parent);
                 go.name = $"Dog_elite_{summonSerial++}";
                 var dog = go.GetComponent<DogAI>();
                 dog.config = config;
-                dog.groupSize = T.summonCount;
+                dog.groupSize = count;
                 dog.groupIndex = i;
                 dog.patrolWaypoints = new Vector3[0];
                 go.SetActive(true);
@@ -816,7 +819,7 @@ namespace FPSGan.AI
                 health.currentHP = lastBulletFloor;
                 return;
             }
-            // 血量掉到最后 1/4：停在那里（这一下打得再重也不会直接打死），开始"最后一颗子弹"。正在退场的不触发
+            // 血量掉到斩杀线（maxHP × lastBulletBelow）：停在那里（这一下打得再重也不会直接打死），开始"最后一颗子弹"。正在退场的不触发
             float floor = health.maxHP * T.lastBulletBelow;
             if (lastBulletEnabled && !lastBulletTried && T.lastBulletBelow > 0f && State != EliteState.Leaving && remaining <= floor)
             {
