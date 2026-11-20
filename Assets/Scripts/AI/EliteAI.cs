@@ -159,6 +159,10 @@ namespace FPSGan.AI
 
         bool chargeEnabled = true, cannonEnabled = true, stompEnabled = true, salvoEnabled = true;
 
+        bool lastBulletEnabled = true;
+        bool lastBulletTried;     // 这只精英已经触发过一次（一只只触发一次）
+        float lastBulletFloor;    // 触发时血量停在哪
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
@@ -231,6 +235,8 @@ namespace FPSGan.AI
             All.Remove(this);
             EnemyRegistry.Unregister(this);
             ShowLane(false);
+            // 它被直接拿掉了（测试清场）而那一发还没打：把枪还给玩家。整个场景在卸载时不管，新一局会 Reset
+            if (AwaitingLastBullet && gameObject.scene.isLoaded) LastBullet.Cancel();
         }
 
         void Start()
@@ -802,20 +808,69 @@ namespace FPSGan.AI
 
         void OnDamaged(float dmg, float remaining)
         {
-            if (!IsAlive || remaining <= 0f) return;
-            if (State == EliteState.Dormant) Wake("hit");
+            if (!IsAlive) return;
 
-            if (!IsEnraged && health.Normalized < T.enrageBelow)
+            // 最后一颗子弹进行中：血量冻在那条线上，谁打都不算数（Health 在这个回调之后才判断死没死）
+            if (AwaitingLastBullet)
             {
-                IsEnraged = true;
-                mortarTimer = Mathf.Min(mortarTimer, T.mortarIntervalEnraged);
-                summonTimer = Mathf.Min(summonTimer, T.summonCooldownEnraged);
-                chargeTimer = Mathf.Min(chargeTimer, T.chargeCooldownEnraged);
-                cannonTimer = Mathf.Min(cannonTimer, T.cannonCooldownEnraged);
-                Report($"[ELITE] {name} enraged at hp={health.currentHP:F0}");
-                Enraged?.Invoke(this);
+                health.currentHP = lastBulletFloor;
+                return;
             }
+            // 血量掉到最后 1/4：停在那里（这一下打得再重也不会直接打死），开始"最后一颗子弹"。正在退场的不触发
+            float floor = health.maxHP * T.lastBulletBelow;
+            if (lastBulletEnabled && !lastBulletTried && T.lastBulletBelow > 0f && State != EliteState.Leaving && remaining <= floor)
+            {
+                lastBulletTried = true;
+                lastBulletFloor = floor;
+                health.currentHP = floor;
+                if (State == EliteState.Dormant) Wake("hit");
+                Enrage();
+                BeginLastBullet();
+                return;
+            }
+
+            if (remaining <= 0f) return;
+            if (State == EliteState.Dormant) Wake("hit");
+            if (health.Normalized < T.enrageBelow) Enrage();
         }
+
+        void Enrage()
+        {
+            if (IsEnraged) return;
+            IsEnraged = true;
+            mortarTimer = Mathf.Min(mortarTimer, T.mortarIntervalEnraged);
+            summonTimer = Mathf.Min(summonTimer, T.summonCooldownEnraged);
+            chargeTimer = Mathf.Min(chargeTimer, T.chargeCooldownEnraged);
+            cannonTimer = Mathf.Min(cannonTimer, T.cannonCooldownEnraged);
+            Report($"[ELITE] {name} enraged at hp={health.currentHP:F0}");
+            Enraged?.Invoke(this);
+        }
+
+        // ---------- 最后一颗子弹（规则写在 Gameplay/LastBullet.cs 的类注释里）----------
+
+        /// <summary>"最后一颗子弹"正等着打向这只精英：血量冻住，别的伤害不算数。</summary>
+        public bool AwaitingLastBullet => LastBullet.Active && LastBullet.Elite == this;
+
+        /// <summary>手里的动作全部打断，踉跄 lastBulletStagger 秒、散热口大开，然后把那一发交给玩家。</summary>
+        void BeginLastBullet()
+        {
+            CancelAction();
+            State = EliteState.Stunned;
+            stunUntil = Time.time + T.lastBulletStagger;
+            OpenVent(stunUntil, "last bullet");
+            Stop(true);
+            Report($"[ELITE] {name} staggered at hp={health.currentHP:F0}: last bullet");
+            LastBullet.Begin(this);
+        }
+
+        /// <summary>那一发打中了：当场停机（照常算击杀、掉战利品）。</summary>
+        public void FinishOff()
+        {
+            if (IsAlive) health.Kill();
+        }
+
+        /// <summary>测试用：关掉 / 打开这只精英的"最后一颗子弹"（关掉之后和 v0.9.1 一样，血打光才死）。</summary>
+        public void DebugLastBullet(bool enabled) => lastBulletEnabled = enabled;
 
         /// <summary>EMP：打断当前动作（还没出膛的炮弹作废、冲撞当场停下），瘫痪并暴露散热口。</summary>
         public void OnEmp(Vector3 center)
@@ -832,6 +887,7 @@ namespace FPSGan.AI
         void OnDied()
         {
             if (!IsAlive) return;
+            if (AwaitingLastBullet) LastBullet.Cancel(); // 不是被那一发打死的（测试里直接 Kill）
             CancelAction();
             State = EliteState.Dead;
             All.Remove(this);
@@ -859,6 +915,7 @@ namespace FPSGan.AI
         {
             if (!IsAlive || State == EliteState.Leaving) return;
             bool wasDormant = State == EliteState.Dormant;
+            if (AwaitingLastBullet) LastBullet.Cancel(); // 它要走了：那一发作废，枪还给玩家
             CancelAction();
             State = EliteState.Leaving;
             ventUntil = 0f;

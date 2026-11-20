@@ -297,10 +297,11 @@ namespace FPSGan.Squad
                 return;
             }
 
-            // 被精英的机炮点名：横着走，一直走到它打完（子弹只做一部分预判，站着不动 8 发全中）。协助的人照样不开火
-            if (EliteAI.CannonAimingAt(health, out var cannonMuzzle))
+            // 被精英的机炮点名、被枪兵瞄着、被无人机盯上：横着走，一直走到它打完。
+            // 它们的子弹只做一部分预判——站着不动基本全中，走着的大多落空。协助的人照样不开火
+            if (EliteAI.CannonAimingAt(health, out var shooter) || AimedAtBy(out shooter))
             {
-                StrafeFrom(cannonMuzzle);
+                StrafeFrom(shooter);
                 if (mode != MateState.Assist && !Gone(Target)) TryShoot(Vector3.Distance(transform.position, Target.AimPoint));
                 return;
             }
@@ -336,6 +337,26 @@ namespace FPSGan.Squad
         {
             seenSerial = SquadOrders.Serial;
             scanTimer = 0f;
+        }
+
+        /// <summary>有没有枪兵正瞄着我 / 朝我点射，或者无人机正对着我预警 / 俯冲。有的话 from = 它的位置。</summary>
+        bool AimedAtBy(out Vector3 from)
+        {
+            foreach (var g in GunnerAI.All)
+            {
+                if (g == null || !g.IsAimingAt(health)) continue;
+                from = g.transform.position;
+                return true;
+            }
+            foreach (var d in DroneAI.All)
+            {
+                if (d == null || d.Target != health) continue;
+                if (d.State != DroneAI.DroneState.Warn && d.State != DroneAI.DroneState.Strafe) continue;
+                from = d.transform.position;
+                return true;
+            }
+            from = Vector3.zero;
+            return false;
         }
 
         /// <summary>现在的指令让我围着哪个点转：坚守 / 掩护 / 协助是那个位置，跟随 / 保护是队长。</summary>
@@ -845,10 +866,13 @@ namespace FPSGan.Squad
             if (SquadOrders.Current == SquadOrder.Focus)
             {
                 var focus = SquadOrders.FocusTarget;
-                if (!Gone(focus) && Vector3.Distance(transform.position, focus.AimPoint) <= T.engageRange * FocusReach) return focus;
+                if (!Gone(focus) && !LeftToLeader(focus) && Vector3.Distance(transform.position, focus.AimPoint) <= T.engageRange * FocusReach) return focus;
             }
             return mode == MateState.Protect ? FindProtectTarget() : FindNearestEnemy();
         }
+
+        /// <summary>"最后一颗子弹"正等着打向的那只精英：那一发归队长，队友不朝它开火（打了也不算数），照常清它身边的小怪。</summary>
+        static bool LeftToLeader(IEnemy e) => LastBullet.Active && ReferenceEquals(e, LastBullet.Elite);
 
         /// <summary>保护：只清小怪。射程内、已察觉、不是精英的敌人里，离队长最近的那个——先打正冲着队长去的。没有就不开火。</summary>
         IEnemy FindProtectTarget()
@@ -871,7 +895,7 @@ namespace FPSGan.Squad
             float bestDist = T.engageRange, eliteDist = T.engageRange;
             foreach (var e in EnemyRegistry.All)
             {
-                if (Gone(e)) continue;
+                if (Gone(e) || LeftToLeader(e)) continue;
                 // 不打还没发现小队的敌人：潜行时由队长决定什么时候开第一枪
                 if (e.IsUnaware) continue;
                 float d = Vector3.Distance(transform.position, e.AimPoint);

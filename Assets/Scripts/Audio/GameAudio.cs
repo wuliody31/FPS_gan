@@ -110,6 +110,8 @@ namespace FPSGan.Audio
             AirDrop.Called += OnAirdropCalled;
             AirDrop.Landed += OnAirdropLanded;
             AirDrop.Taken += OnAirdropTaken;
+            LastBullet.Started += OnLastBulletStarted;
+            LastBullet.Resolved += OnLastBulletResolved;
             GrenadeThrower.Detonated += OnEmp;
             BlinkThrower.Blinked += OnBlinked;
             BlinkThrower.Fizzled += OnBlinkFizzled;
@@ -151,6 +153,8 @@ namespace FPSGan.Audio
             AirDrop.Called -= OnAirdropCalled;
             AirDrop.Landed -= OnAirdropLanded;
             AirDrop.Taken -= OnAirdropTaken;
+            LastBullet.Started -= OnLastBulletStarted;
+            LastBullet.Resolved -= OnLastBulletResolved;
             GrenadeThrower.Detonated -= OnEmp;
             BlinkThrower.Blinked -= OnBlinked;
             BlinkThrower.Fizzled -= OnBlinkFizzled;
@@ -345,6 +349,13 @@ namespace FPSGan.Audio
 
         // 精英：启动 / 狂暴时一声低沉的号角；开炮是一声闷响 + 下落的哨音（盖住 1.5 s 的预警），落地是爆炸
         void OnEliteWoke(EliteAI e) => Play(eliteHorn, 0.8f, e.IsEnraged ? 1.25f : 1f);
+
+        // 最后一颗子弹：开始时一声压低的"警觉"，提醒气氛变了；打中是切断 relay 的那声"完成"压低一档
+        void OnLastBulletStarted(EliteAI e) => Play(sting, 0.9f, 0.6f);
+        void OnLastBulletResolved(bool hit)
+        {
+            if (hit) Play(relayDone, 0.9f, 0.8f);
+        }
         void OnMortarFired(EliteAI e)
         {
             PlayAt(mortarThump, e.transform.position, 1f, 1f, 15f, 120f);

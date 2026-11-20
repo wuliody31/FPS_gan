@@ -157,6 +157,11 @@ namespace FPSGan
         string lastEvadeKind;
         float lastEvadeEnd = -99f;
         float ventSince = -1f;
+        float lastBulletSince = -1f;   // 最后一颗子弹：从什么时候起瞄着它
+        [Tooltip("最后一颗子弹：离精英不超过这么远才打（太远的话瞄准误差会把这一枪带偏）")]
+        public float lastBulletRange = 22f;
+        [Tooltip("最后一颗子弹：站定、开镜、瞄这么久才扣扳机")]
+        public float lastBulletSettle = 0.9f;
         EliteAI ventOf;
         Transform vent;
         int ventShots;
@@ -261,6 +266,9 @@ namespace FPSGan
             SupplyCrate.Opened += c => cratesOpened++;
             AirDrop.Called += d => Log($"[AIRDROP] falling: {d.Payload.id}, {FlatDistance(player.transform.position, d.GroundPoint):F0} m from the bot");
             AirDrop.Taken += d => Log($"[AIRDROP] taken: {d.Payload.id} x{d.Payload.ammo}");
+            LastBullet.Started += e => Log($"[LASTBULLET] started: {e.name} hp={e.Health.currentHP:F0}, {FlatDistance(player.transform.position, e.transform.position):F0} m from the bot");
+            LastBullet.Resolved += hit => Log($"[LASTBULLET] {(hit ? "hit" : "missed")}");
+            LastBullet.Cancelled += () => Log("[LASTBULLET] cancelled (the elite is leaving)");
             ExfilController.StageChanged += stage =>
             {
                 if (stage == ExfilController.Stage.Prep) ReportCheckpoint($"reached the exfil beacon | hp={playerHP.currentHP:F0} matesStanding={MatesStanding()}");
@@ -391,6 +399,12 @@ namespace FPSGan
             }
             TryEmp();
             UpdateDodge();
+            // 最后一颗子弹：手里只有这一发，别的开火逻辑都不能碰枪——朝小怪开一枪就等于打空
+            if (weapon.LastBulletMode)
+            {
+                if (TickLastBullet()) return;
+            }
+            else lastBulletSince = -1f;
             if (TryVentShot()) return;
 
             // 下了"协助"的队友不开火：敌人靠近了、或者精英启动了，就让他们回去打
@@ -418,7 +432,7 @@ namespace FPSGan
                 weapon.SelectSlot(pick); // -1 = 没有合适的，用步枪
             }
 
-            bool canShoot = (weapon.AmmoInHand > 0 || weapon.Reserve > 0) && !weapon.Suppressed;
+            bool canShoot = (weapon.AmmoInHand > 0 || weapon.Reserve > 0) && !weapon.Suppressed && !weapon.LastBulletMode;
             if (threat != null && weapon.AmmoInHand <= 0 && weapon.Reserve <= 0 && !outOfAmmoLogged)
             {
                 outOfAmmoLogged = true;
@@ -723,6 +737,56 @@ namespace FPSGan
             motor.ExternalMove = dir;
             lastProgressTime = Time.time; // 躲招不算卡死
             return true;
+        }
+
+        /// <summary>
+        /// 最后一颗子弹（LastBullet）：别的都放下。看不见那只精英、或者离它太远，就朝它走；
+        /// 看得见了就站定、开镜、瞄稳 lastBulletSettle 秒再打——打空就输，所以比平时慎重，瞄准误差按站定瞄准减半。
+        /// 躲红圈 / 冲撞（Evade）排在它前面。返回 true 表示这一帧归它管。
+        /// </summary>
+        bool TickLastBullet()
+        {
+            var elite = LastBullet.Elite;
+            if (elite == null) return false;
+            if (current != null) current.ExternalHold = false;
+            lastProgressTime = Time.time;
+
+            Vector3 eye = weapon.cam != null ? weapon.cam.transform.position : player.transform.position + Vector3.up * 1.6f;
+            Vector3 aim = elite.AimPoint;
+            float dist = Vector3.Distance(eye, aim);
+            if (dist > lastBulletRange || !LastBulletLineClear(eye, aim, elite))
+            {
+                lastBulletSince = -1f;
+                weapon.ExternalAim = false;
+                MoveToward(elite.transform.position);
+                return true;
+            }
+
+            motor.ExternalMove = Vector3.zero;
+            motor.ExternalSprint = false;
+            Face(aim);
+            weapon.ExternalAim = true;
+            if (lastBulletSince < 0f) lastBulletSince = Time.time;
+            if (Time.time - lastBulletSince < lastBulletSettle) return true;
+
+            Vector3 dir = Ballistics.Deviate(aim - eye, aimErrorDeg * 0.5f);
+            if (weapon.FireAt(eye + dir * dist)) Log($"[BOT] last bullet fired at {dist:F0} m");
+            return true;
+        }
+
+        /// <summary>那一发从 eye 打向 aim 会不会先碰到场景几何体。小怪、队友、油桶不算挡（子弹穿过去），和 Weapon.ShootLastBullet 的规则一样。</summary>
+        static bool LastBulletLineClear(Vector3 eye, Vector3 aim, EliteAI elite)
+        {
+            Vector3 to = aim - eye;
+            var hits = Physics.RaycastAll(eye, to.normalized, to.magnitude + 2f, ~0, QueryTriggerInteraction.Ignore);
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            foreach (var hit in hits)
+            {
+                if (hit.collider.transform.IsChildOf(elite.transform)) return true;
+                if (hit.collider.GetComponentInParent<IDamageable>() != null) continue;
+                return false;
+            }
+            return false;
         }
 
         /// <summary>
@@ -1169,7 +1233,7 @@ namespace FPSGan
                     $"revives={(aid != null ? aid.Revives : 0)} assistOrders={assistOrders} ordersIssued={SquadOrders.Issued} " +
                     $"parryAttempts={parryAttempts} perfectSlams={(melee != null ? melee.PerfectSlams : 0)}");
                 Log($"[BOT] kills={enemiesKilled} (dogs {dogsKilled}, drones {dronesKilled}, gunners {gunnersKilled}) enemiesAlive={EnemyRegistry.All.Count} " +
-                    $"empThrown={(grenades != null ? grenades.Thrown : 0)} empDamage={EmpGrenade.DamageDealtTotal:F0} empKills={EmpGrenade.KillsTotal} airdrops={AirDrop.TakenTotal}/{AirDrop.LandedTotal} " +
+                    $"empThrown={(grenades != null ? grenades.Thrown : 0)} empDamage={EmpGrenade.DamageDealtTotal:F0} empKills={EmpGrenade.KillsTotal} airdrops={AirDrop.TakenTotal}/{AirDrop.LandedTotal} lastBullet={(LastBullet.Starts == 0 ? "none" : LastBullet.Hits > 0 ? "hit" : LastBullet.Misses > 0 ? "missed" : "not fired")} " +
                     $"blinks={(blink != null ? blink.Blinks : 0)}/{(blink != null ? blink.Thrown : 0)} thrown enemyBullets={EnemyBullet.HitCount}/{EnemyBullet.FiredCount} hit " +
                     $"elapsed={Time.time - startTime:F0} s");
                 if (director != null)

@@ -128,6 +128,7 @@ namespace FPSGan.Dev
             if (Want("gunner")) yield return GunnerProbe();
             if (Want("elite")) yield return EliteProbe();
             if (Want("elitemoves")) yield return EliteMovesProbe();
+            if (Want("lastbullet")) yield return LastBulletProbe();
             if (Want("light")) yield return LightProbe();
             if (Want("exfil")) yield return ExfilProbe();
             if (Want("survival")) yield return SurvivalProbe();
@@ -242,6 +243,7 @@ namespace FPSGan.Dev
             go.SetActive(true);
             var elite = go.GetComponent<EliteAI>();
             elite.DebugPlace(groundPos, forward, guard);
+            elite.DebugLastBullet(false); // 原有的探针都按"血打光才死"写的；"最后一颗子弹"只在 LastBulletProbe 里打开
             return elite;
         }
 
@@ -2777,6 +2779,185 @@ namespace FPSGan.Dev
             EnemyRegistry.Killed -= onKill;
             ClearEnemies();
             playerHP.ResetHP();
+        }
+
+        // ---------- 最后一颗子弹（v0.9.2）----------
+
+        /// <summary>
+        /// A 触发：一下重击把精英从 1/4 线上方打下去——血量停在线上（不会直接打死），它踉跄、散热口大开；玩家的枪锁住只剩一发，
+        ///   没有散布，换枪 / 换弹都不行，刚上膛的 0.6 s 里打不出去；之后再打它不掉血；队友不再拿它当目标。
+        /// B 打中：中间隔着一名枪兵照样打得到（穿过去、不伤他）——精英当场停机、掉战利品，枪解锁，弹匣和强力武器的子弹都没动过。
+        /// C 打空：中间隔着一堵墙——任务失败。
+        /// D 作废：它因为 relay C 切断开始退场——那一发不用打了，枪还回来；正在退场的精英再掉到 1/4 以下也不触发。
+        /// </summary>
+        IEnumerator LastBulletProbe()
+        {
+            var director = AIDirector.Instance;
+            var gs = GameState.Instance;
+            if (director == null || director.eliteTemplate == null) { Log("last bullet: no elite template"); yield break; }
+            var AD = weapon.config != null ? weapon.config.airdrop : AirdropTuning.Default;
+            bool hasPower = AD.weapons != null && AD.weapons.Length > 0;
+
+            ClearEnemies();
+            MateActive(false);
+            playerHP.ResetHP();
+            motor.ExternalCrouch = false;
+            weapon.RefillAll();
+            weapon.DebugClearPower();
+            yield return new WaitForSeconds(1.6f); // 等上一个探针的连射扩散恢复
+
+            // 这时候已经断电了：精英的感知距离只有 blackoutPerceiveRadius，所以玩家放在 12 m 处
+            Vector3 ep = Ground(100f, -60f), pp = Ground(100f, -72f);
+            float floor = E.maxHP * E.lastBulletBelow;
+            int died = 0, cancelled = 0;
+            System.Action<EliteAI> onDied = e => died++;
+            System.Action onCancel = () => cancelled++;
+            EliteAI.Died += onDied;
+            LastBullet.Cancelled += onCancel;
+
+            // 一只开着"最后一颗子弹"、别的招式都关掉的精英
+            System.Func<EliteAI> boss = () =>
+            {
+                var e = SpawnElite(ep, Vector3.back, ep);
+                e.DebugAbilities(false, false, false, false);
+                e.DebugLastBullet(true);
+                return e;
+            };
+            // 一下重击打穿 1/4 线：从线上方 30 点打 500
+            System.Action<EliteAI> breach = e =>
+            {
+                e.Health.currentHP = floor + 30f;
+                e.Health.TakeDamage(500f, e.AimPoint, Vector3.up, player);
+            };
+
+            // A
+            PlacePlayer(pp, ep);
+            var elite = boss();
+            yield return new WaitForSeconds(0.3f);
+            elite.DebugDelaySummon(999f);
+            elite.DebugDelayMortar(999f);
+            elite.Health.TakeDamage(10f, elite.AimPoint, Vector3.up, player); // 打醒它
+            if (hasPower) { weapon.GivePower(AD.weapons[0]); weapon.SelectSlot(-1); }
+            int slotAmmo0 = weapon.SlotAmmo(0);
+            MateActive(true);
+            mate.DebugPlace(Ground(97f, -74f));
+            yield return new WaitForSeconds(1.2f);
+            bool mateOnItBefore = ReferenceEquals(mate.Target, elite);
+            weapon.FireAt(player.transform.position + Vector3.up * 30f); // 步枪朝天打一发：弹匣不满，后面才看得出"换弹被拒绝"
+            yield return new WaitForSeconds(0.2f);
+            int mag0 = weapon.MagAmmo, reserve0 = weapon.Reserve;
+            bool enragedBefore = elite.IsEnraged;
+
+            breach(elite);
+            bool early = weapon.FireAt(elite.AimPoint); // 刚上膛：打不出去
+            float hpA = elite.Health.currentHP;
+            var stateA = elite.State;
+            string ventA = $"{elite.VentExposed} ({elite.VentReason})";
+            bool activeA = LastBullet.Active && ReferenceEquals(LastBullet.Elite, elite);
+            bool lockedA = weapon.LastBulletMode;
+            int inHand = weapon.AmmoInHand;
+            yield return null;
+            yield return null;
+            float spreadA = weapon.CurrentSpreadDeg;
+            bool switched = weapon.SelectSlot(0);
+            weapon.StartReload();
+            bool reloading = weapon.IsReloading;
+            elite.Health.TakeDamage(999f, elite.AimPoint, Vector3.up, player);
+            float hpAfterMore = elite.Health.currentHP;
+            Shot("selftest_lastbullet.png"); // 队友的那句话、规则、右下角的"1"
+            yield return new WaitForSeconds(0.7f);
+            bool mateOnItAfter = ReferenceEquals(mate.Target, elite);
+            MateActive(false);
+            Log($"last bullet A: mateOnTheEliteBefore={mateOnItBefore}; one 500 hit from {floor + 30f:F0} hp -> hp={hpA:F0} state={stateA} enraged {enragedBefore}->{elite.IsEnraged} " +
+                $"ventExposed={ventA} active={activeA} weaponLocked={lockedA} ammoInHand={inHand} shotInTheSameFrame={early} spread={spreadA:F2} deg " +
+                $"switchToSlot2={switched} reloading={reloading}; another 999 damage -> hp={hpAfterMore:F0} alive={elite.IsAlive}; mateOnTheEliteAfter={mateOnItAfter} " +
+                $"(expect True; hp={floor:F0} Stunned False->True True (last bullet) True True 1 False 0.00 False False; hp={floor:F0} True; False)");
+
+            // B
+            var blocker = SpawnGunner(Ground(100f, -66f), Vector3.forward);
+            var blockerHP = blocker.GetComponent<Health>();
+            yield return null;
+            Physics.SyncTransforms();
+            Vector3 eye = weapon.cam.transform.position;
+            Vector3 lowAim = elite.transform.position + Vector3.up * 1f;
+            bool inTheWay = Physics.Raycast(eye, (lowAim - eye).normalized, out var first, 60f, ~0, QueryTriggerInteraction.Ignore) &&
+                            first.collider.GetComponentInParent<GunnerAI>() == blocker;
+            float blockerHP0 = blockerHP.currentHP;
+            int crates0 = LootCrate.All.Count, hits0 = LastBullet.Hits, died0 = died;
+            var phaseB0 = gs.CurrentPhase;
+            bool firedB = weapon.FireAt(lowAim);
+            bool activeB = LastBullet.Active, lockedB = weapon.LastBulletMode, aliveB = elite.IsAlive;
+            float blockerHP1 = blockerHP.currentHP;
+            yield return null;
+            bool backToPower = hasPower && weapon.SelectSlot(0);
+            Log($"last bullet B: a gunner standing in the line of fire={inTheWay}; fired={firedB} hits +{LastBullet.Hits - hits0} eliteAlive={aliveB} eliteDied +{died - died0} " +
+                $"lootDropped={LootCrate.All.Count > crates0} gunnerHP {blockerHP0:F0}->{blockerHP1:F0} phase {phaseB0}->{gs.CurrentPhase} active={activeB} weaponLocked={lockedB} " +
+                $"mag {mag0}->{weapon.MagAmmo} reserve {reserve0}->{weapon.Reserve} switchToSlot2={backToPower} its ammo {slotAmmo0}->{weapon.SlotAmmo(0)} " +
+                $"(expect True; True +1 False +1 True, HP unchanged = the round passes through, phase unchanged, False False, mag and reserve unchanged, {hasPower}, unchanged)");
+            weapon.SelectSlot(-1);
+            ClearEnemies();
+            foreach (var crate in LootCrate.All.ToArray()) if (crate != null) Destroy(crate.gameObject);
+            yield return null;
+
+            // C
+            elite = boss();
+            yield return new WaitForSeconds(0.3f);
+            elite.DebugDelaySummon(999f);
+            elite.DebugDelayMortar(999f);
+            elite.Health.TakeDamage(10f, elite.AimPoint, Vector3.up, player);
+            breach(elite);
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.name = "TestWall";
+            wall.transform.position = new Vector3(100f, 1.5f, -66f);
+            wall.transform.localScale = new Vector3(6f, 3f, 0.5f);
+            Physics.SyncTransforms();
+            yield return new WaitForSeconds(0.8f);
+            int misses0 = LastBullet.Misses;
+            var phaseC0 = gs.CurrentPhase;
+            bool firedC = weapon.FireAt(elite.AimPoint);
+            var phaseC1 = gs.CurrentPhase;
+            bool reasonGiven = !string.IsNullOrEmpty(gs.LoseReason);
+            bool aliveC = elite.IsAlive;
+            float hpC = elite.Health.currentHP;
+            int missesC = LastBullet.Misses - misses0;
+            bool activeC = LastBullet.Active;
+            gs.DebugReopen(phaseC0);       // 同一帧里拨回去：后面的探针接着用这一局
+            director.DebugFreeze(true);
+            Destroy(wall);
+            Log($"last bullet C: a wall between the player and the elite: fired={firedC} misses +{missesC} phase {phaseC0}->{phaseC1} reasonGiven={reasonGiven} " +
+                $"eliteAlive={aliveC} hp={hpC:F0} active={activeC} (expect True +1 {phaseC0}->Lost True True {floor:F0} False)");
+            ClearEnemies();
+            yield return null;
+
+            // D
+            elite = boss();
+            yield return new WaitForSeconds(0.3f);
+            elite.DebugDelaySummon(999f);
+            elite.DebugDelayMortar(999f);
+            elite.Health.TakeDamage(10f, elite.AimPoint, Vector3.up, player);
+            breach(elite);
+            yield return new WaitForSeconds(0.3f);
+            bool activeD0 = LastBullet.Active;
+            int cancelled0 = cancelled, magD0 = weapon.MagAmmo;
+            elite.Retreat();
+            bool activeD1 = LastBullet.Active, lockedD = weapon.LastBulletMode;
+            var stateD = elite.State;
+            elite.Health.TakeDamage(100f, elite.AimPoint, Vector3.up, player);
+            float hpD = elite.Health.currentHP;
+            bool activeD2 = LastBullet.Active;
+            yield return new WaitForSeconds(0.5f);
+            bool rifleBack = weapon.FireAt(player.transform.position + Vector3.up * 30f);
+            Log($"last bullet D: active={activeD0}; the elite retreats -> active={activeD1} cancelled +{cancelled - cancelled0} weaponLocked={lockedD} state={stateD}; " +
+                $"100 more damage while it is leaving: hp {floor:F0}->{hpD:F0} active={activeD2}; rifle fires again={rifleBack} mag {magD0}->{weapon.MagAmmo} " +
+                $"(expect True; False +1 False Leaving; ->{floor - 100f:F0} False = a leaving elite takes damage as usual; True, -1)");
+
+            EliteAI.Died -= onDied;
+            LastBullet.Cancelled -= onCancel;
+            ClearEnemies();
+            weapon.DebugClearPower();
+            weapon.RefillAll();
+            playerHP.ResetHP();
+            yield return null;
         }
 
         // ---------- 精英的新招式（v0.7）：冲撞 / 机炮 / 震地 / 狂暴三连炮 ----------

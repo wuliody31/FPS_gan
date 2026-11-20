@@ -72,10 +72,16 @@ namespace FPSGan.UI
             AirDrop.Called += OnAirdropCalled;
             AirDrop.Taken += OnAirdropTaken;
             SquadOrders.Changed += OnSquadOrder;
+            LastBullet.Started += OnLastBulletStarted;
+            LastBullet.Resolved += OnLastBulletResolved;
+            LastBullet.Cancelled += OnLastBulletCancelled;
         }
 
         void OnDisable()
         {
+            LastBullet.Started -= OnLastBulletStarted;
+            LastBullet.Resolved -= OnLastBulletResolved;
+            LastBullet.Cancelled -= OnLastBulletCancelled;
             AIDirector.WaveSpawned -= OnWaveSpawned;
             RelayObjective.Interrupted -= OnInterrupted;
             BlinkThrower.Blinked -= OnBlinked;
@@ -252,6 +258,7 @@ namespace FPSGan.UI
                 DrawAlarm();
                 DrawDroneWarning();
                 DrawElite();
+                DrawLastBullet();
             }
             DrawObjective(gs);
             DrawEndScreens(gs);
@@ -551,7 +558,15 @@ namespace FPSGan.UI
             bool empty = !heavy && weapon.MagAmmo <= 0 && weapon.Reserve <= 0;
             var cyan = new Color(0.45f, 0.95f, 1f);
 
-            if (heavy)
+            bool last = weapon.LastBulletMode;
+            if (last)
+            {
+                // 最后一颗子弹：别的枪都锁着，只画这一发
+                var gold = new Color(1f, 0.82f, 0.3f);
+                Label(new Rect(x - 330f, y - 60f, 220f, 80f), "1", 64, gold, TextAnchor.LowerRight);
+                Label(new Rect(x - 100f, y - 22f, 200f, 40f), "最后一颗", 24, gold, TextAnchor.LowerLeft);
+            }
+            else if (heavy)
             {
                 // 强力武器（空投）：没有弹匣，只有一个总数
                 Label(new Rect(x - 330f, y - 60f, 220f, 80f), $"{weapon.PowerAmmo}", 64, low ? new Color(1f, 0.35f, 0.3f) : cyan, TextAnchor.LowerRight);
@@ -563,7 +578,7 @@ namespace FPSGan.UI
                 Label(new Rect(x - 100f, y - 22f, 100f, 40f), $"/ {weapon.Reserve}", 28, new Color(1f, 1f, 1f, 0.75f), TextAnchor.LowerLeft);
             }
             // 身上有强力武器时，写出没拿在手里的那几把是什么、按哪个键换
-            if (weapon.HasPower)
+            if (weapon.HasPower && !last)
             {
                 string others = heavy ? $"[1] 步枪 {weapon.MagAmmo} / {weapon.Reserve}" : "";
                 for (int i = 0; i < weapon.SlotCount; i++)
@@ -572,7 +587,8 @@ namespace FPSGan.UI
                 Label(new Rect(x - 600f, y - 126f, 600f, 26f), others, 20, cyan, TextAnchor.LowerRight);
             }
 
-            if (weapon.IsReloading)
+            if (last) { }
+            else if (weapon.IsReloading)
             {
                 Box(new Rect(x - 303f, y + 25f, 306f, 12f), new Color(0f, 0f, 0f, 0.55f));
                 Box(new Rect(x - 300f, y + 28f, 300f * weapon.ReloadProgress, 6f), Color.white);
@@ -899,6 +915,14 @@ namespace FPSGan.UI
             Box(new Rect(x - 3f, y - 3f, w + 6f, h + 6f), new Color(0f, 0f, 0f, 0.6f));
             Box(new Rect(x, y, w * t, h), bar);
             Box(new Rect(x + w * 0.5f - 1f, y - 4f, 2f, h + 8f), new Color(1f, 1f, 1f, 0.6f)); // 狂暴线
+            float lastLine = weapon != null && weapon.config != null ? weapon.config.elite.lastBulletBelow : EliteTuning.Default.lastBulletBelow;
+            if (lastLine > 0f) Box(new Rect(x + w * lastLine - 1f, y - 4f, 2f, h + 8f), new Color(1f, 0.82f, 0.3f, 0.9f)); // 最后一颗子弹的线
+            if (elite.AwaitingLastBullet)
+            {
+                // 血量冻在这条线上：别的提示都不说了，只说那一发（DrawLastBullet）
+                Label(new Rect(x, y - 30f, w, 26f), "破城者 — 濒临停机", 20, new Color(1f, 0.82f, 0.3f), TextAnchor.LowerLeft);
+                return;
+            }
             string title = elite.IsEnraged ? "破城者 — 狂暴" : "破城者";
             Label(new Rect(x, y - 30f, w, 26f), title, 20, elite.IsEnraged ? new Color(1f, 0.4f, 0.3f) : Color.white, TextAnchor.LowerLeft);
             Label(new Rect(x, y - 30f, w, 26f), $"{Mathf.CeilToInt(elite.Health.currentHP)}", 18, new Color(1f, 1f, 1f, 0.8f), TextAnchor.LowerRight);
@@ -918,6 +942,51 @@ namespace FPSGan.UI
             }
             else
                 Label(new Rect(0f, y + 22f, vw, 26f), "护甲：子弹几乎打不动。闪开它的冲撞、等它开炮，或者用 EMP [G]，然后打背后的散热口", 18, new Color(1f, 1f, 1f, 0.6f), TextAnchor.UpperCenter);
+        }
+
+        // ---------- 最后一颗子弹（规则在 Gameplay/LastBullet.cs）----------
+
+        float lastBulletNoteUntil;
+        string lastBulletNote = "";
+
+        void OnLastBulletStarted(EliteAI elite) => lastBulletNoteUntil = 0f;
+
+        void OnLastBulletResolved(bool hit)
+        {
+            if (!hit) return; // 打空了：失败界面自己会写原因
+            lastBulletNote = "命中 — 破城者停机！";
+            lastBulletNoteUntil = Time.time + 3f;
+        }
+
+        void OnLastBulletCancelled()
+        {
+            lastBulletNote = "破城者撤离 — 那一发不用打了，武器已解锁";
+            lastBulletNoteUntil = Time.time + 3f;
+        }
+
+        /// <summary>
+        /// 进行中：头 4 秒是队友的那句话，下面一直挂着规则——打中就赢、打空就输，不能让人不知道这一枪的分量。
+        /// 它踉跄的那几秒写"现在最好打"，缓过来之后提醒那一发还在。
+        /// </summary>
+        void DrawLastBullet()
+        {
+            var gold = new Color(1f, 0.82f, 0.3f);
+            if (!LastBullet.Active)
+            {
+                if (Time.time < lastBulletNoteUntil)
+                    Label(new Rect(0f, 204f, vw, 44f), lastBulletNote, 34, gold, TextAnchor.UpperCenter);
+                return;
+            }
+
+            float since = Time.time - LastBullet.StartedAt;
+            var elite = LastBullet.Elite;
+            bool staggered = elite != null && elite.State == EliteAI.EliteState.Stunned;
+            string story = since < 4f ? "队友：「弹药打光了——最后一发，队长，交给你！」"
+                : staggered ? "它在踉跄 — 现在最好打"
+                : "它缓过来了 — 那一发还在，找机会";
+            Label(new Rect(0f, 204f, vw, 40f), story, 30, new Color(1f, 1f, 1f, 0.95f), TextAnchor.UpperCenter);
+            var pulse = new Color(gold.r, gold.g, gold.b, 0.8f + 0.2f * Mathf.Sin(Time.time * 6f));
+            Label(new Rect(0f, 246f, vw, 32f), "最后一颗子弹：打中破城者（哪里都算）= 它当场停机；打空 = 任务失败。其它武器已锁定", 24, pulse, TextAnchor.UpperCenter);
         }
 
         void DrawPrompts(GameState gs)

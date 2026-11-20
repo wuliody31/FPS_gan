@@ -60,7 +60,9 @@ namespace FPSGan.Gameplay
                 return false;
             }
         }
-        public bool UsingPower => power != null && powerAmmo[held] > 0;
+        public bool UsingPower => !LastBulletMode && power != null && powerAmmo[held] > 0;
+        /// <summary>"最后一颗子弹"（LastBullet）：别的枪都锁着，手里只有一发，没有散布。</summary>
+        public bool LastBulletMode { get; private set; }
         /// <summary>手里那把强力武器剩多少发 / 叫什么（手里是步枪时是 0 和空串）。</summary>
         public int PowerAmmo => UsingPower ? powerAmmo[held] : 0;
         public string PowerTitle => UsingPower ? power.title : "";
@@ -72,12 +74,12 @@ namespace FPSGan.Gameplay
         public string SlotTitle(int slot) => slot >= 0 && slot < SlotCount ? Drop.weapons[slot].title : "";
         public float SlotArmorPierce(int slot) => slot >= 0 && slot < SlotCount ? Drop.weapons[slot].armorPierce : 0f;
         /// <summary>现在手里这把枪还能打几发（步枪 = 弹匣里的；强力武器 = 剩下的全部）。</summary>
-        public int AmmoInHand => UsingPower ? powerAmmo[held] : MagAmmo;
+        public int AmmoInHand => LastBulletMode ? 1 : UsingPower ? powerAmmo[held] : MagAmmo;
         /// <summary>手里这把枪的破甲程度 0–1（步枪是 0）。</summary>
         public float ArmorPierce => UsingPower ? power.armorPierce : 0f;
         /// <summary>手里这把枪的后坐 / 震动相对步枪的倍数、曳光的粗细。</summary>
-        public float KickScale => UsingPower ? power.kick : 1f;
-        public float TracerWidth => UsingPower ? power.tracerWidth : 0.02f;
+        public float KickScale => firingLastBullet ? 3f : UsingPower ? power.kick : 1f;
+        public float TracerWidth => firingLastBullet ? 0.09f : UsingPower ? power.tracerWidth : 0.02f;
         /// <summary>拿到 / 换上 / 打完强力武器。</summary>
         public System.Action PowerChanged;
 
@@ -115,6 +117,8 @@ namespace FPSGan.Gameplay
         float fovKick;
         bool automated;
         bool dryFireLatch;
+        bool triggerHeldOver;   // 最后一颗子弹上膛时扳机还按着：要松开再按才打得出去
+        bool firingLastBullet;
 
         void Awake()
         {
@@ -172,13 +176,14 @@ namespace FPSGan.Gameplay
 
             if (mouse != null)
             {
-                if (!mouse.leftButton.isPressed) dryFireLatch = false;
+                if (!mouse.leftButton.isPressed) { dryFireLatch = false; triggerHeldOver = false; }
                 else if (Time.time >= nextFireTime) TryFire();
             }
         }
 
         float ComputeSpread()
         {
+            if (LastBulletMode) return 0f; // 这一枪只看准星压没压在它身上
             float spread = (UsingPower ? power.spreadDeg : T.hipSpreadDeg) + bloom;
             spread *= Mathf.Lerp(1f, T.adsSpreadMultiplier, AimBlend);
             if (motor != null)
@@ -210,7 +215,7 @@ namespace FPSGan.Gameplay
 
         public void StartReload()
         {
-            if (UsingPower || IsReloading || MagAmmo >= T.magSize || Reserve <= 0) return;
+            if (LastBulletMode || UsingPower || IsReloading || MagAmmo >= T.magSize || Reserve <= 0) return;
             IsReloading = true;
             reloadEndTime = Time.time + T.reloadTime;
             ReloadStarted?.Invoke();
@@ -275,6 +280,7 @@ namespace FPSGan.Gameplay
         /// </summary>
         public bool SelectSlot(int slot)
         {
+            if (LastBulletMode) return false;
             EnsureSlots();
             if (slot >= 0 && SlotAmmo(slot) <= 0) return false;
             if (slot < 0) slot = -1;
@@ -321,16 +327,91 @@ namespace FPSGan.Gameplay
             PowerChanged?.Invoke();
         }
 
+        // ---------- 最后一颗子弹（LastBullet）----------
+
+        /// <summary>
+        /// LastBullet.Begin 调用：别的枪都锁住，手里只剩一发。
+        /// 正按着扳机扫射的话，要松开再按一次才打得出去；另外有 0.6 s 的保险——这一发不能是顺手带出去的。
+        /// </summary>
+        public void LoadLastBullet()
+        {
+            if (LastBulletMode) return;
+            LastBulletMode = true;
+            IsReloading = false;
+            bloom = 0f;
+            triggerHeldOver = true;
+            nextFireTime = Mathf.Max(nextFireTime, Time.time + 0.6f);
+            ApplyViewLook();
+            PowerChanged?.Invoke();
+        }
+
+        /// <summary>这段剧情作废（精英退场）：枪原样还回来，弹匣、备弹、强力武器的子弹都没动过。</summary>
+        public void UnloadLastBullet()
+        {
+            if (!LastBulletMode) return;
+            LastBulletMode = false;
+            nextFireTime = Mathf.Max(nextFireTime, Time.time + Drop.switchTime);
+            ApplyViewLook();
+            PowerChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// 打出那一发。没有散布；小怪、队友、油桶都穿过去、不伤它们，只有场景几何体挡得住。
+        /// 弹道碰到那只精英（身上哪里都算）= 打中；先碰到墙 / 地面，或者什么都没碰到 = 打空。结果交给 LastBullet.Resolve。
+        /// </summary>
+        void ShootLastBullet(Vector3 origin, Vector3 dir)
+        {
+            var elite = LastBullet.Elite;
+            var hits = Physics.RaycastAll(origin, dir, T.range, hitMask, QueryTriggerInteraction.Ignore);
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            Vector3 end = origin + dir * T.range;
+            bool hitElite = false;
+            foreach (var hit in hits)
+            {
+                if (elite != null && hit.collider.GetComponentInParent<AI.EliteAI>() == elite)
+                {
+                    hitElite = true;
+                    end = hit.point;
+                    Impact?.Invoke(hit.point, hit.normal, true);
+                    break;
+                }
+                if (hit.collider.GetComponentInParent<IDamageable>() != null) continue;
+                end = hit.point;
+                Impact?.Invoke(hit.point, hit.normal, false);
+                break;
+            }
+
+            ShotsFired++;
+            nextFireTime = Time.time + 0.5f;
+            if (motor != null) motor.AddRecoil(T.recoilPitch * 3f, Random.Range(-T.recoilYaw, T.recoilYaw) * 3f);
+            viewKick = Feel.viewKickMax;
+            fovKick = T.fovKick * 2f;
+
+            // 曳光 / 枪声 / 震动读 KickScale 和 TracerWidth：这一发按最重的那一档算
+            firingLastBullet = true;
+            Tracer?.Invoke(muzzle != null ? muzzle.position : origin, end);
+            Fired?.Invoke();
+            if (hitElite && elite != null) Hit?.Invoke(elite.Health, elite.Health.currentHP);
+            firingLastBullet = false;
+
+            // 打完了，枪解锁（打空的话任务已经失败，解不解锁都一样）
+            LastBulletMode = false;
+            ApplyViewLook();
+            PowerChanged?.Invoke();
+            LastBullet.Resolve(hitElite);
+        }
+
         /// <summary>占位外观：拿着强力武器时枪管变粗、枪身发一点对应颜色的微光，看得出手里是哪把。</summary>
         void ApplyViewLook()
         {
             if (viewRenderers == null) return;
             bool on = UsingPower;
+            Color glow = LastBulletMode ? new Color(0.5f, 0.38f, 0.08f) : on ? power.glow : Color.black;
             foreach (var r in viewRenderers)
             {
                 if (r == null) continue;
                 r.GetPropertyBlock(viewBlock);
-                viewBlock.SetColor(EmissiveId, on ? power.glow : Color.black);
+                viewBlock.SetColor(EmissiveId, glow);
                 r.SetPropertyBlock(viewBlock);
             }
             if (viewBarrel != null)
@@ -342,6 +423,12 @@ namespace FPSGan.Gameplay
 
         void TryFire()
         {
+            if (LastBulletMode)
+            {
+                if (Suppressed || triggerHeldOver) return;
+                ShootLastBullet(cam != null ? cam.transform.position : transform.position, cam != null ? cam.transform.forward : transform.forward);
+                return;
+            }
             if (IsReloading || Suppressed) return;
             if (!UsingPower && MagAmmo <= 0)
             {
@@ -361,6 +448,12 @@ namespace FPSGan.Gameplay
         /// </summary>
         public bool FireAt(Vector3 point, bool applySpread = false)
         {
+            if (LastBulletMode)
+            {
+                if (Time.time < nextFireTime || Suppressed) return false;
+                ShootLastBullet(cam != null ? cam.transform.position : transform.position, (point - (cam != null ? cam.transform.position : transform.position)).normalized);
+                return true;
+            }
             if (Time.time < nextFireTime || AmmoInHand <= 0 || IsReloading || Suppressed) return false;
             Vector3 origin = cam != null ? cam.transform.position : transform.position;
             Vector3 dir = (point - origin).normalized;

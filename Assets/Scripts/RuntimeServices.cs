@@ -23,6 +23,7 @@ namespace FPSGan
             if (GameObject.Find("[Runtime]") != null) return;
 
             Gameplay.SquadNoise.ResetState(); // 上一局最后的枪声不能把新一局的狗引过来
+            Gameplay.LastBullet.Reset();      // 上一局停在"最后一颗子弹"里重开的话，新一局不能还锁着枪
 
             var go = new GameObject("[Runtime]");
             go.AddComponent<Gameplay.CombatFeedback>();

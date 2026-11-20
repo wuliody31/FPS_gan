@@ -231,6 +231,8 @@ MonoBehaviour:
     salvoStagger: 0.3
     enrageBelow: 0.5
     retreatDelay: 5
+    lastBulletBelow: 0.25
+    lastBulletStagger: 6
     perceiveRadius: 45
     blackoutPerceiveRadius: 14
     loudMemory: 3

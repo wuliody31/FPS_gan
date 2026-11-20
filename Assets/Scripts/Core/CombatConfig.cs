@@ -455,6 +455,13 @@ namespace FPSGan.Core
         [Tooltip("relay C 切断后多久退场（SPEC §4.1）")]
         public float retreatDelay = 5f;
 
+        [Header("最后一颗子弹（v0.9.2，试玩反馈：boss 最后 1/4 血量时胜负由一颗子弹定）")]
+        [Tooltip("血量掉到上限的这个比例时停在那里，开始「最后一颗子弹」：玩家只剩一发，打中它 = 它当场停机，打空 = 任务失败；\n" +
+                 "这期间别的伤害对它都不算数。0 = 关掉这段剧情，像以前一样把血打光")]
+        [Range(0f, 0.9f)] public float lastBulletBelow = 0.25f;
+        [Tooltip("触发时它踉跄多久：站着不动、散热口大开——这几秒是最好打的。缓过来之后它照常攻击，那一发还在，只是更难打了")]
+        public float lastBulletStagger = 6f;
+
         [Header("感知（SPEC §4.1：黑暗里可以摸到背后）")]
         [Tooltip("灯亮时的感知距离，不看朝向。感知不到任何人就不开炮、不转身")]
         public float perceiveRadius = 45f;
