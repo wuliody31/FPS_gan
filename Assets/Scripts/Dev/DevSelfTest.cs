@@ -135,6 +135,7 @@ namespace FPSGan.Dev
             if (Want("death")) yield return DeathAndRestartProbe();
 
             Log("DONE");
+            if (DevFlags.QuitWhenDone) Application.Quit(); // 打包后的冒烟测试：-selftest -quitwhendone
         }
 
         // ---------- 工具 ----------

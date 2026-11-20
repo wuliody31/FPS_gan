@@ -87,6 +87,7 @@ AgentScripts/                      ← agent 用 `script run` 跑的编辑器脚
   unity command "console status"                        # groundTruth.consoleErrors 必须为 0
   ```
   **命令名的空格要加引号**：`unity command "script recompile"` 对，`unity command script recompile` 会把 `script` 当命令名报 Command Not Found。参数放在引号外：`unity command "console get" --level error`。CLI 打错产生的 Command Not Found 也会进 Console，混淆编译判断，先 `unity command "console clear"` 再读。
+- **冒烟包（编辑器外）**：`unity command "build run" --target StandaloneWindows64 --output-path Build/FPS_gan.exe --confirm true` 异步构建，`unity command "build status"` 轮询到 `completed`（首次约 5 分钟，之后十几秒；`Build/` 不进版本库）。打包后的程序用命令行参数开自动化（见 `DevFlags`）：`-selftest` / `-autoplay` / `-only relay,command` / `-order BC` / `-mute` / `-quitwhendone`。跑法：`cmd //c start "" "Build\FPS_gan.exe" -selftest -quitwhendone -mute -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -logFile "Build\selftest.log"`，然后轮询日志里的 `[SELFTEST] DONE`（约 5 分半；截图在 `Build/Screenshots/`，bot 的日志在 `Build/Autoplay/`）。**改了渲染 / 材质 / 着色器 / 资产引用之后要打一次包跑自检**：有些问题只在包里出现。
 - **视觉**：两种方式：
   1. agent 直接截编辑器 Game 视图（不用进 Play）：`unity command "capture game_view" --output-path Screenshots/xxx.png`，然后读 PNG。多 project 同开时加 `--project-path`。
   2. 运行时截全屏超采样图：Play 时按 F12 / `ScreenshotTool.CaptureNow()` → `Screenshots/shot_<时间戳>_<序号>.png`。

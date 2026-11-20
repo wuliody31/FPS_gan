@@ -1246,6 +1246,7 @@ namespace FPSGan
             }
             Log($"[RESULT] {result} {detail}".TrimEnd());
             Flush();
+            if (DevFlags.QuitWhenDone) Application.Quit(); // 打包后的冒烟测试：-autoplay -quitwhendone
         }
 
         // ---------- 日志 API ----------

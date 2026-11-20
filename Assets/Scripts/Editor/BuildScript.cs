@@ -49,18 +49,44 @@ namespace FPSGan.Editor
             return false;
         }
 
+        /// <summary>
+        /// Windows 冒烟包：只打游戏场景，输出到 Build/FPS_gan.exe（Build/ 不进版本库）。
+        /// 打完之后用命令行参数跑自检 / bot（见 DevFlags）：FPS_gan.exe -selftest -quitwhendone -logFile Build/selftest.log
+        /// 结果另写一份到 Build/build_result.txt：构建会把编辑器卡住几分钟到几十分钟，agent 靠轮询这个文件知道它完了没有。
+        /// </summary>
         [MenuItem("FPSGan/Build/Windows Smoke Build")]
         public static void BuildWindows()
         {
+            const string resultPath = "Build/build_result.txt";
+            System.IO.Directory.CreateDirectory("Build");
+            System.IO.File.WriteAllText(resultPath, "RUNNING");
+            var started = System.DateTime.Now;
+
             var report = BuildPipeline.BuildPlayer(
-                new[] { "Assets/Scenes/Bootstrap.unity" },
+                new[] { FPSGan.Core.AssetRefs.BootstrapScene },
                 "Build/FPS_gan.exe",
                 BuildTarget.StandaloneWindows64,
                 BuildOptions.None);
 
-            Debug.Log("[BuildScript] 构建结果: " + report.summary.result);
-            if (report.summary.result == BuildResult.Failed)
+            var s = report.summary;
+            string line = $"{s.result} errors={s.totalErrors} warnings={s.totalWarnings} sizeMB={s.totalSize / 1048576f:F0} " +
+                          $"seconds={(System.DateTime.Now - started).TotalSeconds:F0}";
+            System.IO.File.WriteAllText(resultPath, line);
+            Debug.Log("[BuildScript] 构建结果: " + line);
+            if (s.result == BuildResult.Failed)
                 Debug.LogError("[BuildScript] 构建失败，见上方错误。");
+        }
+
+        /// <summary>
+        /// 给 agent 用：下一帧再开始构建，这次调用马上返回（构建期间编辑器不响应，等它的命令会超时）。
+        /// </summary>
+        public static string BuildWindowsDeferred()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return "REFUSED: editor is in Play Mode";
+            System.IO.Directory.CreateDirectory("Build");
+            System.IO.File.WriteAllText("Build/build_result.txt", "SCHEDULED");
+            EditorApplication.delayCall += BuildWindows;
+            return "scheduled: poll Build/build_result.txt";
         }
     }
 }

@@ -15,6 +15,11 @@ namespace FPSGan
         {
             SceneManager.sceneLoaded -= OnSceneLoaded;
             SceneManager.sceneLoaded += OnSceneLoaded;
+#if !UNITY_EDITOR
+            // 打包后用 -selftest / -autoplay 跑自动化时，窗口不在前台也要接着跑：
+            // 工程设置里"后台运行"是关的（正常玩的时候切出去就该暂停），第一次冒烟测试就卡在这上面——窗口一失焦游戏就停住
+            if (DevFlags.Automated) Application.runInBackground = true;
+#endif
         }
 
         static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
