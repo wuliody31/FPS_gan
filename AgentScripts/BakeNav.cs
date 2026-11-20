@@ -48,6 +48,18 @@ public static class BakeNav
         // 画面基线：有就挂上，没有就不生成 Volume（Look.Apply 负责生成，这里不替它建）
         var look = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.VolumeProfile>(AssetRefs.LookProfilePath);
         sb.SetLook(look);
+        // 美术替换表：用户在 Inspector 里填。没有就建一张空的（空表 = 全是灰盒），已有的不动
+        var art = AssetDatabase.LoadAssetAtPath<ArtSet>(AssetRefs.ArtSetPath);
+        if (art == null)
+        {
+            art = ScriptableObject.CreateInstance<ArtSet>();
+            AssetDatabase.CreateAsset(art, AssetRefs.ArtSetPath);
+            AssetDatabase.SaveAssets();
+        }
+        sb.SetArt(art);
+        int artEntries = 0;
+        foreach (var e in art.entries)
+            if (e != null && e.prefab != null) artEntries++;
         sb.Build(true);
         EditorUtility.SetDirty(sb);
         EditorSceneManager.MarkSceneDirty(scene);
@@ -58,6 +70,6 @@ public static class BakeNav
         var gen = GameObject.Find("Generated");
         return $"gen={(gen != null)} children={(gen != null ? gen.transform.childCount : -1)} " +
                $"navVerts={tri.vertices.Length} navTris={tri.indices.Length / 3} sceneRoots={scene.rootCount} " +
-               $"combatConfig={(createdCombat ? "created" : "existing")} look={(look != null ? "attached" : "MISSING (run Look.Apply)")}";
+               $"combatConfig={(createdCombat ? "created" : "existing")} look={(look != null ? "attached" : "MISSING (run Look.Apply)")} artEntries={artEntries}";
     }
 }

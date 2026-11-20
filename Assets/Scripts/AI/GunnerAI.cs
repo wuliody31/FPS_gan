@@ -59,8 +59,8 @@ namespace FPSGan.AI
         readonly EnemySense sense = new EnemySense();
         NavMeshAgent agent;
         Health health;
-        Renderer visorRenderer;
-        MaterialPropertyBlock mpb;
+        VisualRig visual;
+        int visorLamp;
         GameState subscribedTo;
 
         Health target;
@@ -118,9 +118,8 @@ namespace FPSGan.AI
             agent.height = 1.8f;
             agent.updateRotation = false; // 朝向自己管：交战时始终面朝目标（后退、横移时也是）
 
-            var head = transform.Find("Head");
-            if (head != null) visorRenderer = head.GetComponent<Renderer>();
-            mpb = new MaterialPropertyBlock();
+            visual = VisualRig.Of(this);
+            visorLamp = visual.Index(VisualIds.Head);
             sidestepSign = Random.value < 0.5f ? -1f : 1f;
         }
 
@@ -472,6 +471,7 @@ namespace FPSGan.AI
         {
             bool wasUnaware = IsUnaware;
             State = next;
+            if (visual != null) visual.Play(next.ToString());
             stateTimer = 0f;
             lostSightTime = 0f;
 
@@ -551,15 +551,14 @@ namespace FPSGan.AI
             EnemyRegistry.NotifyKilled(this);
             foreach (var col in GetComponentsInChildren<Collider>()) col.enabled = false;
 
-            // 占位的死亡表现：仰面倒下、面罩熄灭，过一会儿消失
-            transform.rotation *= Quaternion.Euler(-85f, 0f, 0f);
+            // 占位的死亡表现：仰面倒下、面罩熄灭，过一会儿消失。美术带了 Dead 动画的话，姿态归它管
+            if (!visual.Has(nameof(GunnerState.Dead))) transform.rotation *= Quaternion.Euler(-85f, 0f, 0f);
             SetVisor(Color.black);
             Destroy(gameObject, 1.5f);
         }
 
         // ---------- 面罩：一盏不变化的暗色状态灯 ----------
 
-        static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
         // 都压在 1 以下：不泛光、不闪。没察觉 = 暗琥珀；已察觉 = 暗红；被 EMP 瘫痪（可处决）= 暗青
         static readonly Color IdleGlow = new Color(1f, 0.6f, 0.15f) * 0.5f;
         static readonly Color HuntGlow = new Color(1f, 0.12f, 0.08f) * 0.8f;
@@ -567,13 +566,7 @@ namespace FPSGan.AI
 
         void UpdateVisor() => SetVisor(IsUnaware ? IdleGlow : IsParalyzed ? DownGlow : HuntGlow);
 
-        void SetVisor(Color emissive)
-        {
-            if (visorRenderer == null) return;
-            visorRenderer.GetPropertyBlock(mpb);
-            mpb.SetColor(EmissiveId, emissive);
-            visorRenderer.SetPropertyBlock(mpb);
-        }
+        void SetVisor(Color emissive) => visual.Set(visorLamp, emissive);
 
         // ---------- 测试入口 ----------
 

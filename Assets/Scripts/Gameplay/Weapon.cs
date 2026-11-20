@@ -95,17 +95,16 @@ namespace FPSGan.Gameplay
         FeelTuning Feel => config != null ? config.feel : FeelTuning.Default;
         AirdropTuning Drop => config != null ? config.airdrop : AirdropTuning.Default;
 
-        static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
         int[] powerAmmo = new int[0];   // 每个槽剩多少发，和 airdrop.weapons 一一对应
         int held = -1;                  // 手里是哪个槽；-1 = 步枪
         int lastPowerSlot = -1;         // 上一次拿在手里的强力武器（按 2 回到它）
         /// <summary>手里那把强力武器的数值；手里是步枪（或者那个槽不存在了）时为 null。</summary>
         PowerWeapon power => held >= 0 && held < SlotCount && held < powerAmmo.Length ? Drop.weapons[held] : null;
         readonly System.Collections.Generic.HashSet<IDamageable> pierced = new System.Collections.Generic.HashSet<IDamageable>();
-        Renderer[] viewRenderers;
+        VisualRig viewRig;
+        int viewBody;
         Transform viewBarrel;
         Vector3 viewBarrelScale;
-        MaterialPropertyBlock viewBlock;
 
         PlayerMotor motor;
         float nextFireTime;
@@ -128,10 +127,10 @@ namespace FPSGan.Gameplay
             if (viewModel != null)
             {
                 viewHipPos = viewModel.localPosition;
-                viewRenderers = viewModel.GetComponentsInChildren<Renderer>();
-                viewBarrel = viewModel.Find("Barrel");
+                viewRig = VisualRig.Of(viewModel);
+                viewBody = viewRig.Index(VisualIds.Body);
+                viewBarrel = viewRig.Find(VisualIds.Barrel);
                 if (viewBarrel != null) viewBarrelScale = viewBarrel.localScale;
-                viewBlock = new MaterialPropertyBlock();
             }
 
             MagAmmo = T.magSize;
@@ -404,16 +403,10 @@ namespace FPSGan.Gameplay
         /// <summary>占位外观：拿着强力武器时枪管变粗、枪身发一点对应颜色的微光，看得出手里是哪把。</summary>
         void ApplyViewLook()
         {
-            if (viewRenderers == null) return;
+            if (viewRig == null) return;
             bool on = UsingPower;
             Color glow = LastBulletMode ? new Color(0.5f, 0.38f, 0.08f) : on ? power.glow : Color.black;
-            foreach (var r in viewRenderers)
-            {
-                if (r == null) continue;
-                r.GetPropertyBlock(viewBlock);
-                viewBlock.SetColor(EmissiveId, glow);
-                r.SetPropertyBlock(viewBlock);
-            }
+            viewRig.Set(viewBody, glow);
             if (viewBarrel != null)
             {
                 float k = on ? Mathf.Max(0.2f, power.barrelThickness) : 1f;

@@ -43,7 +43,23 @@ namespace FPSGan.Squad
         public static event System.Action<SquadMate> Fired;
         public static event System.Action<SquadMate> Redeployed;
 
-        public MateState State { get; private set; } = MateState.Follow;
+        /// <summary>
+        /// 逻辑根（胶囊碰撞体的中心）离地多高。v0.9.4 里根是一个缩放成 (0.65, 0.9, 0.65) 的胶囊，NavMeshAgent 的 baseOffset 写的是 0.9，
+        /// 被 y 缩放乘过之后实际是 0.81（自检 bodies 那一行量的）；根不缩放之后直接写实际值，身体的位置才和原来一样。
+        /// </summary>
+        public const float CenterHeight = 0.81f;
+
+        MateState state = MateState.Follow;
+        public MateState State
+        {
+            get => state;
+            private set
+            {
+                if (state == value) return;
+                state = value;
+                if (visual != null) visual.Play(value.ToString());
+            }
+        }
         public IEnemy Target { get; private set; }
         public Transform Leader { get; private set; }
         public string RoleName => role == MateRole.Support ? "支援位" : "突击位";
@@ -107,6 +123,7 @@ namespace FPSGan.Squad
         float reviveWaitSince;
         bool lying;
         float standYaw;
+        VisualRig visual;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
@@ -126,7 +143,11 @@ namespace FPSGan.Squad
             health.Died += Die;
             health.Downed += GoDown;
             health.Revived += GetUp;
-            agent.baseOffset = 0.9f; // 胶囊占位高 1.8 m，中心抬到 0.9 m
+            // 根不缩放，尺寸全部显式写：和 v0.9.4 里被根的缩放乘过之后的实际值一样（半径 0.5 × 0.65、高 2 × 0.9）
+            agent.radius = 0.325f;
+            agent.height = 1.8f;
+            agent.baseOffset = CenterHeight;
+            visual = VisualRig.Of(this);
         }
 
         void OnEnable()
@@ -713,6 +734,7 @@ namespace FPSGan.Squad
             if (down == lying) return;
             lying = down;
             agent.updateRotation = !down;
+            if (visual.Has(nameof(MateState.Downed))) return; // 美术带了倒地动画：姿态归它管，根不放倒
             if (down)
             {
                 standYaw = transform.eulerAngles.y;

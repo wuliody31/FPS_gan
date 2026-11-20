@@ -100,6 +100,7 @@ namespace FPSGan.Dev
             bool Want(string probe) => only.Count == 0 || only.Contains(probe);
             if (only.Count > 0) Log($"only: {string.Join(",", only)} (every other probe is skipped; DevSwitch.Only '[\"\"]' runs them all again)");
 
+            if (Want("spawn") || Want("bodies")) LogBodies();
             if (Want("spawn")) yield return SpawnQuietProbe();
             foreach (var d in sceneDogs) if (d != null) d.gameObject.SetActive(false);
             foreach (var d in sceneDrones) if (d != null) d.gameObject.SetActive(false);
@@ -284,6 +285,53 @@ namespace FPSGan.Dev
         // ---------- 0. 出生点 ----------
 
         /// <summary>什么都不做站 6 秒：没有巡逻狗应该发现小队，阶段保持 Infiltration。</summary>
+        /// <summary>
+        /// 每种角色的"身体"：根离地多高、碰撞体（所有碰撞体合起来的包围盒）多大、身上一共几个碰撞体、根有没有被缩放、
+        /// NavMeshAgent 的半径 / 高 / baseOffset（乘上根的缩放之后的实际值）、外观接口里登记了哪些信号灯（各有几个 renderer）。
+        /// 换外观（灰盒 → 美术模型）不许动这些数——它们是命中判定、扑咬距离、导航避让用的；信号灯少了，读招的提示就没了。
+        /// 期望值是 v0.9.4 灰盒量出来的（那时狗和队友的根是缩放过的方块，agent 的三个数是按缩放折算的）。
+        /// </summary>
+        void LogBodies()
+        {
+            string Signals(Component c)
+            {
+                var rig = c != null ? c.GetComponent<Core.VisualRig>() : null;
+                if (rig == null) return "signals=NO RIG";
+                if (rig.signals.Length == 0) return "signals=none";
+                return "signals=" + string.Join(",", rig.signals.Select(s => $"{s.id}:{rig.Renderers(rig.Index(s.id)).Length}"));
+            }
+            string Body(string label, Component c)
+            {
+                if (c == null) return $"{label}: missing";
+                Physics.SyncTransforms();
+                var cols = c.GetComponentsInChildren<Collider>();
+                var b = cols.Length > 0 ? cols[0].bounds : new Bounds(c.transform.position, Vector3.zero);
+                foreach (var col in cols) b.Encapsulate(col.bounds);
+                float ground = 0f;
+                if (UnityEngine.AI.NavMesh.SamplePosition(c.transform.position, out var hit, 12f, UnityEngine.AI.NavMesh.AllAreas)) ground = hit.position.y;
+                Vector3 ls = c.transform.lossyScale;
+                var ag = c.GetComponent<UnityEngine.AI.NavMeshAgent>();
+                string agent = ag == null ? "" :
+                    $" agent=({ag.radius * Mathf.Max(Mathf.Abs(ls.x), Mathf.Abs(ls.z)):F3}, {ag.height * Mathf.Abs(ls.y):F2}, {ag.baseOffset * Mathf.Abs(ls.y):F2})";
+                return $"{label}: rootAboveNav={c.transform.position.y - ground:F2} box=({b.size.x:F2}, {b.size.y:F2}, {b.size.z:F2}) boxBottomAboveNav={b.min.y - ground:F2} " +
+                       $"colliders={cols.Length} rootScale=({ls.x:F2}, {ls.y:F2}, {ls.z:F2}){agent} {Signals(c)}";
+            }
+            var relay = Objectives.RelayObjective.All.FirstOrDefault();
+            var weapon = player.GetComponent<Weapon>();
+            // 场景里的巡逻单位都是朝着正轴的（路线是南北 / 东西向），所以包围盒就是碰撞体本身的尺寸
+            Log("bodies: " + string.Join("; ", new[]
+            {
+                Body("dog", sceneDogs.FirstOrDefault()), Body("drone", sceneDrones.FirstOrDefault()), Body("gunner", sceneGunners.FirstOrDefault()),
+                Body("elite", sceneElites.FirstOrDefault()), Body("assault", mate), Body("support", support),
+                Body("player", player.transform),
+                "relay: " + Signals(relay), "viewmodel: " + Signals(weapon != null ? weapon.viewModel : null),
+            }) + " (expect every rootScale (1.00, 1.00, 1.00); dog 0.25 box 1.10 cube bottom -0.30 agent (0.550, 1.00, 0.25) head:1,body:1; " +
+                "drone box 1.10 cube eye:1,body:1; gunner 0.00 box 0.70 x 1.80 x 0.70 agent (0.350, 1.80, 0.00) head:1; " +
+                "elite 0.00 box 1.80 x 2.60 x 1.65 = body + vent, 2 colliders, agent (1.000, 3.20, 0.00) eye:1,vent:1; " +
+                "mates 0.81 box 0.65 x 1.80 x 0.65 bottom -0.09 agent (0.325, 1.80, 0.81) body:1; player 0.05 box 0.70 x 1.80 x 0.70; " +
+                "relay lamp:1,beam:1; viewmodel body:all its parts)");
+        }
+
         IEnumerator SpawnQuietProbe()
         {
             yield return new WaitForSeconds(1f);

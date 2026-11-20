@@ -54,8 +54,8 @@ namespace FPSGan.AI
         DroneTuning T => config != null ? config.drone : DroneTuning.Default;
 
         Health health;
-        Renderer eyeRenderer;
-        MaterialPropertyBlock mpb;
+        VisualRig visual;
+        int eyeLamp;
         GameState subscribedTo;
 
         Health target;
@@ -104,9 +104,8 @@ namespace FPSGan.AI
             health.Damaged += OnDamaged;
             health.Died += OnDied;
 
-            var eye = transform.Find("Eye");
-            if (eye != null) eyeRenderer = eye.GetComponent<Renderer>();
-            mpb = new MaterialPropertyBlock();
+            visual = VisualRig.Of(this);
+            eyeLamp = visual.Index(VisualIds.Eye);
             orbitDir = Random.value < 0.5f ? -1f : 1f;
             PickOrbit();
         }
@@ -569,6 +568,7 @@ namespace FPSGan.AI
         {
             bool wasUnaware = IsUnaware;
             State = next;
+            if (visual != null) visual.Play(next.ToString());
             stateTimer = 0f;
 
             bool nowUnaware = next == DroneState.Patrol || next == DroneState.Search;
@@ -644,7 +644,6 @@ namespace FPSGan.AI
 
         // ---------- 眼灯：状态提示 ----------
 
-        static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
         static readonly Color IdleGlow = new Color(0.2f, 0.7f, 1f) * 1.5f;
         static readonly Color SuspectGlow = new Color(1f, 0.85f, 0.1f) * 10f;
         static readonly Color HuntGlow = new Color(1f, 0.12f, 0.08f) * 5f;
@@ -672,13 +671,7 @@ namespace FPSGan.AI
             SetEye(c);
         }
 
-        void SetEye(Color emissive)
-        {
-            if (eyeRenderer == null) return;
-            eyeRenderer.GetPropertyBlock(mpb);
-            mpb.SetColor(EmissiveId, emissive);
-            eyeRenderer.SetPropertyBlock(mpb);
-        }
+        void SetEye(Color emissive) => visual.Set(eyeLamp, emissive);
 
         // ---------- 测试入口 ----------
 

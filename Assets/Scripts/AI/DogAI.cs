@@ -40,6 +40,9 @@ namespace FPSGan.AI
         /// <summary>某只狗的弹反窗口刚刚打开（头部闪白的那一刻）。</summary>
         public static event System.Action<DogAI> ParryWindowOpened;
 
+        /// <summary>逻辑根（碰撞体的中心）离地多高。SceneBuilder 摆灰盒、DogAI 设 NavMeshAgent 都用它。</summary>
+        public const float CenterHeight = 0.25f;
+
         public DogState State { get; private set; } = DogState.Patrol;
         public bool IsParryWindow { get; private set; }
         public bool IsUnaware => State == DogState.Patrol || State == DogState.Investigate;
@@ -70,8 +73,8 @@ namespace FPSGan.AI
 
         NavMeshAgent agent;
         Health health;
-        Renderer headRenderer;
-        MaterialPropertyBlock mpb;
+        VisualRig visual;
+        int headLamp;
 
         Health target;
         Health suspect;
@@ -129,11 +132,14 @@ namespace FPSGan.AI
             agent.acceleration = T.acceleration;
             agent.angularSpeed = T.angularSpeed;
             agent.stoppingDistance = 0.5f;
-            agent.baseOffset = 0.5f; // 胶囊占位高 1 m，中心抬到 0.5 m 才不会半截埋在地里
+            // 根不缩放，尺寸全部显式写：和 v0.9.4 里被根的缩放 (0.6, 0.5, 1.1) 乘过之后的实际值一样
+            //（半径 0.5 × 1.1、高 2 × 0.5、baseOffset 0.5 × 0.5——自检 bodies 那一行量的是 0.25）
+            agent.radius = 0.55f;
+            agent.height = 1f;
+            agent.baseOffset = CenterHeight;
 
-            var head = transform.Find("Head");
-            if (head != null) headRenderer = head.GetComponent<Renderer>();
-            mpb = new MaterialPropertyBlock();
+            visual = VisualRig.Of(this);
+            headLamp = visual.Index(VisualIds.Head);
             weavePhase = Random.value * 10f;
         }
 
@@ -636,6 +642,7 @@ namespace FPSGan.AI
         {
             bool wasUnaware = IsUnaware;
             State = next;
+            if (visual != null) visual.Play(next.ToString());
             stateTimer = 0f;
             pounceDirLocked = false;
 
@@ -728,16 +735,18 @@ namespace FPSGan.AI
             EnemyRegistry.NotifyKilled(this);
             foreach (var col in GetComponentsInChildren<Collider>()) col.enabled = false;
 
-            // 占位的死亡表现：侧翻、头灯熄灭，过一会儿消失
-            transform.rotation *= Quaternion.Euler(0f, 0f, 90f);
-            transform.position += Vector3.down * 0.2f;
+            // 占位的死亡表现：侧翻、头灯熄灭，过一会儿消失。美术带了 Dead 动画的话，姿态归它管
+            if (!visual.Has(nameof(DogState.Dead)))
+            {
+                transform.rotation *= Quaternion.Euler(0f, 0f, 90f);
+                transform.position += Vector3.down * 0.2f;
+            }
             SetHead(Color.black);
             Destroy(gameObject, 1.5f);
         }
 
         // ---------- 头部灯：状态提示 ----------
 
-        static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
         static readonly Color IdleGlow = new Color(0.9f, 0.25f, 0.2f) * 0.6f;
         static readonly Color SuspectGlow = new Color(1f, 0.85f, 0.1f) * 8f;
         static readonly Color HuntGlow = new Color(1f, 0.12f, 0.08f) * 4f;
@@ -772,13 +781,7 @@ namespace FPSGan.AI
             SetHead(c);
         }
 
-        void SetHead(Color emissive)
-        {
-            if (headRenderer == null) return;
-            headRenderer.GetPropertyBlock(mpb);
-            mpb.SetColor(EmissiveId, emissive);
-            headRenderer.SetPropertyBlock(mpb);
-        }
+        void SetHead(Color emissive) => visual.Set(headLamp, emissive);
 
         // ---------- 测试入口 ----------
 

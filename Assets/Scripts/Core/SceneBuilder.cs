@@ -34,6 +34,10 @@ namespace FPSGan.Core
         public void SetConfig(LevelConfig value) => config = value;
         public void SetCombatConfig(CombatConfig value) => combat = value;
         public void SetLook(UnityEngine.Rendering.VolumeProfile value) => look = value;
+        public void SetArt(ArtSet value) => art = value;
+
+        [Tooltip("美术替换表（AssetRefs.ArtSetPath）。为空、或者表里没配的东西，就是灰盒")]
+        [SerializeField] ArtSet art;
 
 #if UNITY_EDITOR
         static readonly Color RelayColor = new Color(1f, 0.55f, 0.1f);
@@ -172,17 +176,18 @@ namespace FPSGan.Core
                 // 地形（v0.9.4）：高台和坡道的顶面能走，所以不标"不可行走"——它们是全图唯一会烘出离地 NavMesh 的东西
                 if (o.kind == LevelConfig.ObstacleKind.Platform)
                 {
-                    Box(obstaclesRoot, name, o.position + Vector3.up * (o.size.y * 0.5f), o.size, o.yaw, c);
+                    ApplyObstacleArt(Box(obstaclesRoot, name, o.position + Vector3.up * (o.size.y * 0.5f), o.size, o.yaw, c), o);
                     continue;
                 }
                 if (o.kind == LevelConfig.ObstacleKind.Ramp)
                 {
-                    BuildRamp(obstaclesRoot, name, o, c);
+                    BuildRamp(obstaclesRoot, name, o, c); // 坡道是斜放的厚板，先不接美术：等有了地形的模型再定怎么对位
                     continue;
                 }
 
                 var go = Box(obstaclesRoot, name, o.position + Vector3.up * (o.size.y * 0.5f), o.size, o.yaw, c);
                 if (o.kind == LevelConfig.ObstacleKind.Rock) TiltRock(go, o, i);
+                ApplyObstacleArt(go, o);
 
                 // 整个盒子标成"不可行走"：否则集装箱顶上会烘出一块孤立的 NavMesh
                 var mod = go.AddComponent<NavMeshModifier>();
@@ -203,14 +208,9 @@ namespace FPSGan.Core
             var yaw = Quaternion.Euler(0f, o.yaw, 0f);
             // 顶面的中点在（占地中心，升高的一半）；盒子的中心从那里沿顶面的法线往下退半个厚度
             Vector3 local = new Vector3(0f, rise * 0.5f - Mathf.Cos(theta) * thickness * 0.5f, Mathf.Sin(theta) * thickness * 0.5f);
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.position = new Vector3(o.position.x, o.position.y, o.position.z) + yaw * local;
-            go.transform.rotation = yaw * Quaternion.Euler(-theta * Mathf.Rad2Deg, 0f, 0f);
-            go.transform.localScale = new Vector3(o.size.x, thickness, Mathf.Sqrt(rise * rise + run * run));
-            go.isStatic = true;
-            go.GetComponent<MeshRenderer>().sharedMaterial = Mat(color, 0f);
+            Solid(parent, name, new Vector3(o.position.x, o.position.y, o.position.z) + yaw * local,
+                yaw * Quaternion.Euler(-theta * Mathf.Rad2Deg, 0f, 0f),
+                new Vector3(o.size.x, thickness, Mathf.Sqrt(rise * rise + run * run)), color);
         }
 
         /// <summary>
@@ -270,6 +270,14 @@ namespace FPSGan.Core
                 beamRenderer.sharedMaterial = Mat(RelayColor, 0.5f);
                 beamRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
+                // 外观接口：顶灯和光柱是信号灯。底座和塔身带碰撞（挡人、在 NavMesh 上挖洞），所以留在根下面；美术挂在 Visual 下，原点在地面
+                var rig = go.AddComponent<VisualRig>();
+                rig.AddSignal(VisualIds.Lamp, lamp.GetComponent<Renderer>());
+                rig.AddSignal(VisualIds.Beam, beamRenderer);
+                rig.CreateArtRoot(new Vector3(0f, -0.5f, 0f));
+                rig.greybox = new Renderer[] { baseCyl.GetComponent<Renderer>(), tower.GetComponent<Renderer>(), lamp.GetComponent<Renderer>(), beamRenderer };
+                ApplyArt(rig, "relay");
+
                 var relay = go.AddComponent<Objectives.RelayObjective>();
                 relay.config = combat;
                 relay.relayId = r.id;
@@ -297,8 +305,9 @@ namespace FPSGan.Core
                 var lid = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 lid.name = "Lid";
                 lid.transform.SetParent(go.transform, false);
-                lid.transform.localPosition = new Vector3(0f, 0.55f, 0f);
-                lid.transform.localScale = new Vector3(0.8f, 0.1f, 0.7f);
+                // 根不缩放了（v0.9.5），所以这里直接是米：原来是在被缩放成 (1.2, 0.7, 0.8) 的箱子里写的 (0, 0.55, 0) / (0.8, 0.1, 0.7)
+                lid.transform.localPosition = new Vector3(0f, 0.385f, 0f);
+                lid.transform.localScale = new Vector3(0.96f, 0.07f, 0.56f);
                 DestroyImmediate(lid.GetComponent<Collider>());
                 lid.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.3f, 1f, 0.4f), 0.8f);
 
@@ -498,6 +507,17 @@ namespace FPSGan.Core
             muzzle.SetParent(view, false);
             muzzle.localPosition = new Vector3(0f, 0.01f, 0.38f);
 
+            // 外观接口：整把枪是一个信号灯（手里是强力武器时发微光），枪管和枪口是挂点。
+            // 美术的枪 / 手挂在 ViewModel 下面的 Visual 里：原点 = 枪模的原点（开镜时 Weapon 移动的是 ViewModel 这一层）
+            var viewRig = view.gameObject.AddComponent<VisualRig>();
+            var viewParts = view.GetComponentsInChildren<Renderer>();
+            viewRig.CreateArtRoot(Vector3.zero);
+            viewRig.AddSignal(VisualIds.Body, viewParts);
+            viewRig.AddSocket(VisualIds.Barrel, view.Find("Barrel"));
+            viewRig.AddSocket(VisualIds.Muzzle, muzzle);
+            viewRig.greybox = viewParts;
+            ApplyArt(viewRig, "viewmodel");
+
             var weapon = playerRoot.AddComponent<Weapon>();
             weapon.config = combat;
             weapon.cam = cam;
@@ -574,13 +594,21 @@ namespace FPSGan.Core
 
         void BuildMate(Transform squadRoot, string name, Squad.SquadMate.MateRole role, Vector3 offsetFromSpawn, Color color)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            go.name = name;
+            // 逻辑根不缩放：胶囊碰撞体（半径 0.325、高 1.8）在根上，根在腰的高度（离地 SquadMate.CenterHeight）；看得见的东西在 Visual 下面
+            var go = new GameObject(name);
             go.transform.SetParent(squadRoot, false);
             Vector3 pos = OnNavMesh(config.playerSpawn + offsetFromSpawn);
-            go.transform.position = pos + Vector3.up * 0.9f; // 与 SquadMate 的 baseOffset 一致
-            go.transform.localScale = new Vector3(0.65f, 0.9f, 0.65f);
-            go.GetComponent<MeshRenderer>().sharedMaterial = Mat(color, 0.1f);
+            go.transform.position = pos + Vector3.up * Squad.SquadMate.CenterHeight;
+            var col = go.AddComponent<CapsuleCollider>();
+            col.radius = 0.325f;
+            col.height = 1.8f;
+
+            var rig = go.AddComponent<VisualRig>();
+            var visual = rig.CreateArtRoot(new Vector3(0f, -Squad.SquadMate.CenterHeight, 0f));
+            var body = BodyPart(visual, PrimitiveType.Capsule, "Body", new Vector3(0f, Squad.SquadMate.CenterHeight, 0f), new Vector3(0.65f, 0.9f, 0.65f), Mat(color, 0.1f), false);
+            rig.AddSignal(VisualIds.Body, body.GetComponent<Renderer>()); // 打中闪白
+            rig.MarkGreybox();
+            ApplyArt(rig, role == Squad.SquadMate.MateRole.Support ? "mate.support" : "mate.assault");
 
             go.AddComponent<UnityEngine.AI.NavMeshAgent>();
             go.AddComponent<Health>();
@@ -588,8 +616,8 @@ namespace FPSGan.Core
             mate.config = combat;
             mate.role = role;
             go.AddComponent<Downable>().config = combat;
-            // 胸口高度、朝前。胶囊是非等比缩放的（0.65, 0.9, 0.65），局部坐标要除掉
-            mate.beam = Torch(go.transform, new Vector3(0f, 0.55f, 0.6f));
+            // 胸口高度、朝前（根不缩放了，这里直接是米；原来是在缩放成 (0.65, 0.9, 0.65) 的胶囊里写的 (0, 0.55, 0.6)）
+            mate.beam = Torch(go.transform, new Vector3(0f, 0.495f, 0.39f));
         }
 
         /// <summary>
@@ -729,12 +757,17 @@ namespace FPSGan.Core
             col.radius = 0.35f;
             col.height = 1.8f;
 
-            BodyPart(go.transform, PrimitiveType.Capsule, "Body", new Vector3(0f, 0.9f, 0f), new Vector3(0.6f, 0.9f, 0.6f),
+            var rig = go.AddComponent<VisualRig>();
+            var visual = rig.CreateArtRoot(Vector3.zero); // 根就在脚下
+            BodyPart(visual, PrimitiveType.Capsule, "Body", new Vector3(0f, 0.9f, 0f), new Vector3(0.6f, 0.9f, 0.6f),
                 Mat(new Color(0.15f, 0.17f, 0.11f), 0.01f, 0.3f), false); // v0.10 试玩反馈"颜色稍微深一些"：原来是 (0.3, 0.33, 0.2)
-            BodyPart(go.transform, PrimitiveType.Sphere, "Head", new Vector3(0f, 1.62f, 0.1f), Vector3.one * 0.34f,
+            var head = BodyPart(visual, PrimitiveType.Sphere, "Head", new Vector3(0f, 1.62f, 0.1f), Vector3.one * 0.34f,
                 Mat(new Color(0.4f, 0.22f, 0.06f), 0.15f), false);
-            BodyPart(go.transform, PrimitiveType.Cube, "Rifle", new Vector3(0.22f, 1.25f, 0.42f), new Vector3(0.08f, 0.1f, 0.8f),
+            BodyPart(visual, PrimitiveType.Cube, "Rifle", new Vector3(0.22f, 1.25f, 0.42f), new Vector3(0.08f, 0.1f, 0.8f),
                 Mat(new Color(0.1f, 0.1f, 0.12f), 0f, 0.4f), false);
+            rig.AddSignal(VisualIds.Head, head.GetComponent<Renderer>());
+            rig.MarkGreybox();
+            ApplyArt(rig, "gunner");
 
             go.AddComponent<UnityEngine.AI.NavMeshAgent>();
             go.AddComponent<Health>();
@@ -777,15 +810,31 @@ namespace FPSGan.Core
             go.transform.SetParent(parent, false);
             go.transform.position = groundPos;
 
-            var armor = Mat(new Color(0.2f, 0.21f, 0.25f), 0f, 0.55f);
-            BodyPart(go.transform, PrimitiveType.Cube, "Body", new Vector3(0f, 1.3f, 0f), new Vector3(1.8f, 2.6f, 1.4f), armor, true);
-            BodyPart(go.transform, PrimitiveType.Cube, "Cannon", new Vector3(0.55f, 2.85f, 0.3f), new Vector3(0.45f, 0.45f, 1.7f),
-                Mat(new Color(0.12f, 0.12f, 0.14f), 0f, 0.4f), false);
-            BodyPart(go.transform, PrimitiveType.Sphere, "Eye", new Vector3(0f, 2.1f, 0.7f), Vector3.one * 0.45f,
-                Mat(new Color(0.9f, 0.3f, 0.1f), 0.3f), false);
-            var vent = BodyPart(go.transform, PrimitiveType.Cube, "Vent", new Vector3(0f, 1.5f, -0.8f), new Vector3(1.1f, 1f, 0.3f),
-                Mat(new Color(0.35f, 0.2f, 0.08f), 0f, 0.3f), true);
+            // 命中体留在逻辑根下面，不跟着外观走：机身的盒子在根上；散热口是单独的子物体 "Vent"（挂 EliteVent；bot 也按这个名字找它）。
+            // 看得见的方块都在 Visual 下面，位置和命中体一一对上
+            var bodyCol = go.AddComponent<BoxCollider>();
+            bodyCol.center = new Vector3(0f, 1.3f, 0f);
+            bodyCol.size = new Vector3(1.8f, 2.6f, 1.4f);
+            var vent = new GameObject("Vent");
+            vent.transform.SetParent(go.transform, false);
+            vent.transform.localPosition = new Vector3(0f, 1.5f, -0.8f);
+            vent.AddComponent<BoxCollider>().size = new Vector3(1.1f, 1f, 0.3f);
             vent.AddComponent<AI.EliteVent>();
+
+            var rig = go.AddComponent<VisualRig>();
+            var visual = rig.CreateArtRoot(Vector3.zero); // 根就在脚下
+            var armor = Mat(new Color(0.2f, 0.21f, 0.25f), 0f, 0.55f);
+            BodyPart(visual, PrimitiveType.Cube, "Body", new Vector3(0f, 1.3f, 0f), new Vector3(1.8f, 2.6f, 1.4f), armor, false);
+            BodyPart(visual, PrimitiveType.Cube, "Cannon", new Vector3(0.55f, 2.85f, 0.3f), new Vector3(0.45f, 0.45f, 1.7f),
+                Mat(new Color(0.12f, 0.12f, 0.14f), 0f, 0.4f), false);
+            var eye = BodyPart(visual, PrimitiveType.Sphere, "Eye", new Vector3(0f, 2.1f, 0.7f), Vector3.one * 0.45f,
+                Mat(new Color(0.9f, 0.3f, 0.1f), 0.3f), false);
+            var ventPlate = BodyPart(visual, PrimitiveType.Cube, "VentPlate", new Vector3(0f, 1.5f, -0.8f), new Vector3(1.1f, 1f, 0.3f),
+                Mat(new Color(0.35f, 0.2f, 0.08f), 0f, 0.3f), false);
+            rig.AddSignal(VisualIds.Eye, eye.GetComponent<Renderer>());
+            rig.AddSignal(VisualIds.Vent, ventPlate.GetComponent<Renderer>());
+            rig.MarkGreybox();
+            ApplyArt(rig, "elite");
 
             go.AddComponent<UnityEngine.AI.NavMeshAgent>();
             go.AddComponent<Health>();
@@ -808,60 +857,71 @@ namespace FPSGan.Core
             return part;
         }
 
-        /// <summary>无人机占位：压扁的球（机身，带碰撞）+ 十字机臂 + 机腹的眼灯（亮度和颜色由 DroneAI 按状态驱动）。</summary>
+        /// <summary>
+        /// 无人机占位：空的根物体（球形碰撞体，半径 0.55 m）+ 压扁的球（机身）+ 十字机臂 + 机腹的眼灯（亮度和颜色由 DroneAI 按状态驱动）。
+        /// 飞行单位的 Visual 原点在机身中心。
+        /// </summary>
         GameObject CreateDrone(Transform parent, Vector3 position, string name)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            go.name = name;
+            var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.position = position;
-            var scale = new Vector3(1.1f, 0.35f, 1.1f); // 球形碰撞体按最大轴取：半径 0.55 m
-            go.transform.localScale = scale;
-            go.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.22f, 0.27f, 0.36f), 0.05f, 0.5f);
+            // v0.9.4 里根是缩放成 (1.1, 0.35, 1.1) 的球，球形碰撞体按最大轴取：半径 0.5 × 1.1
+            go.AddComponent<SphereCollider>().radius = 0.55f;
 
-            // 子物体的局部尺寸要除掉机身的非等比缩放
+            var rig = go.AddComponent<VisualRig>();
+            var visual = rig.CreateArtRoot(Vector3.zero);
+            var body = BodyPart(visual, PrimitiveType.Sphere, "Body", Vector3.zero, new Vector3(1.1f, 0.35f, 1.1f),
+                Mat(new Color(0.22f, 0.27f, 0.36f), 0.05f, 0.5f), false);
             var armMat = Mat(new Color(0.12f, 0.13f, 0.16f), 0f, 0.4f);
-            DronePart(go.transform, PrimitiveType.Cube, "ArmX", Vector3.zero, new Vector3(1.9f, 0.07f, 0.14f), scale, armMat);
-            DronePart(go.transform, PrimitiveType.Cube, "ArmZ", Vector3.zero, new Vector3(0.14f, 0.07f, 1.9f), scale, armMat);
-            DronePart(go.transform, PrimitiveType.Sphere, "Eye", new Vector3(0f, -0.16f, 0.38f), Vector3.one * 0.3f, scale,
-                Mat(new Color(0.2f, 0.7f, 1f), 0.3f));
+            NoShadow(BodyPart(visual, PrimitiveType.Cube, "ArmX", Vector3.zero, new Vector3(1.9f, 0.07f, 0.14f), armMat, false));
+            NoShadow(BodyPart(visual, PrimitiveType.Cube, "ArmZ", Vector3.zero, new Vector3(0.14f, 0.07f, 1.9f), armMat, false));
+            var eye = NoShadow(BodyPart(visual, PrimitiveType.Sphere, "Eye", new Vector3(0f, -0.16f, 0.38f), Vector3.one * 0.3f,
+                Mat(new Color(0.2f, 0.7f, 1f), 0.3f), false));
+            rig.AddSignal(VisualIds.Eye, eye.GetComponent<Renderer>());
+            rig.AddSignal(VisualIds.Body, body.GetComponent<Renderer>()); // 打中闪白
+            rig.MarkGreybox();
+            ApplyArt(rig, "drone");
 
             go.AddComponent<Health>();
             go.AddComponent<AI.DroneAI>().config = combat;
             return go;
         }
 
-        static void DronePart(Transform parent, PrimitiveType type, string name, Vector3 offset, Vector3 size, Vector3 parentScale, Material mat)
+        static GameObject NoShadow(GameObject part)
         {
-            var part = GameObject.CreatePrimitive(type);
-            part.name = name;
-            part.transform.SetParent(parent, false);
-            part.transform.localPosition = new Vector3(offset.x / parentScale.x, offset.y / parentScale.y, offset.z / parentScale.z);
-            part.transform.localScale = new Vector3(size.x / parentScale.x, size.y / parentScale.y, size.z / parentScale.z);
-            DestroyImmediate(part.GetComponent<Collider>());
-            var r = part.GetComponent<MeshRenderer>();
-            r.sharedMaterial = mat;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            part.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return part;
         }
 
+        /// <summary>
+        /// 狗占位：空的根物体（碰撞体 / NavMeshAgent / Health / DogAI）+ 趴着的胶囊（身体）+ 头（状态灯，亮度和颜色由 DogAI 按状态驱动）。
+        /// 根在碰撞体的中心，离地 DogAI.CenterHeight；Visual 的原点在脚下。
+        /// </summary>
         GameObject CreateDog(Transform parent, Vector3 groundPos, string name)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            go.name = name;
+            float h = AI.DogAI.CenterHeight;
+            var go = new GameObject(name);
             go.transform.SetParent(parent, false);
-            go.transform.position = groundPos + Vector3.up * 0.5f; // 与 DogAI 的 baseOffset 一致
-            go.transform.localScale = new Vector3(0.6f, 0.5f, 1.1f);
-            // v0.10 试玩反馈"颜色稍微深一些"：身体 (0.5, 0.28, 0.28) → 深铁锈色；头的底色也压暗（亮不亮由 DogAI 的状态灯决定）
-            go.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.26f, 0.13f, 0.13f), 0.02f);
+            go.transform.position = groundPos + Vector3.up * h;
+            // v0.9.4 里根是缩放成 (0.6, 0.5, 1.1) 的胶囊：胶囊碰撞体的半径按 x / z 里大的那个取（0.5 × 1.1），高 2 × 0.5 比直径还小，
+            // 实际就是一个半径 0.55 m 的球（自检 bodies 那一行：包围盒 1.10 的立方体）。这里照实际的形状写
+            var col = go.AddComponent<CapsuleCollider>();
+            col.radius = 0.55f;
+            col.height = 1.1f;
 
-            // 头：朝向指示 + 状态灯（亮度和颜色由 DogAI 按状态驱动）
-            var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            head.name = "Head";
-            head.transform.SetParent(go.transform, false);
-            head.transform.localPosition = new Vector3(0f, 0.1f, 0.55f);
-            head.transform.localScale = Vector3.one * 0.45f;
-            DestroyImmediate(head.GetComponent<Collider>());
-            head.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.5f, 0.12f, 0.1f), 0.4f);
+            var rig = go.AddComponent<VisualRig>();
+            var visual = rig.CreateArtRoot(new Vector3(0f, -h, 0f));
+            // v0.10 试玩反馈"颜色稍微深一些"：身体 (0.5, 0.28, 0.28) → 深铁锈色；头的底色也压暗（亮不亮由 DogAI 的状态灯决定）
+            var body = BodyPart(visual, PrimitiveType.Capsule, "Body", new Vector3(0f, h, 0f), new Vector3(0.6f, 0.5f, 1.1f),
+                Mat(new Color(0.26f, 0.13f, 0.13f), 0.02f), false);
+            // 头：朝向指示 + 状态灯。位置和尺寸是原来在缩放过的胶囊里写的 (0, 0.1, 0.55) / 0.45 换算成米的结果
+            var head = BodyPart(visual, PrimitiveType.Sphere, "Head", new Vector3(0f, h + 0.05f, 0.605f), new Vector3(0.27f, 0.225f, 0.495f),
+                Mat(new Color(0.5f, 0.12f, 0.1f), 0.4f), false);
+            rig.AddSignal(VisualIds.Head, head.GetComponent<Renderer>());
+            rig.AddSignal(VisualIds.Body, body.GetComponent<Renderer>()); // 打中闪白
+            rig.MarkGreybox();
+            ApplyArt(rig, "dog");
 
             go.AddComponent<UnityEngine.AI.NavMeshAgent>();
             go.AddComponent<Health>();
@@ -877,17 +937,84 @@ namespace FPSGan.Core
         }
 
         /// <summary>一个带碰撞的静态盒子。center 是盒子中心。</summary>
-        static GameObject Box(Transform parent, string name, Vector3 center, Vector3 size, float yaw, Color color)
+        static GameObject Box(Transform parent, string name, Vector3 center, Vector3 size, float yaw, Color color) =>
+            Solid(parent, name, center, Quaternion.Euler(0f, yaw, 0f), size, color);
+
+        /// <summary>
+        /// 一块实心的灰盒：根物体不缩放，上面只有碰撞体（BoxCollider，尺寸 = size）；看得见的方块是子物体 "Greybox"。
+        /// 这样美术模型可以直接挂在根下面而不被压扁，藏掉 Greybox 也不影响碰撞和 NavMesh（v0.9.5 之前根本身就是一个被缩放的方块）。
+        /// </summary>
+        static GameObject Solid(Transform parent, string name, Vector3 center, Quaternion rotation, Vector3 size, Color color)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = name;
+            var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.position = center;
-            go.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
-            go.transform.localScale = size;
+            go.transform.rotation = rotation;
             go.isStatic = true;
-            go.GetComponent<MeshRenderer>().sharedMaterial = Mat(color, 0f);
+            go.AddComponent<BoxCollider>().size = size;
+
+            var mesh = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            mesh.name = GreyboxName;
+            mesh.transform.SetParent(go.transform, false);
+            mesh.transform.localScale = size;
+            DestroyImmediate(mesh.GetComponent<Collider>());
+            mesh.isStatic = true;
+            mesh.GetComponent<MeshRenderer>().sharedMaterial = Mat(color, 0f);
             return go;
+        }
+
+        const string GreyboxName = "Greybox";
+
+        /// <summary>
+        /// 障碍物的美术（ArtSet 里的 obstacle.种类 / obstacle.种类:标签）：实例化到灰盒的根下面，原点放在盒子的底面中心，然后把灰盒方块藏起来。
+        /// 碰撞体还是那个 BoxCollider。美术 prefab 自己不要带碰撞体：它在 Generated 下面，带了就会被烘进 NavMesh、挡子弹，
+        /// 布局数据（LevelConfig）和实际的碰撞就对不上了。CheckArt.Run 会查。
+        /// </summary>
+        void ApplyObstacleArt(GameObject go, LevelConfig.ObstacleDef o)
+        {
+            if (art == null) return;
+            var entry = art.FindObstacle(o.kind.ToString(), o.label, o.size);
+            if (entry == null) return;
+
+            var holder = new GameObject("Visual").transform;
+            holder.SetParent(go.transform, false);
+            holder.localPosition = new Vector3(0f, -o.size.y * 0.5f, 0f);
+            if (entry.fit == ArtSet.Fit.Stretch && entry.nominalSize.x > 0f && entry.nominalSize.y > 0f && entry.nominalSize.z > 0f)
+                holder.localScale = new Vector3(o.size.x / entry.nominalSize.x, o.size.y / entry.nominalSize.y, o.size.z / entry.nominalSize.z);
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(entry.prefab, holder);
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+
+            var grey = go.transform.Find(GreyboxName);
+            if (grey != null && !entry.keepGreybox) grey.GetComponent<Renderer>().enabled = false;
+        }
+
+        /// <summary>
+        /// 角色 / 机关的美术（ArtSet 里的 dog / drone / …）：实例化到 rig.artRoot 下面。
+        /// prefab 的根上要有 VisualRig（isArt）并且填齐 ArtSet.Required(key) 列的信号灯，否则不用它——读招的信号不能丢。
+        /// 灰盒不删：运行时 VisualRig 发现下面有美术就把灰盒藏起来（keepGreybox 时不藏）。
+        /// </summary>
+        void ApplyArt(VisualRig rig, string key)
+        {
+            if (art == null || rig == null || rig.artRoot == null) return;
+            var entry = art.Find(key);
+            if (entry == null) return;
+
+            var artRig = entry.prefab.GetComponent<VisualRig>();
+            string missing = artRig == null ? "VisualRig" : !artRig.isArt ? "VisualRig.isArt" : null;
+            if (missing == null)
+                foreach (var id in ArtSet.Required(key))
+                    if (artRig.Index(id) < 0) { missing = $"signal '{id}'"; break; }
+            if (missing != null)
+            {
+                Debug.LogWarning($"[SceneBuilder] ArtSet '{key}': {entry.prefab.name} 缺 {missing}，这一项没有换上，仍然用灰盒（跑 AgentScripts/CheckArt.cs 看完整的清单）");
+                return;
+            }
+
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(entry.prefab, rig.artRoot);
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+            if (entry.keepGreybox) rig.greybox = new Renderer[0];
         }
 
         static GameObject Marker(Transform root, string name, Vector3 pos, Color color, float scale)

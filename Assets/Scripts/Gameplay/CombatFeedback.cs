@@ -449,7 +449,16 @@ namespace FPSGan.Gameplay
 
             var c = target as Component;
             if (c == null) return;
-            var r = c.GetComponent<Renderer>(); // 只闪身体；头部灯是状态提示，不能盖掉
+            // 只闪身体（外观接口里的 body）；头部灯是状态提示，不能盖掉。没登记 body 的（枪兵、精英）不闪
+            var rig = c.GetComponent<VisualRig>();
+            int body = rig != null ? rig.Index(VisualIds.Body) : -1;
+            if (body >= 0)
+            {
+                foreach (var part in rig.Renderers(body))
+                    if (part != null) flashRenderers[part] = Time.time + F.hitFlashTime;
+                return;
+            }
+            var r = c.GetComponent<Renderer>();
             if (r != null) flashRenderers[r] = Time.time + F.hitFlashTime;
         }
 

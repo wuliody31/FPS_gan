@@ -44,9 +44,8 @@ namespace FPSGan.Objectives
 
         Transform player;
         Health playerHealth;
-        Renderer lamp;
-        Renderer beam;
-        MaterialPropertyBlock mpb;
+        VisualRig visual;
+        int lamp, beam;
         bool automated;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -61,11 +60,9 @@ namespace FPSGan.Objectives
         void Awake()
         {
             automated = DevFlags.Automated;
-            var lampT = transform.Find("Lamp");
-            if (lampT != null) lamp = lampT.GetComponent<Renderer>();
-            var beamT = transform.Find("Beam");
-            if (beamT != null) beam = beamT.GetComponent<Renderer>();
-            mpb = new MaterialPropertyBlock();
+            visual = VisualRig.Of(this);
+            lamp = visual.Index(VisualIds.Lamp);
+            beam = visual.Index(VisualIds.Beam);
         }
 
         void OnEnable() { if (!All.Contains(this)) All.Add(this); }
@@ -157,17 +154,14 @@ namespace FPSGan.Objectives
         void UpdateLamp()
         {
             // 光柱只在"现在能切"的时候亮：B、C 的位置要切断 A 之后才知道
-            if (beam != null) beam.enabled = !IsCut && !IsLocked;
-            if (lamp == null) return;
+            visual.Show(beam, !IsCut && !IsLocked);
             Color c;
             if (IsCut) c = Color.black;
             else if (IsLocked) c = new Color(0.3f, 0.3f, 0.35f) * 0.5f;
             else if (IsInteracting) c = new Color(1f, 0.6f, 0.1f) * (10f + 8f * Mathf.Sin(Time.time * 25f));
             else if (HasRaisedAlarm) c = new Color(1f, 0.1f, 0.05f) * (7f + 5f * Mathf.Sin(Time.time * 8f));
             else c = new Color(1f, 0.55f, 0.1f) * 9f;
-            lamp.GetPropertyBlock(mpb);
-            mpb.SetColor("_EmissiveColor", c);
-            lamp.SetPropertyBlock(mpb);
+            visual.Set(lamp, c);
         }
 
         // ---------- 测试入口：只推进 / 回退进度，不拉警报 ----------

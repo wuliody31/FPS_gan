@@ -78,8 +78,24 @@ namespace FPSGan.AI
             }
         }
 
-        public EliteState State { get; private set; } = EliteState.Dormant;
-        public EliteAction Action { get; private set; } = EliteAction.None;
+        EliteState state = EliteState.Dormant;
+        EliteAction action = EliteAction.None;
+        public EliteState State
+        {
+            get => state;
+            private set { if (state == value) return; state = value; Pose(); }
+        }
+        public EliteAction Action
+        {
+            get => action;
+            private set { if (action == value) return; action = value; Pose(); }
+        }
+
+        /// <summary>外观的姿态：正在做动作时是动作名（Mortar / ChargeWindup / Charging / …），否则是状态名。美术没带 Animator 时什么都不做。</summary>
+        void Pose()
+        {
+            if (visual != null) visual.Play(action != EliteAction.None ? action.ToString() : state.ToString());
+        }
         public bool IsEngaged => State == EliteState.Active || State == EliteState.Stunned;
         public bool IsEnraged { get; private set; }
         /// <summary>正摆着开炮的架势。</summary>
@@ -122,8 +138,9 @@ namespace FPSGan.AI
 
         NavMeshAgent agent;
         Health health;
-        Renderer eyeRenderer, ventRenderer;
-        MaterialPropertyBlock mpb;
+        VisualRig visual;
+        int eyeLamp, ventLamp;
+        MaterialPropertyBlock mpb; // 冲撞通道那块地面标记用
         GameState subscribedTo;
         LineRenderer laser;
         Transform lane;
@@ -197,10 +214,9 @@ namespace FPSGan.AI
             agent.height = 3.2f;
             agent.baseOffset = 0f;
 
-            var eye = transform.Find("Eye");
-            if (eye != null) eyeRenderer = eye.GetComponent<Renderer>();
-            var vent = transform.Find("Vent");
-            if (vent != null) ventRenderer = vent.GetComponent<Renderer>();
+            visual = VisualRig.Of(this);
+            eyeLamp = visual.Index(VisualIds.Eye);
+            ventLamp = visual.Index(VisualIds.Vent);
             mpb = new MaterialPropertyBlock();
             post = transform.position;
 
@@ -904,10 +920,10 @@ namespace FPSGan.AI
             Report($"[ELITE] {name} killed, loot dropped (charges {Charges}, crashes {Crashes})");
             Died?.Invoke(this);
 
-            // 占位的死亡表现：前倾倒下、灯灭，过一会儿消失
-            transform.rotation *= Quaternion.Euler(75f, 0f, 0f);
-            SetGlow(eyeRenderer, Color.black);
-            SetGlow(ventRenderer, Color.black);
+            // 占位的死亡表现：前倾倒下、灯灭，过一会儿消失。美术带了 Dead 动画的话，姿态归它管
+            if (!visual.Has(nameof(EliteState.Dead))) transform.rotation *= Quaternion.Euler(75f, 0f, 0f);
+            visual.Set(eyeLamp, Color.black);
+            visual.Set(ventLamp, Color.black);
             Destroy(gameObject, 4f);
         }
 
@@ -1043,7 +1059,6 @@ namespace FPSGan.AI
             laser.SetPosition(1, cannonAim);
         }
 
-        static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
         static readonly Color DormantGlow = new Color(0.9f, 0.3f, 0.1f) * 0.4f;
         static readonly Color ActiveGlow = new Color(1f, 0.15f, 0.05f) * 6f;
         static readonly Color StunGlow = new Color(0.1f, 0.8f, 1f);
@@ -1059,18 +1074,11 @@ namespace FPSGan.AI
             else if (Action == EliteAction.ChargeWindup || Action == EliteAction.Charging)
                 eye = ChargeGlow * (30f + 20f * Mathf.Sin(Time.time * 30f)); // 蓄力 / 冲撞：头灯白热
             else eye = IsEnraged ? ActiveGlow * (2f + Mathf.Sin(Time.time * 12f)) : ActiveGlow;
-            SetGlow(eyeRenderer, eye);
+            visual.Set(eyeLamp, eye);
             // 散热口：暴露时亮橙色快闪，这就是"打这里"的信号。闪烁的低谷也要明显是亮的（×10 时看起来和没亮一样）
-            SetGlow(ventRenderer, VentExposed ? VentGlow * (14f + 4f * Mathf.Sin(Time.time * 25f)) : Color.black); // 原来是 40 ± 15：站在它背后 3 m 时整个屏幕一片黄，看不见散热口在哪
+            visual.Set(ventLamp, VentExposed ? VentGlow * (14f + 4f * Mathf.Sin(Time.time * 25f)) : Color.black); // 原来是 40 ± 15：站在它背后 3 m 时整个屏幕一片黄，看不见散热口在哪
         }
 
-        void SetGlow(Renderer r, Color emissive)
-        {
-            if (r == null) return;
-            r.GetPropertyBlock(mpb);
-            mpb.SetColor(EmissiveId, emissive);
-            r.SetPropertyBlock(mpb);
-        }
 
         // ---------- 测试入口 ----------
 
