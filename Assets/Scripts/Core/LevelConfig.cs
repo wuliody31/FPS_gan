@@ -55,11 +55,16 @@ namespace FPSGan.Core
         }
 
         // 新种类只能加在末尾：资产里存的是序号
-        public enum ObstacleKind { Container, Wall, LowCover, Crate, Building, Roof }
+        public enum ObstacleKind { Container, Wall, LowCover, Crate, Building, Roof, Platform, Ramp, Rock }
 
         /// <summary>
         /// 灰盒障碍物：一个盒子。挡子弹、挡视线、挖 NavMesh。
         /// Building = 实心的设备 / 小屋 / 烟囱；Roof = 屋顶板（position.y 抬到墙顶，下面照常能走）。
+        /// 地形（v0.9.4）：Platform = 高台，顶面能走（进 NavMesh），四面是直壁，只能从坡道上去；
+        ///   Ramp = 坡道，size = (宽, 升高, 水平长度)，yaw 0 时朝 +z 往上走，position 是它占地的中心；
+        ///   Rock = 岩石 / 土堆，歪着的实心块，不能走上去。
+        /// 高台和坡道是全图唯一"顶上能站人"的东西：狗、枪兵、队友都能顺着坡道上来。高度别超过 1.5 m（无人机最低飞 4 m，人站上去头顶要留出余量），
+        /// 离精英的岗位 60 m 以上（迫击炮的预警圈画在地面上，人在台子上看不见它），离 relay 20 m 以上（空投的落点在 relay 周围 18 m 内现找）。
         /// 能进人的屋子顶面不要超过 CombatConfig.drone.minAltitude（4 m）：无人机不避障，只靠"飞得比掩体高"。
         /// </summary>
         [Serializable]

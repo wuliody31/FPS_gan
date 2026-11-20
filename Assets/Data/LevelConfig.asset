@@ -131,6 +131,18 @@ MonoBehaviour:
     waypoints:
     - {x: 11, y: 0, z: 52}
     - {x: 11, y: 0, z: 66}
+  - label: WestYard
+    waypoints:
+    - {x: -44, y: 0, z: 6}
+    - {x: -32, y: 0, z: 6}
+  - label: TankFarm
+    waypoints:
+    - {x: -36, y: 0, z: 44}
+    - {x: -36, y: 0, z: 60}
+  - label: Factory
+    waypoints:
+    - {x: 44.5, y: 0, z: 55}
+    - {x: 50.5, y: 0, z: 55}
   dronePatrols:
   - label: YardEastAir
     waypoints:
@@ -148,6 +160,10 @@ MonoBehaviour:
     waypoints:
     - {x: -24, y: 0, z: 24}
     - {x: -24, y: 0, z: 48}
+  - label: WestZoneAir
+    waypoints:
+    - {x: -56, y: 0, z: -26}
+    - {x: -48, y: 0, z: 10}
   gunnerPatrols:
   - label: AYardNorth
     waypoints:
@@ -169,6 +185,14 @@ MonoBehaviour:
     waypoints:
     - {x: -15, y: 0, z: 27}
     - {x: -15, y: 0, z: 34}
+  - label: WestPlatform
+    waypoints:
+    - {x: -49, y: 1.2, z: -28}
+    - {x: -49, y: 1.2, z: -18}
+  - label: EastPlatform
+    waypoints:
+    - {x: 64.5, y: 1.2, z: 9}
+    - {x: 72, y: 1.2, z: 9}
   elitePosts:
   - label: C
     position: {x: 0, y: 0, z: 72}
@@ -743,6 +767,291 @@ MonoBehaviour:
     position: {x: -14, y: 0, z: 12}
     size: {x: 3.2, y: 2.6, z: 3.2}
     yaw: 0
+  - label: WS_W
+    kind: 1
+    position: {x: -46, y: 0, z: -5}
+    size: {x: 0.5, y: 3.2, z: 10}
+    yaw: 0
+  - label: WS_S
+    kind: 1
+    position: {x: -40, y: 0, z: -10}
+    size: {x: 12.5, y: 3.2, z: 0.5}
+    yaw: 0
+  - label: WS_E1
+    kind: 1
+    position: {x: -34, y: 0, z: -8.5}
+    size: {x: 0.5, y: 3.2, z: 3}
+    yaw: 0
+  - label: WS_E2
+    kind: 1
+    position: {x: -34, y: 0, z: -1.75}
+    size: {x: 0.5, y: 3.2, z: 3.5}
+    yaw: 0
+  - label: WS_N1
+    kind: 1
+    position: {x: -44.25, y: 0, z: 0}
+    size: {x: 3.5, y: 3.2, z: 0.5}
+    yaw: 0
+  - label: WS_N2
+    kind: 1
+    position: {x: -36.75, y: 0, z: 0}
+    size: {x: 5.5, y: 3.2, z: 0.5}
+    yaw: 0
+  - label: WS_Roof
+    kind: 5
+    position: {x: -40, y: 3.2, z: -5}
+    size: {x: 13, y: 0.3, z: 11}
+    yaw: 0
+  - label: WS_Machine
+    kind: 4
+    position: {x: -43, y: 0, z: -7}
+    size: {x: 2.5, y: 2, z: 2.5}
+    yaw: 0
+  - label: WS_Low
+    kind: 2
+    position: {x: -38.5, y: 0, z: -3}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: WS_Crate
+    kind: 3
+    position: {x: -36.5, y: 0, z: -8}
+    size: {x: 1.3, y: 1.3, z: 1.3}
+    yaw: 0
+  - label: WS_Chimney
+    kind: 4
+    position: {x: -47.5, y: 0, z: 1.5}
+    size: {x: 1.4, y: 12, z: 1.4}
+    yaw: 0
+  - label: PL_West
+    kind: 6
+    position: {x: -52, y: 0, z: -23}
+    size: {x: 12, y: 1.2, z: 14}
+    yaw: 0
+  - label: PL_WestRampE
+    kind: 7
+    position: {x: -44, y: 0, z: -23}
+    size: {x: 4, y: 1.2, z: 4}
+    yaw: -90
+  - label: PL_WestRampN
+    kind: 7
+    position: {x: -52, y: 0, z: -14}
+    size: {x: 4, y: 1.2, z: 4}
+    yaw: 180
+  - label: PL_WestWallS
+    kind: 2
+    position: {x: -46.4, y: 1.2, z: -27.75}
+    size: {x: 0.6, y: 1, z: 4.5}
+    yaw: 0
+  - label: PL_WestWallN
+    kind: 2
+    position: {x: -46.4, y: 1.2, z: -18.5}
+    size: {x: 0.6, y: 1, z: 5}
+    yaw: 0
+  - label: PL_WestCrate
+    kind: 3
+    position: {x: -54, y: 1.2, z: -26}
+    size: {x: 1.3, y: 1.3, z: 1.3}
+    yaw: 0
+  - label: W_Rock1
+    kind: 8
+    position: {x: -30, y: 0, z: -22}
+    size: {x: 4, y: 2.2, z: 3}
+    yaw: 25
+  - label: W_Rock2
+    kind: 8
+    position: {x: -60, y: 0, z: -6}
+    size: {x: 5, y: 2.6, z: 4}
+    yaw: -15
+  - label: W_Rock3
+    kind: 8
+    position: {x: -33, y: 0, z: 13}
+    size: {x: 3.5, y: 2, z: 3}
+    yaw: 40
+  - label: W_Rock4
+    kind: 8
+    position: {x: -62, y: 0, z: 16}
+    size: {x: 6, y: 3, z: 4}
+    yaw: 10
+  - label: W_Berm
+    kind: 2
+    position: {x: -27, y: 0, z: -14}
+    size: {x: 0.7, y: 1.1, z: 4}
+    yaw: 0
+  - label: TF_Tank1
+    kind: 4
+    position: {x: -42, y: 0, z: 46}
+    size: {x: 4, y: 3.2, z: 4}
+    yaw: 0
+  - label: TF_Tank2
+    kind: 4
+    position: {x: -42, y: 0, z: 53}
+    size: {x: 4, y: 3.2, z: 4}
+    yaw: 0
+  - label: TF_Tank3
+    kind: 4
+    position: {x: -48, y: 0, z: 49.5}
+    size: {x: 4, y: 3.2, z: 4}
+    yaw: 0
+  - label: TF_Pipes
+    kind: 2
+    position: {x: -45, y: 0, z: 57.5}
+    size: {x: 8, y: 1.1, z: 0.6}
+    yaw: 0
+  - label: TF_Rock
+    kind: 8
+    position: {x: -52, y: 0, z: 62}
+    size: {x: 5, y: 2.4, z: 3.5}
+    yaw: -30
+  - label: FH_N
+    kind: 1
+    position: {x: 50, y: 0, z: 58}
+    size: {x: 16.5, y: 3.2, z: 0.5}
+    yaw: 0
+  - label: FH_E
+    kind: 1
+    position: {x: 58, y: 0, z: 51}
+    size: {x: 0.5, y: 3.2, z: 14}
+    yaw: 0
+  - label: FH_S1
+    kind: 1
+    position: {x: 44.5, y: 0, z: 44}
+    size: {x: 5, y: 3.2, z: 0.5}
+    yaw: 0
+  - label: FH_S2
+    kind: 1
+    position: {x: 54, y: 0, z: 44}
+    size: {x: 8, y: 3.2, z: 0.5}
+    yaw: 0
+  - label: FH_W1
+    kind: 1
+    position: {x: 42, y: 0, z: 46.25}
+    size: {x: 0.5, y: 3.2, z: 4.5}
+    yaw: 0
+  - label: FH_W2
+    kind: 1
+    position: {x: 42, y: 0, z: 54.75}
+    size: {x: 0.5, y: 3.2, z: 6.5}
+    yaw: 0
+  - label: FH_Roof
+    kind: 5
+    position: {x: 50, y: 3.2, z: 51}
+    size: {x: 17, y: 0.3, z: 15}
+    yaw: 0
+  - label: FH_Press
+    kind: 4
+    position: {x: 53.5, y: 0, z: 53.5}
+    size: {x: 3, y: 2.2, z: 3}
+    yaw: 0
+  - label: FH_Low1
+    kind: 2
+    position: {x: 46, y: 0, z: 51}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: FH_Low2
+    kind: 2
+    position: {x: 51, y: 0, z: 47.5}
+    size: {x: 3, y: 1.1, z: 0.6}
+    yaw: 0
+  - label: FH_Crate1
+    kind: 3
+    position: {x: 43.5, y: 0, z: 46.5}
+    size: {x: 1.3, y: 1.3, z: 1.3}
+    yaw: 0
+  - label: FH_Crate2
+    kind: 3
+    position: {x: 56, y: 0, z: 46}
+    size: {x: 1.3, y: 1.3, z: 1.3}
+    yaw: 0
+  - label: FH_Stack
+    kind: 4
+    position: {x: 59.5, y: 0, z: 59.5}
+    size: {x: 1.5, y: 15, z: 1.5}
+    yaw: 0
+  - label: PL_East
+    kind: 6
+    position: {x: 68, y: 0, z: 12}
+    size: {x: 12, y: 1.2, z: 12}
+    yaw: 0
+  - label: PL_EastRampW
+    kind: 7
+    position: {x: 60, y: 0, z: 12}
+    size: {x: 4, y: 1.2, z: 4}
+    yaw: 90
+  - label: PL_EastRampN
+    kind: 7
+    position: {x: 70, y: 0, z: 20}
+    size: {x: 4, y: 1.2, z: 4}
+    yaw: 180
+  - label: PL_EastWall
+    kind: 2
+    position: {x: 68, y: 1.2, z: 6.4}
+    size: {x: 8, y: 1, z: 0.6}
+    yaw: 0
+  - label: EB_1
+    kind: 0
+    position: {x: 80, y: 0, z: -6}
+    size: {x: 2.5, y: 2.6, z: 12}
+    yaw: 0
+  - label: EB_2
+    kind: 0
+    position: {x: 86, y: 0, z: 4}
+    size: {x: 2.5, y: 2.6, z: 12}
+    yaw: 90
+  - label: EB_Rock
+    kind: 8
+    position: {x: 90, y: 0, z: -10}
+    size: {x: 5, y: 2.4, z: 4}
+    yaw: 20
+  - label: S_Rock1
+    kind: 8
+    position: {x: 38, y: 0, z: -52}
+    size: {x: 4, y: 2.2, z: 3.5}
+    yaw: -20
+  - label: S_Rock2
+    kind: 8
+    position: {x: 55, y: 0, z: -50}
+    size: {x: 5, y: 2.8, z: 4}
+    yaw: 35
+  - label: DockW_Leg1
+    kind: 4
+    position: {x: -30, y: 0, z: 108}
+    size: {x: 1.2, y: 14, z: 1.2}
+    yaw: 0
+  - label: DockW_Leg2
+    kind: 4
+    position: {x: -30, y: 0, z: 120}
+    size: {x: 1.2, y: 14, z: 1.2}
+    yaw: 0
+  - label: DockW_Beam
+    kind: 5
+    position: {x: -30, y: 14, z: 114}
+    size: {x: 1.6, y: 1.2, z: 16}
+    yaw: 0
+  - label: DockE_Leg1
+    kind: 4
+    position: {x: 30, y: 0, z: 108}
+    size: {x: 1.2, y: 14, z: 1.2}
+    yaw: 0
+  - label: DockE_Leg2
+    kind: 4
+    position: {x: 30, y: 0, z: 120}
+    size: {x: 1.2, y: 14, z: 1.2}
+    yaw: 0
+  - label: DockE_Beam
+    kind: 5
+    position: {x: 30, y: 14, z: 114}
+    size: {x: 1.6, y: 1.2, z: 16}
+    yaw: 0
+  - label: N_Rock1
+    kind: 8
+    position: {x: -52, y: 0, z: 102}
+    size: {x: 5, y: 2.6, z: 4}
+    yaw: 15
+  - label: N_Rock2
+    kind: 8
+    position: {x: 50, y: 0, z: 108}
+    size: {x: 4.5, y: 2.4, z: 3.5}
+    yaw: -25
   lights:
   - label: SpawnWarm
     position: {x: 0, y: 0, z: -80}

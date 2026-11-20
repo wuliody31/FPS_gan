@@ -736,9 +736,9 @@ namespace FPSGan.Core
         public int droneThreat = 3;
         [Tooltip("一名枪兵占几点。远程敌人和无人机同价")]
         public int gunnerThreat = 3;
-        [Tooltip("已察觉的敌人合计威胁点的硬上限（SPEC §6.3）：散兵的 Cap 与它取小，遭遇卡要整张放得下才发。v0.6 是 14，试过 18，定在 16")]
-        public int maxAwareThreat = 16;
-        [Tooltip("精英在场（已启动、还没退场）时，上限乘以这个倍率（SPEC §6.2）：16 × 0.3 ≈ 5 点，同时最多两只狗，或一只狗加一个远程")]
+        [Tooltip("已察觉的敌人合计威胁点的硬上限（SPEC §6.3）：散兵的 Cap 与它取小，遭遇卡要整张放得下才发。v0.6 是 14，试过 18，定在 16；v0.9.4 试玩反馈（\"怪物增加\"）：16 -> 20")]
+        public int maxAwareThreat = 20;
+        [Tooltip("精英在场（已启动、还没退场）时，上限乘以这个倍率（SPEC §6.2）：20 × 0.3 = 6 点，同时最多三只狗，或两个远程")]
         [Range(0f, 1f)] public float eliteCapMultiplier = 0.3f;
         [Tooltip("不在任何小队成员这个距离内刷怪（SPEC §6.4）")]
         public float spawnMinDistance = 15f;
@@ -818,8 +818,8 @@ namespace FPSGan.Core
         public float relaxMax = 40f;
 
         [Header("散兵预算（SPEC §6.3）：Cap = capBase[已切 relay 数] × 状态系数 × 压力系数，再和硬上限取小")]
-        [Tooltip("SPEC v0.4 写的是 6 / 8 / 10 / 12（当时硬上限 14、没有枪兵）。按用户的「数量适中」取小一档：两次遭遇之间身边大约常驻 2 / 3 / 4 只狗的量")]
-        public int[] capBase = { 4, 6, 8, 10 };
+        [Tooltip("SPEC v0.4 写的是 6 / 8 / 10 / 12（当时硬上限 14、没有枪兵）。按用户的「数量适中」取小一档：两次遭遇之间身边大约常驻 2 / 3 / 4 只狗的量。v0.9.4 试玩反馈（\"怪物增加\"）：4 / 6 / 8 / 10 -> 5 / 8 / 10 / 12")]
+        public int[] capBase = { 5, 8, 10, 12 };
         [Tooltip("build-up 的状态系数从这个值线性涨到下一个值")]
         public float buildUpStart = 1.0f;
         public float buildUpEnd = 1.2f;
@@ -852,6 +852,9 @@ namespace FPSGan.Core
             new EncounterCard("air_raid", "空袭", 0, 3, 0),
             new EncounterCard("combined", "合围", 2, 1, 1),
             new EncounterCard("ambush", "暗伏", 4, 0, 0) { blackoutOnly = true, unaware = true },
+            // v0.9.4（"怪物增加"）：两张大卡，12 / 13 点。硬上限 20，场上已察觉的敌人不超过 8 / 7 点时才放得下
+            new EncounterCard("horde", "狗海", 6, 0, 0),
+            new EncounterCard("strike_team", "突击队", 2, 1, 2),
         };
         [Tooltip("本局还没出现过的卡，权重乘这个数")]
         public float unseenBonus = 1.5f;

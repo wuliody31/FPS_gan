@@ -138,17 +138,69 @@ namespace FPSGan.Core
                     case LevelConfig.ObstacleKind.LowCover: c = new Color(0.5f, 0.5f, 0.47f); break;
                     case LevelConfig.ObstacleKind.Building: c = new Color(0.27f, 0.31f, 0.35f); break; // 设备 / 小屋：偏蓝的深灰，和墙分得开
                     case LevelConfig.ObstacleKind.Roof: c = new Color(0.3f, 0.2f, 0.16f); break;       // 屋顶：锈红
+                    case LevelConfig.ObstacleKind.Platform:
+                    case LevelConfig.ObstacleKind.Ramp: c = new Color(0.33f, 0.3f, 0.25f); break;      // 高台 / 坡道：夯土色，和地面、墙都分得开
+                    case LevelConfig.ObstacleKind.Rock: c = new Color(0.25f, 0.24f, 0.22f); break;     // 岩石：深灰褐
                     default: c = new Color(0.45f, 0.34f, 0.2f); break;
                 }
 
                 string label = string.IsNullOrEmpty(o.label) ? i.ToString() : o.label;
-                var go = Box(obstaclesRoot, $"{o.kind}_{label}", o.position + Vector3.up * (o.size.y * 0.5f), o.size, o.yaw, c);
+                string name = $"{o.kind}_{label}";
+
+                // 地形（v0.9.4）：高台和坡道的顶面能走，所以不标"不可行走"——它们是全图唯一会烘出离地 NavMesh 的东西
+                if (o.kind == LevelConfig.ObstacleKind.Platform)
+                {
+                    Box(obstaclesRoot, name, o.position + Vector3.up * (o.size.y * 0.5f), o.size, o.yaw, c);
+                    continue;
+                }
+                if (o.kind == LevelConfig.ObstacleKind.Ramp)
+                {
+                    BuildRamp(obstaclesRoot, name, o, c);
+                    continue;
+                }
+
+                var go = Box(obstaclesRoot, name, o.position + Vector3.up * (o.size.y * 0.5f), o.size, o.yaw, c);
+                if (o.kind == LevelConfig.ObstacleKind.Rock) TiltRock(go, o, i);
 
                 // 整个盒子标成"不可行走"：否则集装箱顶上会烘出一块孤立的 NavMesh
                 var mod = go.AddComponent<NavMeshModifier>();
                 mod.overrideArea = true;
                 mod.area = 1;
             }
+        }
+
+        /// <summary>
+        /// 坡道：一块斜放的厚板，顶面从低端的地面升到高端的 size.y。size = (宽, 升高, 水平长度)；yaw 0 时朝 +z 往上走。
+        /// 板子厚到底面全在地面以下，所以从侧面看是一个实心的楔子；高端多出来的那一截埋在紧挨着的高台里。
+        /// </summary>
+        static void BuildRamp(Transform parent, string name, LevelConfig.ObstacleDef o, Color color)
+        {
+            float rise = Mathf.Max(0.1f, o.size.y), run = Mathf.Max(0.5f, o.size.z);
+            float theta = Mathf.Atan2(rise, run);
+            float thickness = rise / Mathf.Cos(theta) + 0.2f;
+            var yaw = Quaternion.Euler(0f, o.yaw, 0f);
+            // 顶面的中点在（占地中心，升高的一半）；盒子的中心从那里沿顶面的法线往下退半个厚度
+            Vector3 local = new Vector3(0f, rise * 0.5f - Mathf.Cos(theta) * thickness * 0.5f, Mathf.Sin(theta) * thickness * 0.5f);
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.position = new Vector3(o.position.x, o.position.y, o.position.z) + yaw * local;
+            go.transform.rotation = yaw * Quaternion.Euler(-theta * Mathf.Rad2Deg, 0f, 0f);
+            go.transform.localScale = new Vector3(o.size.x, thickness, Mathf.Sqrt(rise * rise + run * run));
+            go.isStatic = true;
+            go.GetComponent<MeshRenderer>().sharedMaterial = Mat(color, 0f);
+        }
+
+        /// <summary>
+        /// 岩石：把盒子歪一点、往地里沉一点，看着不像人造的。歪多少由序号定（重建场景不会变样）。
+        /// 最多歪 9°，而且沉下去之后最矮的那条顶边仍然高于玩家跳得上去的高度——数据里岩石的高度别低于 1.8 m。
+        /// </summary>
+        static void TiltRock(GameObject go, LevelConfig.ObstacleDef o, int index)
+        {
+            float tx = ((index * 37) % 19 - 9), tz = ((index * 53) % 19 - 9);
+            float sink = 0.5f * Mathf.Max(o.size.x, o.size.z) * Mathf.Sin(9f * Mathf.Deg2Rad);
+            go.transform.position += Vector3.down * sink;
+            go.transform.rotation = Quaternion.Euler(tx, o.yaw, tz);
         }
 
         void BuildRelays(Transform root)
@@ -214,6 +266,11 @@ namespace FPSGan.Core
                 var go = Box(cratesRoot, "Supply_" + p.label, p.position + Vector3.up * 0.35f,
                     new Vector3(1.2f, 0.7f, 0.8f), 0f, new Color(0.16f, 0.3f, 0.18f));
                 go.isStatic = false;
+                // 和障碍物一样标成"不可行走"：不然箱顶会烘出一小块孤立的 NavMesh，"离这个箱子最近的 NavMesh 点"就成了箱顶
+                // （v0.9.4 的 CheckLayout 把离地的 NavMesh 查严了才发现；这块孤岛从 M1 起就在）
+                var mod = go.AddComponent<NavMeshModifier>();
+                mod.overrideArea = true;
+                mod.area = 1;
 
                 var lid = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 lid.name = "Lid";

@@ -104,7 +104,7 @@ public static class LevelData
             Light("BCool", 60, -20, true, 20, 240, new Color(0.6f, 0.75f, 1f)),
             Light("CCool", 0, 60, true, 20, 240, new Color(0.6f, 0.75f, 1f)),
             Light("CEmergency", -8, 60, false, 12, 56, new Color(1f, 0.15f, 0.1f)),
-            Light("Exfil", 0, 90, false, 25, 260, new Color(1f, 0.95f, 0.85f)),
+            Light("Exfil", 0, 90, false, 25, 400, new Color(1f, 0.95f, 0.85f)), // v0.10-1 想降到 260，画面工作停着，没生效：等 HANDOFF §3 第 17 条
             // v0.10：两条路上各一盏路灯，四处建筑各一盏
             Light("ABRoad", 40, -16, true, 18, 240, new Color(1f, 0.72f, 0.48f)),
             Light("ACRoad", 2, 32, true, 18, 240, new Color(1f, 0.72f, 0.48f)),
@@ -129,6 +129,10 @@ public static class LevelData
             Route("CSouth", V(-8, 50), V(8, 50)),           // C 区南入口内侧
             // v0.7 试玩反馈"增加怪物数量"：加一条（第一版加了两条，连同别的一起太多，调回"适中"）
             Route("CEast", V(11, 52), V(11, 66)),           // C 区东侧，集装箱内侧
+            // v0.9.4 试玩反馈"怪物增加"：新建筑各一只。都离出生点 70 m 以上，离开场的潜行路线（堆场、A 的西门）25 m 以上
+            Route("WestYard", V(-44, 6), V(-32, 6)),        // 西区车间北门外，东西来回
+            Route("TankFarm", V(-36, 44), V(-36, 60)),      // 西北油罐区东侧，南北来回
+            Route("Factory", V(44.5f, 55), V(50.5f, 55)),   // 东北厂房里，北半边
         };
 
         // 枪兵（v0.7）：一条路线一名，每个 relay 一名。都不在开场的潜行路线上——离出生点最近的那名在 A 院内北侧（77 m 外）
@@ -140,6 +144,9 @@ public static class LevelData
             // v0.9 试玩反馈"枪兵再多一些"：新建筑各有一名守卫。离出生点最近的那名在废墟里（56 m 外，枪兵的视觉距离是 30 m）
             Route("ABRuin", V(29.5f, -32), V(29.5f, -27)),  // A → B 之间的废墟里，南北来回；从北面的缺口看得到 A → B 的路
             Route("Warehouse", V(-15, 27), V(-15, 34)),     // 西仓库东门外，南北来回；往 C 走的人会进它的视野
+            // v0.9.4：两座高台上各一名哨兵（路点的 y = 台面高度）。居高临下，会顺着坡道下来追人
+            Route("WestPlatform", new Vector3(-49, 1.2f, -28), new Vector3(-49, 1.2f, -18)),   // 西高台，离 A 的西门 39 m（它的视觉距离 30 m）
+            Route("EastPlatform", new Vector3(64.5f, 1.2f, 9), new Vector3(72, 1.2f, 9)),      // 东高台，看着 B ↔ C 通道和配电室北门
         };
 
         // 悬停巡逻的无人机：一条路线一架（高度取 CombatConfig.drone.patrolHeight）。
@@ -151,6 +158,7 @@ public static class LevelData
             // v0.9 试玩反馈"无人机再多一些"：两架都离 relay A 40 m 以上（A 的警报不会把它们引过去），离出生点 100 m 左右
             Route("BCAir", V(36, 12), V(50, 28)),           // B ↔ C 通道上空，飞过泵房
             Route("WestAir", V(-24, 24), V(-24, 48)),       // 西仓库上空，A → C 的西侧
+            Route("WestZoneAir", V(-56, -26), V(-48, 10)),  // v0.9.4：西区（高台和车间）上空；离 A 的西门 42 m 以上
         };
 
         // 精英的岗位（SPEC §4.1）：relay C 北侧 12 m，面朝 relay。小队进入 relay C 30 m 内它就启动，
@@ -311,6 +319,86 @@ public static class LevelData
         list.Add(Ob("AB_Tank", B, 43, -7, 3.5f, 2.6f, 3.5f));         // A → B，配电室西北
         list.Add(Ob("AC_Gen", B, 13, 13, 3, 2.4f, 4));                // A → C 主路东侧
         list.Add(Ob("AC_TankW", B, -14, 12, 3.2f, 2.6f, 3.2f));       // A → C 主路西侧
+
+        // ================= v0.9.4：更多建筑 + 地形（试玩反馈"再增加游戏环境建筑，地形增加"）=================
+        const LevelConfig.ObstacleKind PF = LevelConfig.ObstacleKind.Platform; // 高台：顶面能走，只能从坡道上去
+        const LevelConfig.ObstacleKind RP = LevelConfig.ObstacleKind.Ramp;     // 坡道：size = (宽, 升高, 水平长度)，yaw 0 朝 +z 往上
+        const LevelConfig.ObstacleKind RK = LevelConfig.ObstacleKind.Rock;     // 岩石：歪着的实心块，高度别低于 1.8 m
+        // 地形的规矩（LevelConfig.ObstacleKind 的注释里也有）：高台 1.2 m 高；离精英的岗位 (0, 72) 60 m 以上；离 relay 20 m 以上；
+        // 离开场的潜行路线 25 m 以上。所以两座高台都在地图的南半边，一西一东。
+
+        // ---- 西区（A 的西面，原来是一片空地）：车间（带屋顶）+ 西高台 + 岩石 ----
+        // 车间 12 × 10 m：东门对着 A 的西门，北门对着仓库方向
+        list.Add(Ob("WS_W", W, -46, -5, 0.5f, 3.2f, 10));
+        list.Add(Ob("WS_S", W, -40, -10, 12.5f, 3.2f, 0.5f));
+        list.Add(Ob("WS_E1", W, -34, -8.5f, 0.5f, 3.2f, 3));
+        list.Add(Ob("WS_E2", W, -34, -1.75f, 0.5f, 3.2f, 3.5f));      // 东门 z −7..−3.5
+        list.Add(Ob("WS_N1", W, -44.25f, 0, 3.5f, 3.2f, 0.5f));
+        list.Add(Ob("WS_N2", W, -36.75f, 0, 5.5f, 3.2f, 0.5f));       // 北门 x −42.5..−39.5
+        list.Add(ObY("WS_Roof", R, -40, 3.2f, -5, 13, 0.3f, 11));
+        list.Add(Ob("WS_Machine", B, -43, -7, 2.5f, 2, 2.5f));
+        list.Add(Ob("WS_Low", L, -38.5f, -3, 0.6f, 1.1f, 3));
+        list.Add(Ob("WS_Crate", K, -36.5f, -8, 1.3f, 1.3f, 1.3f));
+        list.Add(Ob("WS_Chimney", B, -47.5f, 1.5f, 1.4f, 12, 1.4f));
+        // 西高台 12 × 14 m：东面、北面各一条坡道；东沿有两段胸墙（中间的缺口是坡道），台上一个箱子
+        list.Add(Ob("PL_West", PF, -52, -23, 12, 1.2f, 14));
+        list.Add(Ob("PL_WestRampE", RP, -44, -23, 4, 1.2f, 4, -90));  // 从东边 (−42) 往西上到 (−46)
+        list.Add(Ob("PL_WestRampN", RP, -52, -14, 4, 1.2f, 4, 180));  // 从北边 (−12) 往南上到 (−16)
+        list.Add(ObY("PL_WestWallS", L, -46.4f, 1.2f, -27.75f, 0.6f, 1, 4.5f));
+        list.Add(ObY("PL_WestWallN", L, -46.4f, 1.2f, -18.5f, 0.6f, 1, 5));
+        list.Add(ObY("PL_WestCrate", K, -54, 1.2f, -26, 1.3f, 1.3f, 1.3f));
+        list.Add(Ob("W_Rock1", RK, -30, -22, 4, 2.2f, 3, 25));
+        list.Add(Ob("W_Rock2", RK, -60, -6, 5, 2.6f, 4, -15));
+        list.Add(Ob("W_Rock3", RK, -33, 13, 3.5f, 2, 3, 40));
+        list.Add(Ob("W_Rock4", RK, -62, 16, 6, 3, 4, 10));
+        list.Add(Ob("W_Berm", L, -27, -14, 0.7f, 1.1f, 4));           // A 西门外的一段矮土堤
+
+        // ---- 西北油罐区（A → C 的西侧，仓库再往北）：三个储罐 + 一段管架，都低于 4 m ----
+        list.Add(Ob("TF_Tank1", B, -42, 46, 4, 3.2f, 4));
+        list.Add(Ob("TF_Tank2", B, -42, 53, 4, 3.2f, 4));
+        list.Add(Ob("TF_Tank3", B, -48, 49.5f, 4, 3.2f, 4));
+        list.Add(Ob("TF_Pipes", L, -45, 57.5f, 8, 1.1f, 0.6f));
+        list.Add(Ob("TF_Rock", RK, -52, 62, 5, 2.4f, 3.5f, -30));
+
+        // ---- 东北厂房（C 区东面、泵房北面，带屋顶）：16 × 14 m，南门、西门；离精英的岗位 47 m（它的感知距离 45 m）----
+        list.Add(Ob("FH_N", W, 50, 58, 16.5f, 3.2f, 0.5f));
+        list.Add(Ob("FH_E", W, 58, 51, 0.5f, 3.2f, 14));
+        list.Add(Ob("FH_S1", W, 44.5f, 44, 5, 3.2f, 0.5f));
+        list.Add(Ob("FH_S2", W, 54, 44, 8, 3.2f, 0.5f));              // 南门 x 47..50
+        list.Add(Ob("FH_W1", W, 42, 46.25f, 0.5f, 3.2f, 4.5f));
+        list.Add(Ob("FH_W2", W, 42, 54.75f, 0.5f, 3.2f, 6.5f));       // 西门 z 48.5..51.5
+        list.Add(ObY("FH_Roof", R, 50, 3.2f, 51, 17, 0.3f, 15));
+        list.Add(Ob("FH_Press", B, 53.5f, 53.5f, 3, 2.2f, 3));
+        list.Add(Ob("FH_Low1", L, 46, 51, 0.6f, 1.1f, 3));
+        list.Add(Ob("FH_Low2", L, 51, 47.5f, 3, 1.1f, 0.6f));
+        list.Add(Ob("FH_Crate1", K, 43.5f, 46.5f, 1.3f, 1.3f, 1.3f));
+        list.Add(Ob("FH_Crate2", K, 56, 46, 1.3f, 1.3f, 1.3f));
+        list.Add(Ob("FH_Stack", B, 59.5f, 59.5f, 1.5f, 15, 1.5f));
+
+        // ---- 东高台（泵房南面、配电室北面）12 × 12 m：西面、北面各一条坡道，南沿一段胸墙 ----
+        list.Add(Ob("PL_East", PF, 68, 12, 12, 1.2f, 12));
+        list.Add(Ob("PL_EastRampW", RP, 60, 12, 4, 1.2f, 4, 90));     // 从西边 (58) 往东上到 (62)
+        list.Add(Ob("PL_EastRampN", RP, 70, 20, 4, 1.2f, 4, 180));    // 从北边 (22) 往南上到 (18)
+        list.Add(ObY("PL_EastWall", L, 68, 1.2f, 6.4f, 8, 1, 0.6f));
+
+        // ---- 配电室东面：两个集装箱和一块岩石（原来是空的）----
+        list.Add(Ob("EB_1", C, 80, -6, 2.5f, 2.6f, 12));
+        list.Add(Ob("EB_2", C, 86, 4, 2.5f, 2.6f, 12, 90));
+        list.Add(Ob("EB_Rock", RK, 90, -10, 5, 2.4f, 4, 20));
+
+        // ---- 堆场东南（出生点东面的空地）：两块岩石 ----
+        list.Add(Ob("S_Rock1", RK, 38, -52, 4, 2.2f, 3.5f, -20));
+        list.Add(Ob("S_Rock2", RK, 55, -50, 5, 2.8f, 4, 35));
+
+        // ---- 码头（撤离点两侧）：两台龙门吊（细腿 + 14 m 高的横梁，无人机从梁下面过）和两块岩石 ----
+        list.Add(Ob("DockW_Leg1", B, -30, 108, 1.2f, 14, 1.2f));
+        list.Add(Ob("DockW_Leg2", B, -30, 120, 1.2f, 14, 1.2f));
+        list.Add(ObY("DockW_Beam", R, -30, 14, 114, 1.6f, 1.2f, 16));
+        list.Add(Ob("DockE_Leg1", B, 30, 108, 1.2f, 14, 1.2f));
+        list.Add(Ob("DockE_Leg2", B, 30, 120, 1.2f, 14, 1.2f));
+        list.Add(ObY("DockE_Beam", R, 30, 14, 114, 1.6f, 1.2f, 16));
+        list.Add(Ob("N_Rock1", RK, -52, 102, 5, 2.6f, 4, 15));
+        list.Add(Ob("N_Rock2", RK, 50, 108, 4.5f, 2.4f, 3.5f, -25));
 
         return list.ToArray();
     }

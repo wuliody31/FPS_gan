@@ -362,7 +362,7 @@ MonoBehaviour:
     dogThreat: 2
     droneThreat: 3
     gunnerThreat: 3
-    maxAwareThreat: 16
+    maxAwareThreat: 20
     eliteCapMultiplier: 0.3
     spawnMinDistance: 15
     spawnMaxDistanceFromRelay: 60
@@ -385,7 +385,7 @@ MonoBehaviour:
     relaxMin: 20
     relaxExitBelowP: 0.5
     relaxMax: 40
-    capBase: 0400000006000000080000000a000000
+    capBase: 05000000080000000a0000000c000000
     buildUpStart: 1
     buildUpEnd: 1.2
     peakFactor: 0.4
@@ -465,6 +465,20 @@ MonoBehaviour:
       dogs: 2
       drones: 1
       gunners: 1
+      blackoutOnly: 0
+      unaware: 0
+    - id: horde
+      title: "\u72D7\u6D77"
+      dogs: 6
+      drones: 0
+      gunners: 0
+      blackoutOnly: 0
+      unaware: 0
+    - id: strike_team
+      title: "\u7A81\u51FB\u961F"
+      dogs: 2
+      drones: 1
+      gunners: 2
       blackoutOnly: 0
       unaware: 0
     unseenBonus: 1.5
