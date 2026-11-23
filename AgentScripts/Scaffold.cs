@@ -105,11 +105,12 @@ public static class LevelData
             Fixture(Light("AWarm", -9.55f, -11.6f, true, 28, 800, Sodium), LevelConfig.LightFixture.Pole, 100f, shadows: true),
             // 应急灯：断电后还亮。原来是红色，和敌人的威胁信号撞色（ART_BIBLE §3），改成琥珀色的警示灯
             Fixture(Light("AEmergency", 9.72f, -8.6f, false, 9, 30, Amber), LevelConfig.LightFixture.Beacon, 270f),
-            Fixture(Light("AGate", -4.4f, -20.28f, true, 14, 160, Sodium), LevelConfig.LightFixture.Wall, 180f),
-            Fixture(Light("ANorth", 3.2f, 0.28f, true, 14, 140, Sodium), LevelConfig.LightFixture.Wall, 0f),
-            Light("BCool", 60, -20, true, 20, 240, new Color(0.6f, 0.75f, 1f)),
-            Light("CCool", 0, 60, true, 20, 240, new Color(0.6f, 0.75f, 1f)),
-            Light("CEmergency", -8, 60, false, 12, 56, new Color(1f, 0.15f, 0.1f)),
+            // 壁灯也投影（缓存的）：不投影的话它的光会穿过自己挂的那面墙，照到墙另一侧的地上
+            Fixture(Light("AGate", -4.4f, -20.28f, true, 14, 160, Sodium), LevelConfig.LightFixture.Wall, 180f, shadows: true),
+            Fixture(Light("ANorth", 3.2f, 0.28f, true, 14, 140, Sodium), LevelConfig.LightFixture.Wall, 0f, shadows: true),
+            Light("BCool", 60, -20, true, 20, 240, Fluorescent), // 冷光是荧光灯的冷白偏绿，不是蓝（ART_BIBLE §3）
+            Light("CCool", 0, 60, true, 20, 240, Fluorescent),
+            Light("CEmergency", -8, 60, false, 12, 56, Amber), // 原来是红色，和敌人的威胁信号撞色
             Light("Exfil", 0, 90, false, 25, 400, new Color(1f, 0.95f, 0.85f)), // v0.10-1 想降到 260，画面工作停着，没生效：等 HANDOFF §3 第 17 条
             // v0.10：两条路上各一盏路灯，四处建筑各一盏
             Light("ABRoad", 40, -16, true, 18, 240, new Color(1f, 0.72f, 0.48f)),
@@ -117,7 +118,7 @@ public static class LevelData
             Light("WarehouseIn", -24, 30, true, 12, 180, new Color(1f, 0.68f, 0.4f), 2.8f),
             Light("PumpIn", 52.5f, 19.5f, true, 10, 140, new Color(1f, 0.68f, 0.4f), 2.8f),
             Light("RuinIn", 31, -29.5f, true, 10, 120, new Color(1f, 0.6f, 0.35f), 2.6f),
-            Light("Substation", 26, 45, true, 14, 200, new Color(0.55f, 0.8f, 1f)),
+            Light("Substation", 26, 45, true, 14, 200, Fluorescent),
         };
 
         // 开场巡逻（SPEC §4.1 步骤 0）：一条路线一只狗，出生在第一个点、面朝第二个点。

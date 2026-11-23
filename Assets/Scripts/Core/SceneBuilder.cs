@@ -149,10 +149,19 @@ namespace FPSGan.Core
             var bounds = new GameObject("Bounds").transform;
             bounds.SetParent(root, false);
             var wallColor = new Color(0.16f, 0.17f, 0.19f);
-            Box(bounds, "North", new Vector3(0f, 2f, half.y), new Vector3(config.groundSize.x, 4f, 1f), 0f, wallColor);
-            Box(bounds, "South", new Vector3(0f, 2f, -half.y), new Vector3(config.groundSize.x, 4f, 1f), 0f, wallColor);
-            Box(bounds, "East", new Vector3(half.x, 2f, 0f), new Vector3(1f, 4f, config.groundSize.y), 0f, wallColor);
-            Box(bounds, "West", new Vector3(-half.x, 2f, 0f), new Vector3(1f, 4f, config.groundSize.y), 0f, wallColor);
+            // 边界墙也能换外观：ArtSet 里的 obstacle.Wall:Boundary_*（一段一段沿边排）
+            var sides = new (string name, Vector3 center, Vector3 size)[]
+            {
+                ("North", new Vector3(0f, 2f, half.y), new Vector3(config.groundSize.x, 4f, 1f)),
+                ("South", new Vector3(0f, 2f, -half.y), new Vector3(config.groundSize.x, 4f, 1f)),
+                ("East", new Vector3(half.x, 2f, 0f), new Vector3(1f, 4f, config.groundSize.y)),
+                ("West", new Vector3(-half.x, 2f, 0f), new Vector3(1f, 4f, config.groundSize.y)),
+            };
+            for (int i = 0; i < sides.Length; i++)
+            {
+                var wall = Box(bounds, sides[i].name, sides[i].center, sides[i].size, 0f, wallColor);
+                ApplyObstacleArt(wall, new LevelConfig.ObstacleDef { kind = LevelConfig.ObstacleKind.Wall, label = "Boundary_" + sides[i].name, size = sides[i].size }, i);
+            }
         }
 
         void BuildObstacles(Transform root)
@@ -193,7 +202,9 @@ namespace FPSGan.Core
                 }
                 if (o.kind == LevelConfig.ObstacleKind.Ramp)
                 {
-                    BuildRamp(obstaclesRoot, name, o, c); // 坡道是斜放的厚板，先不接美术：等有了地形的模型再定怎么对位
+                    // 坡道是一块斜放的厚板：外观按这块板自己的尺寸（宽 × 厚 × 斜长）来配
+                    var ramp = BuildRamp(obstaclesRoot, name, o, c);
+                    ApplyObstacleArt(ramp, new LevelConfig.ObstacleDef { kind = o.kind, label = o.label, size = ramp.GetComponent<BoxCollider>().size }, i);
                     continue;
                 }
 
@@ -212,7 +223,7 @@ namespace FPSGan.Core
         /// 坡道：一块斜放的厚板，顶面从低端的地面升到高端的 size.y。size = (宽, 升高, 水平长度)；yaw 0 时朝 +z 往上走。
         /// 板子厚到底面全在地面以下，所以从侧面看是一个实心的楔子；高端多出来的那一截埋在紧挨着的高台里。
         /// </summary>
-        static void BuildRamp(Transform parent, string name, LevelConfig.ObstacleDef o, Color color)
+        static GameObject BuildRamp(Transform parent, string name, LevelConfig.ObstacleDef o, Color color)
         {
             float rise = Mathf.Max(0.1f, o.size.y), run = Mathf.Max(0.5f, o.size.z);
             float theta = Mathf.Atan2(rise, run);
@@ -220,7 +231,7 @@ namespace FPSGan.Core
             var yaw = Quaternion.Euler(0f, o.yaw, 0f);
             // 顶面的中点在（占地中心，升高的一半）；盒子的中心从那里沿顶面的法线往下退半个厚度
             Vector3 local = new Vector3(0f, rise * 0.5f - Mathf.Cos(theta) * thickness * 0.5f, Mathf.Sin(theta) * thickness * 0.5f);
-            Solid(parent, name, new Vector3(o.position.x, o.position.y, o.position.z) + yaw * local,
+            return Solid(parent, name, new Vector3(o.position.x, o.position.y, o.position.z) + yaw * local,
                 yaw * Quaternion.Euler(-theta * Mathf.Rad2Deg, 0f, 0f),
                 new Vector3(o.size.x, thickness, Mathf.Sqrt(rise * rise + run * run)), color);
         }
@@ -279,7 +290,7 @@ namespace FPSGan.Core
                 beam.transform.localScale = new Vector3(0.14f, 13f, 0.14f);
                 DestroyImmediate(beam.GetComponent<Collider>());
                 var beamRenderer = beam.GetComponent<MeshRenderer>();
-                beamRenderer.sharedMaterial = Mat(RelayColor, 0.5f);
+                beamRenderer.sharedMaterial = Mat(RelayColor, 0.24f); // 原来是 0.5：太亮，被冲成了白色，看不出是橙色
                 beamRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
                 // 外观接口：顶灯和光柱是信号灯。底座和塔身带碰撞（挡人、在 NavMesh 上挖洞），所以留在根下面；美术挂在 Visual 下，原点在地面
@@ -449,7 +460,7 @@ namespace FPSGan.Core
                     var hd = lampGo.GetComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>();
                     hd.shadowUpdateMode = UnityEngine.Rendering.HighDefinition.ShadowUpdateMode.OnEnable;
                     hd.alwaysDrawDynamicShadows = true;
-                    hd.SetShadowResolution(1024);
+                    hd.SetShadowResolution(def.fixture == LevelConfig.LightFixture.Pole ? 1024 : 512);
                 }
                 if (def.blackoutable) powered.Add(light);
 

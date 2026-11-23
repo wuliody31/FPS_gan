@@ -1,0 +1,31 @@
+# 证据包：A 区样板角（2026-11-23）
+截图：before_*.png = 改之前的灰盒（v0.9.5，提交 f0c6e63）；after_*.png = 改之后（提交 7ef5215）。同一组固定机位（AgentScripts/ArtShots.cs），1920x1080，编辑模式渲染（没有 HUD、手电，敌人的状态灯是材质的默认值）。
+a1..a5_*.png、l1_*.png 是中间过程，不用看。
+
+## 帧率（打包后的程序，1920x1080 窗口，HDRP Performant 档，AMD Radeon 780M 核显，bot 自动打完一局 215 s，每 5 s 采一次）
+min=113.8 p10=116.8 median=119.2 max=120.0 samples=41
+（120 是垂直同步的上限。改之前的灰盒：min 117 / median 120。）
+bot 结果：[215.1s] [RESULT] WIN grade S (10/10) matesAlive=2/2 timesDowned=0 eliteKilled=True time=215 s
+
+## 场景统计（ArtShots 的 metrics_after.txt：视锥里的上限，不算遮挡和 LOD）
+scene=Bootstrap renderers=638 lights=17 (shadowed=2) sceneTris=3106230 materials=60
+shot | objects in frustum | tris in frustum (upper bound, LOD0) | lights within range of the eye
+01_spawn | 616 | 3021767 | 2
+02_yard | 463 | 2195299 | 8
+03_a_south | 393 | 1807140 | 9
+04_a_inside | 312 | 1477859 | 9
+05_a_cover | 191 | 1073190 | 11
+06_a_west | 415 | 1842012 | 5
+07_a_north | 233 | 1184502 | 12
+08_a_east_road | 232 | 1185894 | 11
+09_overview | 467 | 2167357 | 6
+10_yard_cont | 101 | 454038 | 8
+
+## 检查
+CheckArt.Run: entries=44 errors=0（warns 都是"脚本生成的件没有 LOD"，它们每件不到 9000 面）
+CheckLayout.Run: offMesh=0 unreachable=0 navMeshVertsOnOtherObstacles=0；NavMesh.asset 和改之前逐字节相同（碰撞和寻路没动）
+整套自检（编辑器里）：101 行，探针和顺序与改之前相同，0 error；身体尺寸（bodies 一行）不变
+许可台账：Assets/Art/LICENSES.md（全部是 Poly Haven CC0；生成的件和烘的贴图是本工程脚本做的）
+
+## 已知还没做的（不在这一步的范围里）
+敌人（狗 / 无人机 / 枪兵 / 精英）、队友、第一人称枪和手还是灰盒；A 区以外的建筑、屋顶、高台、岩石、地图边界还是灰盒。

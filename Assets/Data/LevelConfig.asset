@@ -1102,7 +1102,7 @@ MonoBehaviour:
     height: 0
     fixture: 2
     yaw: 180
-    shadows: 0
+    shadows: 1
   - label: ANorth
     position: {x: 3.2, y: 0, z: 0.28}
     blackoutable: 1
@@ -1112,13 +1112,13 @@ MonoBehaviour:
     height: 0
     fixture: 2
     yaw: 0
-    shadows: 0
+    shadows: 1
   - label: BCool
     position: {x: 60, y: 0, z: -20}
     blackoutable: 1
     range: 20
     intensity: 240
-    color: {r: 0.6, g: 0.75, b: 1, a: 1}
+    color: {r: 0.78, g: 0.92, b: 0.86, a: 1}
     height: 0
     fixture: 0
     yaw: 0
@@ -1128,7 +1128,7 @@ MonoBehaviour:
     blackoutable: 1
     range: 20
     intensity: 240
-    color: {r: 0.6, g: 0.75, b: 1, a: 1}
+    color: {r: 0.78, g: 0.92, b: 0.86, a: 1}
     height: 0
     fixture: 0
     yaw: 0
@@ -1138,7 +1138,7 @@ MonoBehaviour:
     blackoutable: 0
     range: 12
     intensity: 56
-    color: {r: 1, g: 0.15, b: 0.1, a: 1}
+    color: {r: 1, g: 0.5, b: 0.1, a: 1}
     height: 0
     fixture: 0
     yaw: 0
@@ -1208,7 +1208,7 @@ MonoBehaviour:
     blackoutable: 1
     range: 14
     intensity: 200
-    color: {r: 0.55, g: 0.8, b: 1, a: 1}
+    color: {r: 0.78, g: 0.92, b: 0.86, a: 1}
     height: 0
     fixture: 0
     yaw: 0

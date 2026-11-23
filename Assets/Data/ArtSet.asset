@@ -69,7 +69,12 @@ MonoBehaviour:
     fit: 0
     keepGreybox: 0
   - key: obstacle.Container
-    prefab: {fileID: 5435147586625249615, guid: 942b85f5046df7b42a94df692b0b0b0b, type: 3}
+    prefab: {fileID: 1069301558703505832, guid: cda5d9beacc3e6b4f9aa622b6d6eee50, type: 3}
+    nominalSize: {x: 2.5, y: 2.6, z: 12}
+    fit: 0
+    keepGreybox: 0
+  - key: obstacle.Container
+    prefab: {fileID: 7551994869487360631, guid: 6a9ad3afb3d10884283d267fbd90cef4, type: 3}
     nominalSize: {x: 2.5, y: 2.6, z: 12}
     fit: 0
     keepGreybox: 0
@@ -79,7 +84,12 @@ MonoBehaviour:
     fit: 0
     keepGreybox: 0
   - key: obstacle.Container
-    prefab: {fileID: 2259978574099061864, guid: 96581c9e796911d4bad1c37d4d07572e, type: 3}
+    prefab: {fileID: 4191741871966457726, guid: d6dc8c67011748646ab9fb0a06c54c0b, type: 3}
+    nominalSize: {x: 2.5, y: 2.6, z: 12}
+    fit: 0
+    keepGreybox: 0
+  - key: obstacle.Container
+    prefab: {fileID: 7202653667767821419, guid: f45ab5485c38c6845ba2426f8fedfec0, type: 3}
     nominalSize: {x: 2.5, y: 2.6, z: 12}
     fit: 0
     keepGreybox: 0
@@ -89,7 +99,12 @@ MonoBehaviour:
     fit: 0
     keepGreybox: 0
   - key: obstacle.Container
-    prefab: {fileID: 4398536483913271726, guid: 741e75e3e2f81d64c9f9d07466e9ff26, type: 3}
+    prefab: {fileID: 766834483094500569, guid: 968dc7380521a9443961d55315765adb, type: 3}
+    nominalSize: {x: 2.5, y: 2.6, z: 12}
+    fit: 0
+    keepGreybox: 0
+  - key: obstacle.Container
+    prefab: {fileID: 4048225550949226629, guid: a38d5dad0f40b164ab67fffabd743579, type: 3}
     nominalSize: {x: 2.5, y: 2.6, z: 12}
     fit: 0
     keepGreybox: 0
@@ -99,7 +114,12 @@ MonoBehaviour:
     fit: 0
     keepGreybox: 0
   - key: obstacle.Container
-    prefab: {fileID: 549705070607851497, guid: 8dd2b532bb58c2f4b85d63b3a94483c5, type: 3}
+    prefab: {fileID: 4890821834754220979, guid: 9278e0f7fa463334cad2d0e5aa71763c, type: 3}
+    nominalSize: {x: 2.5, y: 2.6, z: 12}
+    fit: 0
+    keepGreybox: 0
+  - key: obstacle.Container
+    prefab: {fileID: 8596678289004026880, guid: 0164fd54678eafa4bb423d2da6ea0cbc, type: 3}
     nominalSize: {x: 2.5, y: 2.6, z: 12}
     fit: 0
     keepGreybox: 0
@@ -109,7 +129,12 @@ MonoBehaviour:
     fit: 0
     keepGreybox: 0
   - key: obstacle.Container
-    prefab: {fileID: 1214441684314720253, guid: a5346b06a3a6cb947ad6b15f23a93dce, type: 3}
+    prefab: {fileID: 7293914659179757716, guid: ef637005120af6b469cb217f0a2510ec, type: 3}
+    nominalSize: {x: 2.5, y: 2.6, z: 6}
+    fit: 0
+    keepGreybox: 0
+  - key: obstacle.Container
+    prefab: {fileID: 470177322237771495, guid: a53bd587864845c41abfe090eb03797b, type: 3}
     nominalSize: {x: 2.5, y: 2.6, z: 6}
     fit: 0
     keepGreybox: 0
@@ -119,7 +144,12 @@ MonoBehaviour:
     fit: 0
     keepGreybox: 0
   - key: obstacle.Container
-    prefab: {fileID: 2095837335377923606, guid: 69069d7f34b6c4345946ebe6eefdf00c, type: 3}
+    prefab: {fileID: 3249495122566890885, guid: 5914b93e81caf544c94e440ecaec06e6, type: 3}
+    nominalSize: {x: 2.5, y: 2.6, z: 6}
+    fit: 0
+    keepGreybox: 0
+  - key: obstacle.Container
+    prefab: {fileID: 7441271121467422121, guid: b7c9b97f219bbce40a14d4f439fe1678, type: 3}
     nominalSize: {x: 2.5, y: 2.6, z: 6}
     fit: 0
     keepGreybox: 0
@@ -129,7 +159,12 @@ MonoBehaviour:
     fit: 0
     keepGreybox: 0
   - key: obstacle.Container
-    prefab: {fileID: 5815193565018794649, guid: ae78b39e73157e34a9f571063a7df216, type: 3}
+    prefab: {fileID: 2943414469080448967, guid: 5a94ad37b7bb1064fa1e2dc00924e9db, type: 3}
+    nominalSize: {x: 2.5, y: 2.6, z: 6}
+    fit: 0
+    keepGreybox: 0
+  - key: obstacle.Container
+    prefab: {fileID: 2130434285702666609, guid: be39d3dcccb934049816222a3e007b58, type: 3}
     nominalSize: {x: 2.5, y: 2.6, z: 6}
     fit: 0
     keepGreybox: 0
@@ -139,7 +174,12 @@ MonoBehaviour:
     fit: 0
     keepGreybox: 0
   - key: obstacle.Container
-    prefab: {fileID: 6425079232606768888, guid: 3933887c9ca07974ba3bddb3dab73b5e, type: 3}
+    prefab: {fileID: 5745178366550389518, guid: 294ec9f3c7e359c4cbd8803264edad0a, type: 3}
+    nominalSize: {x: 2.5, y: 2.6, z: 6}
+    fit: 0
+    keepGreybox: 0
+  - key: obstacle.Container
+    prefab: {fileID: 579701971390241105, guid: 508772a6e05f6ea40b24afd483987dbb, type: 3}
     nominalSize: {x: 2.5, y: 2.6, z: 6}
     fit: 0
     keepGreybox: 0
@@ -228,8 +268,143 @@ MonoBehaviour:
     nominalSize: {x: 3, y: 2.4, z: 4}
     fit: 0
     keepGreybox: 0
+  - key: obstacle.Building:WH_Chimney
+    prefab: {fileID: 823312570511083879, guid: 2897dca21b3baef4cad9cfaa95fec3d3, type: 3}
+    nominalSize: {x: 1.5, y: 13, z: 1.5}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:PH_Chimney
+    prefab: {fileID: 823312570511083879, guid: 2897dca21b3baef4cad9cfaa95fec3d3, type: 3}
+    nominalSize: {x: 1.5, y: 13, z: 1.5}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:WS_Chimney
+    prefab: {fileID: 823312570511083879, guid: 2897dca21b3baef4cad9cfaa95fec3d3, type: 3}
+    nominalSize: {x: 1.5, y: 13, z: 1.5}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:FH_Stack
+    prefab: {fileID: 823312570511083879, guid: 2897dca21b3baef4cad9cfaa95fec3d3, type: 3}
+    nominalSize: {x: 1.5, y: 13, z: 1.5}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:ABR_Pylon
+    prefab: {fileID: 4422633127399633840, guid: 10ddd18166baf544588c0a7948df6641, type: 3}
+    nominalSize: {x: 1.2, y: 13, z: 1.2}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:SUB_Pylon
+    prefab: {fileID: 4422633127399633840, guid: 10ddd18166baf544588c0a7948df6641, type: 3}
+    nominalSize: {x: 1.2, y: 13, z: 1.2}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:DockW_Leg1
+    prefab: {fileID: 7497039086936630366, guid: 8a9a5e58d7c23624e929d33875d0a00e, type: 3}
+    nominalSize: {x: 1.2, y: 14, z: 1.2}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:DockW_Leg2
+    prefab: {fileID: 7497039086936630366, guid: 8a9a5e58d7c23624e929d33875d0a00e, type: 3}
+    nominalSize: {x: 1.2, y: 14, z: 1.2}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:DockE_Leg1
+    prefab: {fileID: 7497039086936630366, guid: 8a9a5e58d7c23624e929d33875d0a00e, type: 3}
+    nominalSize: {x: 1.2, y: 14, z: 1.2}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:DockE_Leg2
+    prefab: {fileID: 7497039086936630366, guid: 8a9a5e58d7c23624e929d33875d0a00e, type: 3}
+    nominalSize: {x: 1.2, y: 14, z: 1.2}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Roof:DockW_Beam
+    prefab: {fileID: 6124706291050169955, guid: ae473c84890ed7643b8343a78f70b30c, type: 3}
+    nominalSize: {x: 1.6, y: 1.2, z: 16}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Roof:DockE_Beam
+    prefab: {fileID: 6124706291050169955, guid: ae473c84890ed7643b8343a78f70b30c, type: 3}
+    nominalSize: {x: 1.6, y: 1.2, z: 16}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:PH_Machine
+    prefab: {fileID: 5080996334459025980, guid: 2b61ee712c5ef8a49995a9ea35e129ae, type: 3}
+    nominalSize: {x: 2.5, y: 2, z: 2.5}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:WS_Machine
+    prefab: {fileID: 5080996334459025980, guid: 2b61ee712c5ef8a49995a9ea35e129ae, type: 3}
+    nominalSize: {x: 2.5, y: 2, z: 2.5}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:FH_Press
+    prefab: {fileID: 5080996334459025980, guid: 2b61ee712c5ef8a49995a9ea35e129ae, type: 3}
+    nominalSize: {x: 2.5, y: 2, z: 2.5}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:SUB_Block1
+    prefab: {fileID: 4260896247689210061, guid: f405cf29838e0bd4590dd615899363df, type: 3}
+    nominalSize: {x: 2.5, y: 2.2, z: 2.5}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:SUB_Block2
+    prefab: {fileID: 4260896247689210061, guid: f405cf29838e0bd4590dd615899363df, type: 3}
+    nominalSize: {x: 2.5, y: 2.2, z: 2.5}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:SP_ShedW
+    prefab: {fileID: 9066190246081703604, guid: ccc3b4a26ba7d134a9def988a4cd2067, type: 3}
+    nominalSize: {x: 4, y: 3, z: 5}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:SP_ShedE
+    prefab: {fileID: 9066190246081703604, guid: ccc3b4a26ba7d134a9def988a4cd2067, type: 3}
+    nominalSize: {x: 4, y: 3, z: 5}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Roof
+    prefab: {fileID: 1291551577020981006, guid: 10e92ddf30db5144b95a4943ed642da8, type: 3}
+    nominalSize: {x: 10, y: 0.3, z: 10}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Platform
+    prefab: {fileID: 5122473130028926210, guid: f51bebfe5b602a642b0bead77cec856b, type: 3}
+    nominalSize: {x: 1, y: 1, z: 1}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Ramp
+    prefab: {fileID: 1043085319944479232, guid: f32969691f8ee9d4c9ec0e54efd6e2e5, type: 3}
+    nominalSize: {x: 1, y: 1, z: 1}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Rock
+    prefab: {fileID: 8504202636153040149, guid: ae4ab23d96178a44bb1762f4a9b825e1, type: 3}
+    nominalSize: {x: 0.16888191, y: 0.14372021, z: 0.32027704}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Rock
+    prefab: {fileID: 3367608234482216520, guid: d67efbb5a7f9ab44bb92ca9c735dbd0c, type: 3}
+    nominalSize: {x: 0.07400986, y: 0.032869436, z: 0.14462452}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Wall:Boundary_*
+    prefab: {fileID: 4212892376838656457, guid: fdb03b9fe3757a849b911f05e26c88f9, type: 3}
+    nominalSize: {x: 1, y: 4, z: 5}
+    fit: 2
+    keepGreybox: 0
   - key: dressing.A
     prefab: {fileID: 7172236284551883180, guid: 07549b7f1721be040a175d91b4fe6242, type: 3}
+    nominalSize: {x: 0, y: 0, z: 0}
+    fit: 0
+    keepGreybox: 0
+  - key: dressing.GroundWear
+    prefab: {fileID: 7054789613530253475, guid: 6e7ef96bfec306e4e826b761b2a5cefd, type: 3}
+    nominalSize: {x: 0, y: 0, z: 0}
+    fit: 0
+    keepGreybox: 0
+  - key: dressing.Skyline
+    prefab: {fileID: 7437671140438909023, guid: 12abe619d1c0fa44db757ffbc8227635, type: 3}
     nominalSize: {x: 0, y: 0, z: 0}
     fit: 0
     keepGreybox: 0

@@ -76,7 +76,13 @@ def containers():
     cols = noise(N, 160, 14, power=0.6)[0]
     drip = smooth(cols, 0.62, 0.8)[None, :] * np.clip(1 - (0.63 - v) / (0.18 + 0.3 * noise(N, 40, 15)[0][None, :]), 0, 1) * (v < 0.63)
     bottom = smooth(0.09 + 0.05 * fine - v, 0.0, 0.05)                  # 箱底一圈
-    spots = np.maximum(smooth(blot + 0.2 * fine, 0.84, 0.9), smooth(noise(N, 45, 16) + 0.15 * fine, 0.83, 0.88) * 0.9)  # 少数几块大的 + 一些零星的
+    # 只留零星的小锈点（大块的云状锈斑看着像贴上去的）。power 小 = 频谱平 = 斑点小而碎；1/r² 的噪声不管 cutoff 多大都是大团
+    spots = smooth(noise(N, 160, 16, power=0.4), 0.74, 0.8) * 0.85
+    # 锈是从棱和缝里流出来的：每隔 0.278 m 一道波纹，凹槽里积水——沿竖向的细条，上下两头重、中间轻
+    u = np.linspace(0, 4, N, dtype=np.float32)[None, :]
+    groove = smooth(np.abs(((u / 0.278) % 1.0) - 0.62), 0.14, 0.02)
+    seam = groove * (smooth(0.3 - v, 0.0, 0.3) * 0.8 + smooth(v - 0.45, 0.0, 0.18) * (v < 0.64) * 0.6) * smooth(noise(N, 30, 17), 0.4, 0.7)
+    drip = np.maximum(drip, seam)
     rust_mask = np.clip(np.maximum.reduce([bottom, spots, drip * 0.85]) + (1 - is_paint) * 0.7, 0, 1)
     shade = 0.78 + 0.34 * big                                           # 大块的明暗：晒褪的、被雨冲的
 
@@ -106,7 +112,7 @@ def blob(n, seed, cutoff, lo, hi, falloff=0.9):
 def decals():
     n = 512
     for i, tag in enumerate("ABC"):
-        a = blob(n, 30 + i, 5, 0.46, 0.7)                                # 边缘收得宽：水是慢慢变浅的，不是剪出来的
+        a = blob(n, 30 + i, 5, 0.38, 0.86) ** 1.4                        # 边缘收得很宽：水是慢慢变浅的，不是剪出来的贴片
         save_rgba(np.ones((n, n, 3), np.float32) * np.array([0.015, 0.017, 0.02], np.float32), a, f"decal_puddle_{tag}.png")
     for i, tag in enumerate("AB"):
         a = blob(n, 40 + i, 9, 0.5, 0.95) * (0.55 + 0.45 * noise(n, 60, 50 + i))
@@ -144,6 +150,26 @@ def decals():
     print("decals: puddle x3, stain x2, leak x2, line, stencil x3")
 
 
+def walls():
+    """预制混凝土墙板的贴图，一张盖 3 m × 3 m（墙高 3 m，UV 从地面量起：贴图的下沿是墙根、上沿是压顶）。
+    在 dirty_concrete 上叠：压顶底下淌下来的深色水痕、墙根一圈潮湿发暗的溅水带。"""
+    base = load("dirty_concrete", "diff")
+    arm = load("dirty_concrete", "arm")
+    v = np.linspace(1, 0, N, dtype=np.float32)[:, None] * np.ones((1, N), np.float32)   # v = 1 是墙顶
+    cols = noise(N, 110, 21, power=0.7)[0]
+    length = (0.25 + 0.6 * noise(N, 18, 22)[0])[None, :]
+    streak = smooth(cols, 0.5, 0.78)[None, :] * np.clip(1 - (0.95 - v) / length, 0, 1) ** 1.2 * (v < 0.95)
+    streak *= 0.6 + 0.4 * noise(N, 60, 23)
+    damp = smooth(0.14 + 0.08 * noise(N, 25, 24) - v, 0.0, 0.1)                           # 墙根的溅水带
+    dark = np.clip(streak * 0.55 + damp * 0.45, 0, 0.75)
+    out = base * (1 - dark[..., None]) + base * np.array([0.32, 0.3, 0.27], np.float32) * dark[..., None]
+    save_rgb(out, "wall_concrete_diff_2k.jpg")
+    rough = np.clip(arm[..., 1] - 0.35 * np.clip(streak + damp, 0, 1), 0.08, 1)           # 湿的地方更光
+    save_rgba(np.stack([np.zeros_like(rough), arm[..., 0], np.zeros_like(rough)], -1), 1 - rough, "wall_concrete_mask_2k.png")
+    print("walls: streak coverage", round(float((streak > 0.2).mean()), 3))
+
+
 os.makedirs(OUT, exist_ok=True)
+walls()
 containers()
 decals()

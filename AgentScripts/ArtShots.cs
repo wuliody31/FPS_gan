@@ -37,6 +37,13 @@ public static class ArtShots
         new Shot("08_a_east_road", new Vector3(21f, 1.6f, -8f),    new Vector3(9f, 1.6f, -11f)),
         new Shot("09_overview",    new Vector3(-24f, 9f, -40f),    new Vector3(0f, 0.5f, -10f), 50f),
         new Shot("10_yard_cont",   new Vector3(-0.5f, 1.6f, -31.5f), new Vector3(7f, 1.3f, -35f)),
+        // 全图（美术铺到 A 区以外之后加的）：relay B、relay C、撤离点、仓库、变电站、整张图的俯视
+        new Shot("11_b",           new Vector3(46f, 1.6f, -30f),   new Vector3(60f, 1.5f, -20f)),
+        new Shot("12_c",           new Vector3(-10f, 1.6f, 44f),   new Vector3(0f, 1.5f, 60f)),
+        new Shot("13_exfil",       new Vector3(0f, 1.6f, 72f),     new Vector3(0f, 2f, 95f)),
+        new Shot("14_warehouse",   new Vector3(-42f, 1.6f, 16f),   new Vector3(-24f, 1.5f, 30f)),
+        new Shot("15_substation",  new Vector3(12f, 1.6f, 36f),    new Vector3(26f, 2f, 45f)),
+        new Shot("16_map_high",    new Vector3(-70f, 34f, -95f),   new Vector3(15f, 0f, 20f), 55f),
     };
 
     public static string Run(string dir, string prefix)

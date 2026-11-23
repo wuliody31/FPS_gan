@@ -146,15 +146,15 @@ def wall_panels():
     objs = []
     for tag in "ABCD":
         p = Part(f"wall_panel_{tag}", ["M_concrete"])
-        p.box((0.46, 2.47, 2.57), (0, 0, 0.30 + 2.57 / 2))          # 板身
+        p.box((0.40, 2.47, 2.57), (0, 0, 0.30 + 2.57 / 2))          # 板身（比压顶和底座每边薄 5 cm：压顶底下有一道影子）
         p.box((0.50, 2.50, 0.30), (0, 0, 0.15))                      # 底座
         p.box((0.50, 2.50, 0.14), (0, 0, 2.93))                      # 压顶
         for y in (-1.2425, 1.2425):                                   # 板缝里的填缝条（凹进去 3 cm，不透光）
             p.box((0.40, 0.015, 2.57), (0, y, 0.30 + 2.57 / 2))
         for y in (-0.62, 0.62):                                       # 吊装孔
-            for x in (-0.231, 0.231):
+            for x in (-0.201, 0.201):
                 p.cyl(0.035, 0.035, 0.012, (x, y, 2.45), axis="X", segs=10)
-        objs.append(p.finish(bevel=0.012, uv_scale=1.0, uv_offset=(rng.random() * 3, rng.random() * 3)))
+        objs.append(p.finish(bevel=0.012, uv_scale=1.0, uv_offset=(rng.random() * 3, 0.0)))   # 只沿墙错开：贴图的竖向是墙高（流痕从压顶往下）
     export("wall_panel.fbx", objs)
 
 
@@ -177,6 +177,7 @@ def container(name, length):
         frame.box((W - 0.34, 0.12, 0.12), (0, sy * (hy - 0.06), H - 0.06))                              # 顶端梁
     frame.box((W - 0.10, L - 0.10, 0.02), (0, 0, H - 0.035))                                            # 顶板
     frame.box((W - 0.10, L - 0.10, 0.03), (0, 0, 0.145))                                                # 底板
+    frame.box((W - 0.16, L - 0.14, H - 0.30), (0, 0, H / 2))                                            # 内胆：波纹板是单面的，垫一层实心的，哪个角度都看不穿
 
     # 门（+Y 那一头）：两扇，每扇两根锁杆、把手、锁座、铰链
     dw, dh, dy = hx - 0.185, H - 0.30, hy - 0.035
@@ -202,7 +203,7 @@ def container(name, length):
         prof = trapezoid(-(hy - 0.16), hy - 0.16, sx * (hx - 0.03), -sx * 0.036, along="Y")
         skin.sheet(prof, 0.16, H - 0.10, flip=(sx < 0))
     prof = trapezoid(-(hx - 0.16), hx - 0.16, -(hy - 0.03), 0.036, pitch=0.25, along="X")              # 封死的那一头（-Y）
-    skin.sheet(prof, 0.16, H - 0.12, flip=True)
+    skin.sheet(prof, 0.16, H - 0.12, flip=False)           # 朝外（-Y）。原来朝里了：从外面看这一头是空的，能看穿整个箱子
     sheets = skin.finish(bevel=0.0, uv_scale=1.0, sharp_deg=30)
     return join(name, [body, sheets])
 
@@ -272,6 +273,15 @@ def relay():
     for sx in (-1, 1):
         p.cyl(0.01, 0.01, 0.5, (sx * 0.42, 0, 2.62), mat=2, segs=6)                   # 振子
     p.cyl(0.09, 0.075, 0.07, (0, 0, 2.86), mat=2, segs=12)                            # 灯座
+    p.box((0.30, 0.16, 0.42), (0, 0.35, 1.55), mat=1)                                 # 背后的分线箱
+    p.box((0.22, 0.10, 0.30), (-0.32, 0.05, 0.95), mat=2)                             # 侧面的电表箱
+    p.cyl(0.03, 0.03, 0.9, (-0.2, 0.3, 0.95), mat=2, segs=8)                          # 第二根线管
+    p.cyl(0.22, 0.22, 0.05, (0.12, -0.05, 2.32), mat=2, segs=14, rot=Matrix.Rotation(math.radians(70), 3, "X"))  # 小锅盖天线
+    for z in (0.62, 0.72):
+        p.box((0.56, 0.56, 0.03), (0, 0, z), mat=2)                                   # 柜脚的加强箍
+    for k in range(4):                                                                # 墩上的地脚螺栓
+        a = math.pi / 4 + k * math.pi / 2
+        p.cyl(0.02, 0.02, 0.06, (0.45 * math.cos(a), 0.45 * math.sin(a), 0.53), mat=2, segs=6)
     tower = p.finish(bevel=0.006, uv_scale=1.0)
 
     lamp = Part("relay_lamp", ["M_lens"])
@@ -364,7 +374,207 @@ def wall_wire():
     export("wall_wire.fbx", [p.finish(bevel=0.0, uv_scale=1.0, sharp_deg=60)])
 
 
+# ---------------------------------------------------------------- 全图的建筑（第二批：烟囱、电塔、吊机、设备、小屋、屋顶、边界墙、远景）
+
+def ladder(p, x, y, z0, z1, mat, axis="X"):
+    """一架贴在面上的直爬梯：两根立杆 + 横档。axis = 横档沿哪根轴。"""
+    dx, dy = (0.2, 0.0) if axis == "X" else (0.0, 0.2)
+    for s_ in (-1, 1):
+        p.box((0.035, 0.035, z1 - z0), (x + s_ * dx, y + s_ * dy, (z0 + z1) / 2), mat=mat)
+    n = int((z1 - z0) / 0.3)
+    for k in range(n):
+        p.cyl(0.011, 0.011, 0.4, (x, y, z0 + 0.2 + k * 0.3), mat=mat, segs=5, axis=axis)
+
+
+def chimney():
+    """方砖烟囱 1.5 × 13 × 1.5（碰撞盒是方的）：混凝土基座、砖筒身、几道钢箍、一架爬梯、压顶。"""
+    p = Part("chimney", ["M_brick", "M_concrete", "M_steel"])
+    p.box((1.48, 1.48, 1.2), (0, 0, 0.6), mat=1)
+    p.box((1.36, 1.36, 11.5), (0, 0, 1.2 + 5.75))
+    p.box((1.46, 1.46, 0.3), (0, 0, 12.85), mat=1)
+    for z in (2.2, 4.4, 6.6, 8.8, 11.0):
+        p.box((1.42, 1.42, 0.07), (0, 0, z), mat=2)
+    ladder(p, 0, -0.715, 1.3, 12.6, 2)
+    export("chimney.fbx", [p.finish(bevel=0.01)])
+
+
+def lattice(p, half, z0, z1, mat, step=1.5, leg=0.07):
+    """一段角钢格构：四根主肢、每 step 一圈横杆、四个面上的斜杆。"""
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            p.box((leg, leg, z1 - z0), (sx * half, sy * half, (z0 + z1) / 2), mat=mat)
+    z, flip = z0, 1
+    while z < z1 - 0.01:
+        h = min(step, z1 - z)
+        for s_ in (-1, 1):
+            p.box((2 * half, 0.04, 0.04), (0, s_ * half, z + h), mat=mat)
+            p.box((0.04, 2 * half, 0.04), (s_ * half, 0, z + h), mat=mat)
+            ang = math.atan2(h, 2 * half) * flip
+            length = math.hypot(h, 2 * half)
+            p.box((length, 0.03, 0.03), (0, s_ * half, z + h / 2), mat=mat, rot=Matrix.Rotation(-ang, 3, "Y"))
+            p.box((0.03, length, 0.03), (s_ * half, 0, z + h / 2), mat=mat, rot=Matrix.Rotation(ang, 3, "X"))
+        z += h
+        flip = -flip
+
+
+def pylon():
+    """输电铁塔 1.2 × 13 × 1.2：格构塔身，上面三层横担（伸出去的部分在 8 m 以上，人和无人机的碰撞都不管它）。"""
+    p = Part("pylon", ["M_steel", "M_concrete"])
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            p.box((0.3, 0.3, 0.25), (sx * 0.45, sy * 0.45, 0.125), mat=1)
+    lattice(p, 0.5, 0.2, 12.9, 0)
+    for z, span in ((8.6, 2.6), (10.4, 2.2), (12.2, 1.8)):
+        p.box((span * 2, 0.06, 0.06), (0, 0, z))
+        for sx in (-1, 1):
+            p.box((span, 0.04, 0.04), (sx * span / 2, 0, z + 0.3), rot=Matrix.Rotation(-sx * 0.22, 3, "Y"))
+            p.cyl(0.03, 0.05, 0.5, (sx * (span - 0.1), 0, z - 0.28), segs=6)          # 绝缘子串
+    export("pylon.fbx", [p.finish(bevel=0.0, sharp_deg=50)])
+
+
+def gantry():
+    """龙门吊：腿（1.2 × 14 × 1.2 的箱形柱）和大梁（1.6 × 1.2 × 16）分开两件。"""
+    leg = Part("gantry_leg", ["M_paint", "M_steel", "M_concrete"])
+    leg.box((1.18, 1.18, 0.4), (0, 0, 0.2), mat=2)
+    leg.box((0.9, 0.9, 13.5), (0, 0, 0.4 + 6.75))
+    for z in range(2, 14, 2):
+        leg.box((0.98, 0.98, 0.06), (0, 0, z))
+    leg.box((1.16, 1.16, 0.12), (0, 0, 13.92), mat=1)
+    ladder(leg, 0, -0.475, 0.6, 13.6, 1)
+    beam = Part("gantry_beam", ["M_paint", "M_steel"])
+    beam.box((1.3, 15.96, 1.0), (0, 0, 0.55))
+    for y in range(-7, 8, 2):
+        beam.box((1.4, 0.05, 1.08), (0, y, 0.56))
+    for sx in (-1, 1):
+        beam.box((0.08, 15.9, 0.08), (sx * 0.5, 0, 1.12), mat=1)
+    beam.box((1.5, 1.6, 0.5), (0, 3.0, -0.1), mat=1)                                   # 小车
+    beam.cyl(0.02, 0.02, 3.2, (0, 3.0, -1.9), mat=1, segs=5)                          # 钢丝绳
+    beam.box((0.35, 0.25, 0.5), (0, 3.0, -3.6), mat=1)                                 # 吊钩组
+    export("gantry.fbx", [leg.finish(bevel=0.008), beam.finish(bevel=0.008)])
+
+
+def machine():
+    """一台设备（2.5 × 2 × 2.5）：底座、机壳、检修盖、管子、仪表箱。拉伸着用在各处的"机器"上。"""
+    p = Part("machine_block", ["M_paint", "M_steel"])
+    p.box((2.46, 2.46, 0.18), (0, 0, 0.09), mat=1)
+    p.box((2.2, 2.2, 1.3), (0, 0, 0.18 + 0.65))
+    p.box((1.5, 1.6, 0.4), (-0.2, 0, 1.68))
+    for sx in (-1, 1):
+        for k in range(5):
+            p.box((0.02, 1.6, 0.05), (sx * 1.105, 0, 0.5 + k * 0.16), mat=1, rot=Matrix.Rotation(sx * 0.5, 3, "Y"))
+    p.box((1.2, 0.02, 0.9), (0, -1.105, 0.85))
+    p.box((0.5, 0.2, 0.7), (0.75, 1.13, 1.0), mat=1)
+    p.cyl(0.11, 0.11, 0.5, (0.75, 0.5, 1.72), mat=1, segs=10)
+    p.cyl(0.09, 0.09, 1.2, (0.75, -0.1, 1.9), mat=1, segs=10, axis="Y")
+    p.cyl(0.3, 0.3, 0.12, (-0.5, 0.4, 1.93), mat=1, segs=14)
+    export("machine_block.fbx", [p.finish(bevel=0.012)])
+
+
+def transformer():
+    """变压器（2.5 × 2.2 × 2.5）：混凝土台、油箱、两侧散热片、顶上的套管和油枕。"""
+    p = Part("transformer", ["M_paint", "M_steel", "M_concrete"])
+    p.box((2.46, 2.46, 0.22), (0, 0, 0.11), mat=2)
+    p.box((1.5, 1.9, 1.25), (0, 0, 0.22 + 0.625))
+    for sx in (-1, 1):
+        for k in range(9):
+            p.box((0.42, 0.03, 1.0), (sx * 0.98, -0.8 + k * 0.2, 0.9))
+        p.box((0.06, 1.75, 0.06), (sx * 0.98, 0, 1.43), mat=1)
+    for y in (-0.55, 0, 0.55):
+        p.cyl(0.07, 0.04, 0.55, (0, y, 1.75), mat=1, segs=8)
+        for k in range(4):
+            p.cyl(0.11, 0.11, 0.03, (0, y, 1.58 + k * 0.1), mat=1, segs=8)
+    p.cyl(0.2, 0.2, 1.2, (0.45, 0, 1.75), segs=12, axis="Y")
+    p.box((0.3, 0.12, 0.4), (-0.6, -1.0, 0.8), mat=1)
+    export("transformer.fbx", [p.finish(bevel=0.008)])
+
+
+def shed():
+    """活动板房 4 × 3 × 5：钢底架、波纹墙板、门、带栏杆的窗、平顶。门在 +Y 那一头。"""
+    W, L, H = 3.96, 4.96, 2.98
+    hx, hy = W / 2, L / 2
+    p = Part("shed_frame", ["M_paint", "M_steel", "M_glass"])
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            p.box((0.12, 0.12, H - 0.02), (sx * (hx - 0.06), sy * (hy - 0.06), H / 2), mat=1)
+        p.box((0.12, L - 0.24, 0.16), (sx * (hx - 0.06), 0, 0.08), mat=1)
+        p.box((0.12, L - 0.24, 0.14), (sx * (hx - 0.06), 0, H - 0.07), mat=1)
+    for sy in (-1, 1):
+        p.box((W - 0.24, 0.12, 0.16), (0, sy * (hy - 0.06), 0.08), mat=1)
+        p.box((W - 0.24, 0.12, 0.14), (0, sy * (hy - 0.06), H - 0.07), mat=1)
+    p.box((W - 0.1, L - 0.1, 0.05), (0, 0, H - 0.03))
+    p.box((0.95, 0.05, 2.05), (-0.9, hy - 0.035, 0.16 + 1.025))                       # 门
+    p.box((0.04, 0.03, 0.12), (-0.55, hy - 0.005, 1.15), mat=1)
+    p.box((1.3, 0.04, 0.9), (0.85, hy - 0.04, 1.6), mat=2)                            # 窗
+    for k in range(5):
+        p.cyl(0.012, 0.012, 0.9, (0.33 + k * 0.26, hy - 0.012, 1.6), mat=1, segs=5)
+    p.box((0.04, 1.2, 0.8), (hx - 0.04, -0.6, 1.65), mat=2)                           # 侧窗
+    body = p.finish(bevel=0.006)
+    skin = Part("shed_skin", ["M_paint", "M_steel", "M_glass"])
+    for sx in (-1, 1):
+        skin.sheet(trapezoid(-(hy - 0.12), hy - 0.12, sx * (hx - 0.03), -sx * 0.025, pitch=0.2), 0.16, H - 0.14, flip=(sx < 0))
+    for sy in (-1, 1):
+        skin.sheet(trapezoid(-(hx - 0.12), hx - 0.12, sy * (hy - 0.07), -sy * 0.025, pitch=0.2, along="X"), 0.16, H - 0.14, flip=(sy > 0))
+    export("shed.fbx", [join("shed", [body, skin.finish(bevel=0.0, sharp_deg=30)])])
+
+
+def roof_panel():
+    """厂房的屋顶板 10 × 0.3 × 10：上面一层波纹钢板，下面露着檩条（人是从底下往上看它的）。"""
+    p = Part("roof_frame", ["M_roof", "M_steel"])
+    for y in range(-4, 5, 2):
+        p.box((9.96, 0.1, 0.2), (0, y, 0.12), mat=1)
+    for x in (-4.9, 0, 4.9):
+        p.box((0.14, 9.96, 0.24), (x, 0, 0.12), mat=1)
+    p.box((9.98, 9.98, 0.02), (0, 0, 0.245))
+    body = p.finish(bevel=0.004)
+    skin = Part("roof_skin", ["M_roof", "M_steel"])
+    prof = trapezoid(-4.98, 4.98, 0.0, 0.03, pitch=0.25, along="X")
+    lo = [skin.bm.verts.new((x, -4.98, 0.262 + d)) for x, d in prof]
+    hi = [skin.bm.verts.new((x, 4.98, 0.262 + d)) for x, d in prof]
+    for i in range(len(prof) - 1):
+        skin.bm.faces.new((lo[i], lo[i + 1], hi[i + 1], hi[i]))
+    export("roof_panel.fbx", [join("roof_panel", [body, skin.finish(bevel=0.0, sharp_deg=30)])])
+
+
+def boundary():
+    """地图边界的高墙：一段 1 × 4 × 5，预制板 + 扶壁 + 压顶。SceneBuilder 沿四条边排。"""
+    p = Part("boundary_panel", ["M_concrete"])
+    # 左右对称：SceneBuilder 排的时候隔一段转 180°
+    p.box((0.6, 4.94, 3.7), (0, 0, 0.15 + 1.85))
+    p.box((1.0, 5.0, 0.3), (0, 0, 0.15))
+    p.box((0.8, 5.0, 0.16), (0, 0, 3.92))
+    for y in (-2.25, 2.25):
+        p.box((0.98, 0.5, 3.55), (0, y, 0.3 + 1.775))                                  # 两头的壁柱
+    export("boundary_panel.fbx", [p.finish(bevel=0.015)])
+
+
+def skyline():
+    """围墙外面的远景（只看剪影，很低模）：锯齿顶的厂房、大烟囱、储罐、塔吊。原点在底面中心。"""
+    hall = Part("sky_hall", ["M_far"])
+    hall.box((40, 25, 10), (0, 0, 5))
+    for k in range(5):
+        y = -10 + k * 5
+        verts = [hall.bm.verts.new(v) for v in ((-20, y - 2.5, 10), (20, y - 2.5, 10), (20, y + 2.5, 10), (-20, y + 2.5, 10), (-20, y + 2.5, 13), (20, y + 2.5, 13))]
+        hall.bm.faces.new((verts[0], verts[1], verts[5], verts[4]))
+        hall.bm.faces.new((verts[3], verts[4], verts[5], verts[2]))
+        hall.bm.faces.new((verts[0], verts[4], verts[3]))
+        hall.bm.faces.new((verts[1], verts[2], verts[5]))
+    stack = Part("sky_stack", ["M_far"])
+    stack.cyl(2.6, 1.7, 46, (0, 0, 23), segs=14)
+    stack.cyl(1.9, 1.9, 0.8, (0, 0, 46), segs=14)
+    tank = Part("sky_tank", ["M_far"])
+    tank.cyl(9, 9, 13, (0, 0, 6.5), segs=20)
+    tank.cyl(9, 2, 1.6, (0, 0, 13.8), segs=20)
+    crane = Part("sky_crane", ["M_far"])
+    lattice(crane, 0.9, 0, 38, 0, step=3.0, leg=0.18)
+    crane.box((1.6, 46, 1.2), (0, 9, 38.6))
+    crane.box((2.2, 3, 2.2), (0, -11, 38.2))
+    crane.cyl(0.05, 0.05, 14, (0, 26, 31.5), segs=4)
+    export("skyline.fbx", [hall.finish(sharp_deg=30), stack.finish(sharp_deg=40), tank.finish(sharp_deg=40), crane.finish(sharp_deg=50)])
+
+
 JOBS = {"wall": wall_panels, "container": containers, "pole": lamp_pole, "pallet": pallet, "wire": wall_wire,
+        "chimney": chimney, "pylon": pylon, "gantry": gantry, "machine": machine, "transformer": transformer,
+        "shed": shed, "roof": roof_panel, "boundary": boundary, "skyline": skyline,
         "relay": relay, "tank": panel_tank, "genset": genset}
 
 bpy.ops.wm.read_factory_settings(use_empty=True)

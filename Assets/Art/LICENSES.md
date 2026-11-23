@@ -50,3 +50,5 @@
 | `old_military_crate` | model | [Poly Haven](https://polyhaven.com/a/old_military_crate) | Jack Mava | CC0 | 不用 | 2026-11-23 |
 | `wooden_crate_02` | model | [Poly Haven](https://polyhaven.com/a/wooden_crate_02) | James Ray Cock, Jurita Burger | CC0 | 不用 | 2026-11-23 |
 | `metal_trash_can` | model | [Poly Haven](https://polyhaven.com/a/metal_trash_can) | GurJas Studios | CC0 | 不用 | 2026-11-23 |
+| `rock_07` | model | [Poly Haven](https://polyhaven.com/a/rock_07) | Jenelle van Heerden | CC0 | 不用 | 2026-11-23 |
+| `rock_09` | model | [Poly Haven](https://polyhaven.com/a/rock_09) | Jenelle van Heerden | CC0 | 不用 | 2026-11-23 |

@@ -25,7 +25,7 @@ public static class Look
 
     // 天空：Poly Haven 的 kloppenheim_07_puresky（CC0）——碎云，月亮在云后面。它既是背景，也是环境光的来源（影子里有多黑由它定）。
     // 这张图原值的上半球照度是 1.03 lux（AgentScripts/art/sky_stats.py 量的）；想要 SkyLux，倍率 = SkyLux ÷ 1.03
-    const float SkyLux = 0.45f;
+    const float SkyLux = 0.32f;
     const float SkyNativeLux = 1.0304f;
     // 把图里月亮的方位转到月光（SceneBuilder.BuildMoonlight）照过来的方向上
     const float SkyRotation = 246f;
@@ -135,6 +135,12 @@ public static class Look
         ao.intensity.Override(0.9f);
         ao.radius.Override(1.6f);
         ao.directLightingStrength.Override(0.25f);
+
+        // 天空对物体的环境光单独放大：天空本身要暗（不然像黄昏），但灯照不到的地面和墙面不能是死黑——要看得出裂缝和板缝。
+        // 湿地面映出来的天空也跟着亮一点
+        var indirect = Add<IndirectLightingController>(profile);
+        indirect.indirectDiffuseLightingMultiplier.Override(3.2f);
+        indirect.reflectionLightingMultiplier.Override(1.8f);
 
         // 关掉运动模糊：转身时看不清敌人
         var blur = Add<MotionBlur>(profile);
