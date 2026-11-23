@@ -10,7 +10,7 @@
 1. **三层分工，互不越界：**
    - **逻辑代码化**：玩法 / 系统 / AI 全用 C# 写（agent 做）。
    - **布局数据化**：功能性摆放（relay / 出生点 / 刷怪点 / 掩体与掩护位 / 巡逻路线 / 空中航点 / 补给点 / 灯光点位）写在 `LevelConfig`（ScriptableObject / JSON），由 `FPSGan.Core.SceneBuilder` 读取并生成。
-   - **构图编辑化**：美术构图由用户在编辑器手摆；**agent 不得改写 `.unity` 场景文件与 `.prefab` 内容**。
+   - **构图编辑化**：美术构图由用户在编辑器手摆；**agent 不得改写 `.unity` 场景文件与 `.prefab` 内容**。唯一的例外（用户 2026-11-23 允许）：`Assets/Art/Prefabs/` 和 `Assets/Art/Generated/` 下由脚本生成的包装 prefab / 网格，agent 可以生成和覆盖；下载来的原件（`Assets/Art/Source/`）不改。
 2. **资产引用只走 `FPSGan.Core.AssetRefs`**，禁止散落硬编码路径。
 3. **每次改动必须能编译、能 Play**，0 error 才算完成。
 4. **commit early & often**，一个功能一个 commit。`main` 是上一次验收过的状态，进行中的工作放在分支上（当前 `m2a`，上一个验收点是标签 `m1.5-accepted`），**用户试玩确认后**再合并，不要自行合并。`Screenshots/`、`Autoplay/` 不进版本库。
@@ -36,8 +36,12 @@ Assets/
                                      relay / exfil = 撤离防守、登船与结算 / alarm = 威胁点与刷怪的公平规则 /
                                      director = 节奏、散兵预算、遭遇卡牌组 / feel = 打击感（镜头震动、枪口闪光、火花，全是表现）/
                                      airdrop = 空投和里面的强力武器表）
+  Data/ArtSet.asset                ← 美术替换表：哪个灰盒换成哪个 prefab（空表 = 全灰盒）。类型在 `Core/ArtSet.cs`
+  Data/LookProfile.asset           ← 画面基线（后处理 / 雾 / 阴影的 VolumeProfile），由 `AgentScripts/Look.cs` 生成
+  Art/                             ← 美术素材（原件 / 材质 / 生成的网格 / 包装 prefab / 许可台账），结构见 `ART.md` §5
   Scripts/Core/                    ← SceneBuilder、LevelConfig、CombatConfig、GameState（阶段 / flags / 失败与重开）、
-                                     BlackoutController、DevFlags（开发开关）、AssetRefs
+                                     BlackoutController、DevFlags（开发开关）、AssetRefs、HdLight（代码里建灯的唯一入口）、
+                                     VisualRig（外观接口：玩法代码按 id 用信号灯 / 挂点 / 动画状态，不按名字找方块）、ArtSet
   Scripts/Gameplay/                ← PlayerMotor、Weapon、MeleeSlam、StimPack、SupplyCrate、Health（含 SquadRegistry）、
                                      ExplosiveBarrel、SquadNoise、Ballistics、CombatFeedback（曳光 / 枪口闪光 / 火花 / 弹孔 / 闪白 / 镜头震动——震动只滚转和挪动相机，不改准星方向）、
                                      AirDrop / AirDropService（空投：每切断一个 relay 投一个箱子，里面是 `airdrop.weapons` 里的强力武器；在 Weapon 里每把各占一个槽，1 = 步枪、2 / 3… = 各个槽）、
@@ -71,6 +75,8 @@ AgentScripts/                      ← agent 用 `script run` 跑的编辑器脚
 - **存进场景的 MonoBehaviour 必须一个类一个文件、类名和文件名相同。** 同一个文件里的第二个 MonoBehaviour 没有自己的脚本资产，重建场景后会变成"脚本丢失"（`EmpPickup` 就这样丢过）。只在运行时 `AddComponent` 的类不受影响。重建后跑 `VerifyScene.Run` 检查。
 - **烘出来的 NavMesh 数据存成单独的资产**（`Assets/Scenes/Bootstrap/NavMesh.asset`，`AssetRefs.NavMeshDataPath`，重建时覆盖）。它永远是二进制的；嵌在场景里会把 `Bootstrap.unity` 整个逼成二进制（v0.9.4 及之前就是这样）。场景文件现在是文本，`.gitattributes` 里 NavMesh / LightingData 这类资产单独标了 `binary`。
 - **美术和音频的大文件走 Git LFS**，只认 `Assets/Art/` 和 `Assets/Audio/` 两个目录（规则在 `.gitattributes`）：模型、贴图、音频放别处不会进 LFS。
+- **逻辑和外观是分开的（v0.9.5）**：每个角色 / 障碍物 = 不缩放的逻辑根（碰撞体、NavMeshAgent、AI）+ 看得见的子物体（角色是 `Visual`，障碍物是 `Greybox`）。玩法代码碰外观只走 `VisualRig`（`Set` / `Show` / `Find` / `Play`，id 在 `VisualIds`），**不要再写 `transform.Find("Head")` 这类按名字找方块的代码**。美术通过 `ArtSet.asset` 接进来，`BakeNav.Run` 时实例化到 `Visual` 下；美术 prefab 自己不许带碰撞体。换外观不许动身体的尺寸：自检 `bodies` 那一行（碰撞体、离地高度、agent 尺寸、信号灯数量）前后必须一样。规范在 `ART.md`，改完跑 `CheckArt.Run`。
+- **根不缩放之后，NavMeshAgent 的 radius / height / baseOffset 都要显式写**（`DogAI.CenterHeight` 0.25、`SquadMate.CenterHeight` 0.81）：v0.9.4 里这三个数是被根的缩放悄悄乘过的。
 - 障碍物带 `NavMeshModifier`（不可行走），否则集装箱顶上会烘出孤立的 NavMesh。
 - 障碍物种类（`LevelConfig.ObstacleKind`，**新种类只能加在末尾**，资产里存的是序号）：集装箱 / 墙 / 矮掩体 / 箱子 / `Building`（实心的设备、小屋、烟囱）/ `Roof`（屋顶板，`position.y` 填墙的高度）/ `Platform`（高台：顶面能走，四面直壁）/ `Ramp`（坡道：`size` = 宽、升高、水平长度，yaw 0 朝 +z 往上）/ `Rock`（歪着的实心岩石，高度别低于 1.8 m）。**高台和坡道是唯一不标"不可行走"的障碍物**（顶面烘进 NavMesh，狗 / 枪兵 / 队友都上得来）；摆它们有三条规矩：高度别超过 1.5 m（无人机最低飞 4 m）、离精英的岗位 60 m 以上（迫击炮的预警圈画在地面上，人在台上看不见）、离 relay 20 m 以上（空投落点在 relay 周围 18 m 内现找）。高台上的巡逻路点要写 y（= 台面高度）。**能进人的屋子顶面不要超过 4 m**（`drone.minAltitude`）：无人机不避障，只靠"飞得比掩体高"，屋子再高它就会穿墙。门洞至少 2.5 m 宽。**不带坡道的、能站人的顶面（矮掩体、箱子、窗台）不要低于 0.9 m**：玩家跳 0.7 m（`player.jumpHeight`），再低就会被跳上去，而狗只走地面的 NavMesh，够不着站在上面的人。
 - 改完布局、重建之后跑 `CheckLayout.Run`：所有功能点（relay / 刷怪点 / 巡逻点 / 掩护位 / 补给 / 入口 / 着陆台…）还在 NavMesh 上、从出生点走得到，屋顶下面有路；高台的台面从出生点走得上去（= 坡道接上了）；除了高台和坡道，别的障碍物顶上没有烘出 NavMesh（`navMeshVertsOnOtherObstacles` 要是 0）。新障碍物压住了点、堵死了路，都在这里报。
@@ -102,13 +108,13 @@ AgentScripts/                      ← agent 用 `script run` 跑的编辑器脚
   - `Scaffold.cs`：`LevelData.ApplyToAsset` 用脚本里的布局数据覆盖 `LevelConfig.asset`；`Scaffold.Create` 是从零建场景用的，**会新建并覆盖 Bootstrap.unity，场景里有手摆内容后不要再跑**。
   - `CheckLayout.cs`（`CheckLayout.Run`，只读，编辑模式下跑）：见上面"场景是怎么生成的"。
   - `Tune.cs`：`Tune.Get '["dog.chaseSpeed"]'` / `Tune.Set '["dog.chaseSpeed", 9.5]'` / `Tune.SetCapBase '[4, 6, 8, 10]'`（散兵预算的基数）/ `Tune.Cards`（列出遭遇卡牌组；改牌组在 Inspector 里改 `director.cards`）/ `Tune.AddMissingCards`（代码默认牌组里新加的卡不会自己进已有的资产，用它按 id 追加，已有的卡不动）/ `Tune.Weapons`（列出空投武器表）/ `Tune.SetWeapon '["lmg", "ammo", 100]'`（改某一把空投武器的某一个数）/ `Tune.ResetGroup '["dog"]'`，读改 `CombatConfig.asset` 的单个数值。组名：player / dog / drone / gunner / elite / mate / support / squad / relay / exfil / alarm / director / feel / airdrop。
-  - `DevSwitch.cs`：`Set '[自检, bot]'`、`Mute '[true]'`（静音）、`Order '["BC"]'`（bot 切 B、C 的顺序）、`Only '["relay,command"]'`（自检只跑点名的探针，名字见 `DevSelfTest.Start`；**用完改回 `'[""]'`**）、`Get`。`VerifyScene.cs`：`Run` 列出当前场景里脚本丢失的组件和各玩法组件的数量，重建场景后跑。`SetQuality.cs`：按名字切画质档。`FrameView.cs`：`Run` 斜俯视 / `Top` 正俯视，对准 Scene 视图后截图。`CheckSpread.cs`：散布数值检查。
+  - `DevSwitch.cs`：`Set '[自检, bot]'`、`Mute '[true]'`（静音）、`Order '["BC"]'`（bot 切 B、C 的顺序）、`Only '["relay,command"]'`（自检只跑点名的探针，名字见 `DevSelfTest.Start`；**用完改回 `'[""]'`**）、`Get`。`VerifyScene.cs`：`Run` 列出当前场景里脚本丢失的组件和各玩法组件的数量，重建场景后跑。`CheckArt.cs`：`Run` 检查美术替换表（信号灯齐不齐、prefab 带没带碰撞体、外形出没出盒子、着色器、LOD），改了 `ArtSet` 之后跑。`SetQuality.cs`：按名字切画质档。`FrameView.cs`：`Run` 斜俯视 / `Top` 正俯视，对准 Scene 视图后截图。`CheckSpread.cs`：散布数值检查。
   - `runcheck.py`（不走编辑器，直接 `python AgentScripts/runcheck.py Autoplay/run_a.log Autoplay/run_b.log …`，文件名写全）：bot 日志体检——结果、P 的最大值和"连续 ≥ 0.8 最长多久"、三态循环、卡的种类、威胁点有没有超上限、倒地 / 扶起次数、撤离段时间线，最后一行是几局的合计。**`Autoplay/` 里最新的日志可能是用户自己试玩留下的**（游戏开着就在写；没有 `[BOT]` / `[RESULT]` 行），别当成 bot 的。
 - **写文件**：C# 文件用 Write / Edit 工具写。一条 Bash 命令太长（比如塞了多个大 heredoc）会被截断，整条命令解析失败，一个文件都不会写出来。小范围批量改用 `python - <<'EOF'` 做带 `assert s.count(old)==1` 的字符串替换，一条命令别超过约 60 行。
 - **输入**：工程只启用新 Input System（`activeInputHandler=1`），legacy `Input.GetKeyDown` 运行时会抛异常，一律用 `Keyboard.current`。
 - **Play Mode 测试纪律**：
   - 游戏内自检写在 `Assets/Scripts/Dev/DevSelfTest.cs`（`[RuntimeInitializeOnLoadMethod]` 自动挂载，菜单 `FPSGan/Dev/Enable Self Test` 开关），结果打到 Console 搜 `[SELFTEST]`，**不要在 Play Mode 里用 `script run` 驱动运行中对象**——它引起的编译重载会把 Play Mode 踢掉。
-  - **自检平时保持关闭**（EditorPrefs `FPSGan.DevSelfTest`）：它会传送玩家、造狗、切断 relay、最后杀死玩家并重开一局，开着的话手动试玩会被打乱。agent 跑自检前打开，跑完关掉。整套约 6 分半（100 行；`selftest.sh` 等 380 s），跑完打印 `[SELFTEST] DONE`；每行都写了期望值。只调一个探针时用 `DevSwitch.Only`（比如 `'["relay,command"]'` 约 1 分半：`command` 的后两段要 relay C 已解锁，所以带上 `relay`），提交前再整套跑一遍。
+  - **自检平时保持关闭**（EditorPrefs `FPSGan.DevSelfTest`）：它会传送玩家、造狗、切断 relay、最后杀死玩家并重开一局，开着的话手动试玩会被打乱。agent 跑自检前打开，跑完关掉。整套约 6 分半（101 行；`selftest.sh` 等 380 s），跑完打印 `[SELFTEST] DONE`；每行都写了期望值。只调一个探针时用 `DevSwitch.Only`（比如 `'["relay,command"]'` 约 1 分半：`command` 的后两段要 relay C 已解锁，所以带上 `relay`），提交前再整套跑一遍。
   - 自检走的是 `FireAt` / `DebugSlamNow` / `DebugExecuteNow` / `DebugHold` / `ExternalHold` / `ExternalAim` / `TryUse` / `TryOpen` 这些代码入口，**不覆盖真实按键路径**（左键 / 右键 / 空格跳 / F 猛击和处决 / H / 按住 E / R / F5 / 按住 Q 的轮盘 / Z X C V B 下指令），按键手感要人工试。
   - 探针之间要互相隔离：除了"出生点"探针，其余都不用场景里的巡逻狗 / 无人机 / 精英（开头就整体禁用），而是用 `AIDirector.Instance` 上的 `dogTemplate` / `droneTemplate` / `gunnerTemplate` / `eliteTemplate` 在测试区现造、用完 `ClearEnemies()`；测狗时禁用队友（否则狗没扑到就被打死）。**支援位在自检开头就被禁用，只在 `CommandProbe` 里出场**——原有的探针都按"只有突击位一名队友"写的期望值；`MateActive()` 只开关突击位。用 `SetActive(false)` 整体禁用，只关脚本的话 NavMeshAgent 还会走。**`SpawnElite` 造出来的精英默认关掉"最后一颗子弹"**（`DebugLastBullet(false)`：原有的探针都按"血打光才死"写的），只有 `LastBulletProbe` 打开；它的"打空"那一段会让任务失败，同一帧里用 `GameState.DebugReopen` 拨回去。敌人自己带定时行为的（精英启动 8 s 后召唤），探针要先把它推迟掉，不然会落进后面的步骤里。**Director 在自检开头就被冻住**（`DebugFreeze(true)`：不采样、不发卡、不补散兵），否则潜行一被打破它就开始刷怪；要看它的探针（`AlarmProbe` / `DirectorProbe`）自己解冻、用完再冻上。
   - 改了玩家姿态（蹲 / 跑）之后要 `yield` 两帧再做依赖它的事：姿态要等 `PlayerMotor` 下一次 Update 才写进 `SquadNoise`。
