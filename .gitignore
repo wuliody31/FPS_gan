@@ -28,6 +28,10 @@
 # 反馈闭环的产出物：留在本地看，不进版本库
 /Screenshots/
 /Autoplay/
+# 美术：用户给的参考图、审查用的截图不进版本库（审查结论 *.md 进）
+/ArtRef/
+/ArtReview/**/*.png
+/ArtReview/**/*.jpg
 
 # 构建产物
 *.apk
