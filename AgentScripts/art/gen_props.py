@@ -572,7 +572,74 @@ def skyline():
     export("skyline.fbx", [hall.finish(sharp_deg=30), stack.finish(sharp_deg=40), tank.finish(sharp_deg=40), crane.finish(sharp_deg=50)])
 
 
+# ---------------------------------------------------------------- 第一人称步枪、无人机
+
+def rifle():
+    """第一人称的突击步枪。枪管的轴线沿 +Y，枪口在 (0, 0.38, 0.01)——和灰盒枪的枪口挂点同一个位置（弹道和枪口火光从那里出）。
+    枪管单独一个物体：拿着强力武器时玩法代码会把它放粗。没有手：免费的、带骨骼的写实手臂找不到，见 ART_PLAN §6。"""
+    p = Part("rifle_body", ["M_gun_metal", "M_gun_polymer", "M_glass"])
+    p.box((0.046, 0.30, 0.070), (0, -0.10, -0.005))                                    # 机匣
+    p.box((0.040, 0.30, 0.012), (0, -0.10, 0.036))                                     # 机匣顶上的导轨
+    for k in range(13):
+        p.box((0.044, 0.008, 0.006), (0, -0.24 + k * 0.022, 0.045))                    # 导轨的齿
+    p.box((0.048, 0.26, 0.052), (0, 0.18, 0.004), mat=1)                               # 护木
+    for k in range(6):
+        p.box((0.052, 0.022, 0.03), (0, 0.075 + k * 0.04, 0.006))                      # 护木的散热孔边框
+    p.box((0.030, 0.24, 0.010), (0, 0.18, 0.034))                                      # 护木顶导轨
+    p.box((0.006, 0.05, 0.022), (0.026, -0.11, 0.008))                                 # 抛壳窗
+    p.box((0.012, 0.05, 0.012), (-0.03, -0.06, 0.018))                                 # 拉机柄
+    p.box((0.036, 0.062, 0.21), (0, -0.065, -0.135), mat=1, rot=Matrix.Rotation(math.radians(-10), 3, "X"))   # 弹匣
+    p.box((0.040, 0.07, 0.03), (0, -0.065, -0.045))                                    # 弹匣井
+    p.box((0.034, 0.05, 0.11), (0, -0.215, -0.09), mat=1, rot=Matrix.Rotation(math.radians(18), 3, "X"))     # 握把
+    p.box((0.008, 0.07, 0.035), (0, -0.155, -0.052))                                   # 扳机护圈
+    p.box((0.038, 0.06, 0.05), (0, -0.28, -0.002))                                     # 机匣尾
+    p.cyl(0.02, 0.02, 0.20, (0, -0.39, 0.002), segs=10, axis="Y")                      # 枪托管
+    p.box((0.042, 0.13, 0.11), (0, -0.44, -0.025), mat=1)                              # 枪托
+    p.box((0.046, 0.02, 0.13), (0, -0.51, -0.025), mat=1)                              # 托底板
+    # 机械框式瞄具：一个空心的方框，中心在 (0, -0.06, 0.066)——和灰盒的准镜框同一个位置。
+    # 开镜时 Weapon 把这个框的中心移到屏幕中心，玩家是**透过它**看的（红点由 HUD 画），所以中间必须是空的，不能装镜片
+    for sz in (-1, 1):
+        p.box((0.052, 0.05, 0.004), (0, -0.06, 0.066 + sz * 0.022))
+        p.box((0.004, 0.05, 0.044), (sz * 0.024, -0.06, 0.066))
+    p.box((0.02, 0.02, 0.008), (0, -0.045, 0.094))                                     # 框顶上的发射器
+    p.box((0.018, 0.012, 0.05), (0, 0.285, 0.055))                                     # 准星座
+    body = p.finish(bevel=0.0035)
+
+    b = Part("rifle_barrel", ["M_gun_metal", "M_gun_polymer", "M_glass"])
+    b.cyl(0.0105, 0.0105, 0.20, (0, 0.24, 0.01), segs=12, axis="Y")                    # 枪管（露在护木外面的那截）
+    b.cyl(0.016, 0.016, 0.055, (0, 0.352, 0.01), segs=12, axis="Y")                    # 制退器
+    for k in range(3):
+        b.box((0.036, 0.008, 0.012), (0, 0.335 + k * 0.014, 0.01))                     # 制退器的开槽
+    export("rifle.fbx", [body, b.finish(bevel=0.002)])
+
+
+def drone():
+    """敌方的四旋翼无人机：机身、四条机臂、电机和桨盘、起落架、机腹的传感器球（眼灯，单独一个物体）、机头下的枪管。
+    整个在半径 0.55 的球里（碰撞体）。机头朝 +Y；眼灯在 (0, 0.38, -0.16)，和灰盒的位置一样。"""
+    p = Part("drone_body", ["M_gun_polymer", "M_gun_metal"])
+    p.box((0.30, 0.46, 0.11), (0, 0, 0))                                               # 机身
+    p.box((0.22, 0.26, 0.05), (0, -0.02, 0.075))                                       # 电池舱
+    p.box((0.16, 0.14, 0.05), (0, 0.22, -0.03))                                        # 机头下巴
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            ang = math.atan2(sy * 0.36, sx * 0.36)
+            p.box((0.36, 0.04, 0.03), (sx * 0.24, sy * 0.24, 0.0), rot=Matrix.Rotation(ang, 3, "Z"), mat=1)   # 机臂
+            p.cyl(0.035, 0.035, 0.06, (sx * 0.36, sy * 0.36, 0.03), mat=1, segs=10)   # 电机
+            p.cyl(0.165, 0.165, 0.006, (sx * 0.36, sy * 0.36, 0.066), segs=18)        # 桨盘（转起来的样子）
+            p.cyl(0.008, 0.008, 0.16, (sx * 0.13, sy * 0.17, -0.13), mat=1, segs=5)   # 起落架腿
+        p.cyl(0.008, 0.008, 0.40, (sx * 0.13, 0, -0.21), mat=1, segs=5, axis="Y")     # 起落架横杆
+    p.cyl(0.013, 0.013, 0.22, (0.06, 0.34, -0.07), mat=1, segs=8, axis="Y")           # 枪管
+    p.box((0.05, 0.10, 0.05), (0.06, 0.22, -0.07), mat=1)
+    p.cyl(0.07, 0.07, 0.03, (0, 0.38, -0.105), mat=1, segs=12)                        # 传感器球的座
+    body = p.finish(bevel=0.006)
+    eye = Part("drone_eye", ["M_lens"])
+    verts = bmesh.ops.create_uvsphere(eye.bm, u_segments=14, v_segments=9, radius=0.062)["verts"]
+    bmesh.ops.translate(eye.bm, vec=Vector((0, 0.38, -0.16)), verts=verts)
+    export("drone.fbx", [body, eye.finish(bevel=0.0, sharp_deg=80)])
+
+
 JOBS = {"wall": wall_panels, "container": containers, "pole": lamp_pole, "pallet": pallet, "wire": wall_wire,
+        "rifle": rifle, "drone": drone,
         "chimney": chimney, "pylon": pylon, "gantry": gantry, "machine": machine, "transformer": transformer,
         "shed": shed, "roof": roof_panel, "boundary": boundary, "skyline": skyline,
         "relay": relay, "tank": panel_tank, "genset": genset}

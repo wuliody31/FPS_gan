@@ -54,6 +54,7 @@ public static class ArtKit
         MapStructures();
         DressingA();
         Skyline();
+        Characters();
 
         var art = AssetDatabase.LoadAssetAtPath<ArtSet>(AssetRefs.ArtSetPath);
         if (art == null)
@@ -364,7 +365,7 @@ public static class ArtKit
         var tank = new GameObject("Building_PanelTank");
         Piece(tank.transform, $"{Gen}/panel_tank.fbx", null, Vector3.zero, 180f, Vector3.one, tankMats, false);
         var tankPrefab = Save(tank, tank.name);
-        foreach (var label in new[] { "AC_TankW", "AB_Tank", "PH_Tank", "TF_Tank1", "TF_Tank2", "TF_Tank3" })
+        foreach (var label in new[] { "AC_TankW", "AB_Tank", "PH_Tank", "TF_Tank1", "TF_Tank2", "TF_Tank3", "IFTank*" })
             Add($"obstacle.Building:{label}", tankPrefab, new Vector3(3.2f, 2.6f, 3.2f), ArtSet.Fit.Stretch);
 
         // 箱式发电机组
@@ -707,9 +708,10 @@ public static class ArtKit
         {
             foreach (var l in labels) Add($"obstacle.{kind}:{l}", prefab, nominal, ArtSet.Fit.Stretch);
         }
+        // 外圈加密的建筑群（infill_layout.py）：标签是 IF 开头的，按前缀配
 
         var chimney = One("Building_Chimney", "chimney", new Dictionary<string, Material> { { "M_brick", brick }, { "M_concrete", concreteWall }, { "M_steel", steelDark } });
-        Labels(chimney, new Vector3(1.5f, 13f, 1.5f), "Building", "WH_Chimney", "PH_Chimney", "WS_Chimney", "FH_Stack");
+        Labels(chimney, new Vector3(1.5f, 13f, 1.5f), "Building", "WH_Chimney", "PH_Chimney", "WS_Chimney", "FH_Stack", "IFChim*");
 
         var pylon = One("Building_Pylon", "pylon", new Dictionary<string, Material> { { "M_steel", steelGalv }, { "M_concrete", concreteWall } });
         Labels(pylon, new Vector3(1.2f, 13f, 1.2f), "Building", "ABR_Pylon", "SUB_Pylon");
@@ -724,12 +726,12 @@ public static class ArtKit
         Labels(Save(beam, beam.name), new Vector3(1.6f, 1.2f, 16f), "Roof", "DockW_Beam", "DockE_Beam");
 
         var machine = One("Building_Machine", "machine_block", new Dictionary<string, Material> { { "M_paint", paints["Green"] }, { "M_steel", steelDark } });
-        Labels(machine, new Vector3(2.5f, 2f, 2.5f), "Building", "PH_Machine", "WS_Machine", "FH_Press");
+        Labels(machine, new Vector3(2.5f, 2f, 2.5f), "Building", "PH_Machine", "WS_Machine", "FH_Press", "IFMach*");
         var transformer = One("Building_Transformer", "transformer", new Dictionary<string, Material> { { "M_paint", paints["Grey"] }, { "M_steel", steelDark }, { "M_concrete", concreteWall } });
-        Labels(transformer, new Vector3(2.5f, 2.2f, 2.5f), "Building", "SUB_Block1", "SUB_Block2");
+        Labels(transformer, new Vector3(2.5f, 2.2f, 2.5f), "Building", "SUB_Block1", "SUB_Block2", "IFXfmr*");
 
         var shedMats = new Dictionary<string, Material> { { "M_paint", paints["Blue"] }, { "M_steel", steelDark }, { "M_glass", glass } };
-        Labels(One("Building_Shed", "shed", shedMats), new Vector3(4f, 3f, 5f), "Building", "SP_ShedW", "SP_ShedE");
+        Labels(One("Building_Shed", "shed", shedMats), new Vector3(4f, 3f, 5f), "Building", "SP_ShedW", "SP_ShedE", "IFShed*");
 
         // 屋顶板：所有 Roof 种类（龙门吊的大梁上面单独点了名）
         var roof = One("Roof_Panel", "roof_panel", new Dictionary<string, Material> { { "M_roof", paints["Grey"] }, { "M_steel", steelDark } });
@@ -801,6 +803,41 @@ public static class ArtKit
         HDMaterial.ValidateMaterial(mat);
         EditorUtility.SetDirty(mat);
         return mat;
+    }
+
+    // ------------------------------------------------------------------ 角色和武器（第一批：第一人称步枪、无人机）
+
+    static void Characters()
+    {
+        var gunMetal = Kit("Gun_Metal", "metal_plate_02", 0.5f, new Color(0.2f, 0.2f, 0.22f), 0.35f, 0.82f);
+        var polymer = Emissive("Gun_Polymer", new Color(0.03f, 0.03f, 0.035f), Color.black);
+        polymer.SetFloat("_Smoothness", 0.38f);
+        var droneShell = Emissive("Drone_Shell", new Color(0.07f, 0.08f, 0.1f), Color.black);
+        droneShell.SetFloat("_Smoothness", 0.5f);
+        var droneEye = Emissive("Drone_Eye", new Color(0.02f, 0.03f, 0.04f), new Color(0.2f, 0.7f, 1f) * 1.5f); // 运行时由 DroneAI 按状态改
+
+        // 第一人称步枪：枪口在 (0, 0.01, 0.38)，瞄具框的中心在 (0, 0.066, -0.06)——都和灰盒枪一样（弹道、开镜对位不变）。
+        // "body" 信号 = 整把枪（拿着强力武器时发微光）；"barrel" 挂点 = 枪管（强力武器时被放粗）
+        var mats = new Dictionary<string, Material> { { "M_gun_metal", gunMetal }, { "M_gun_polymer", polymer } };
+        var view = new GameObject("View_Rifle");
+        Piece(view.transform, $"{Gen}/rifle.fbx", "rifle_body", Vector3.zero, 180f, Vector3.one, mats, false);
+        var barrel = Piece(view.transform, $"{Gen}/rifle.fbx", "rifle_barrel", Vector3.zero, 180f, Vector3.one, mats, false);
+        var rig = view.AddComponent<VisualRig>();
+        rig.isArt = true;
+        rig.AddSignal(VisualIds.Body, view.GetComponentsInChildren<Renderer>(true));
+        rig.AddSocket(VisualIds.Barrel, barrel);
+        Add("viewmodel", Save(view, view.name), Vector3.zero, ArtSet.Fit.Exact);
+
+        // 无人机：四旋翼。"eye" 信号 = 机腹的传感器球（俯冲前变红快闪）；"body" = 机身（打中闪白）
+        var dmats = new Dictionary<string, Material> { { "M_gun_polymer", droneShell }, { "M_gun_metal", gunMetal }, { "M_lens", droneEye } };
+        var drone = new GameObject("Enemy_Drone");
+        var shell = Piece(drone.transform, $"{Gen}/drone.fbx", "drone_body", Vector3.zero, 180f, Vector3.one, dmats, false);
+        var eye = Piece(drone.transform, $"{Gen}/drone.fbx", "drone_eye", Vector3.zero, 180f, Vector3.one, dmats, false);
+        rig = drone.AddComponent<VisualRig>();
+        rig.isArt = true;
+        rig.AddSignal(VisualIds.Eye, eye.GetComponentsInChildren<Renderer>(true));
+        rig.AddSignal(VisualIds.Body, shell.GetComponentsInChildren<Renderer>(true));
+        Add("drone", Save(drone, drone.name), Vector3.zero, ArtSet.Fit.Exact);
     }
 
     // ------------------------------------------------------------------ 工具

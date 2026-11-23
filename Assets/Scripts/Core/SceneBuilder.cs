@@ -1253,7 +1253,10 @@ namespace FPSGan.Core
             var inst = (GameObject)PrefabUtility.InstantiatePrefab(entry.prefab, rig.artRoot);
             inst.transform.localPosition = Vector3.zero;
             inst.transform.localRotation = Quaternion.identity;
-            if (entry.keepGreybox) rig.greybox = new Renderer[0];
+            if (entry.keepGreybox) { rig.greybox = new Renderer[0]; return; }
+            // 灰盒现在就藏起来（运行时 VisualRig.Awake 也会藏一遍）：不然编辑模式下、截图里灰盒和模型是叠在一起的
+            foreach (var g in rig.greybox)
+                if (g != null) g.enabled = false;
         }
 
         static GameObject Marker(Transform root, string name, Vector3 pos, Color color, float scale)

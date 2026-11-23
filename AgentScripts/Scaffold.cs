@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -175,6 +176,14 @@ public static class LevelData
         cfg.airWaypoints = new[] { new Vector3(0, 8, -60), new Vector3(-20, 8, -20), new Vector3(20, 8, 20), new Vector3(0, 8, 60) };
 
         cfg.obstacles = Obstacles();
+
+        // v0.9.6（用户："场景增多符合主题的系列建筑……怪物更多建筑更密集"）：外圈空地上成套的建筑群（罐区、板房、设备场、集装箱堆、
+        // 锅炉房、乱石），和守着它们的敌人。位置是 AgentScripts/art/infill_layout.py 按规矩算出来的（见文件末尾的 Infill 类），
+        // 不压任何原有的功能点、不挡目标之间的直线通道，原有的路线一条没动
+        cfg.obstacles = cfg.obstacles.Concat(Infill.Obstacles()).ToArray();
+        cfg.patrolRoutes = cfg.patrolRoutes.Concat(Infill.Dogs()).ToArray();
+        cfg.gunnerPatrols = cfg.gunnerPatrols.Concat(Infill.Gunners()).ToArray();
+        cfg.dronePatrols = cfg.dronePatrols.Concat(Infill.Drones()).ToArray();
     }
 
     // 集装箱 2.5 宽 × 2.6 高 × 12（长）或 6（短）；yaw 0 = 长边沿 z，90 = 长边沿 x。
@@ -495,3 +504,152 @@ public static class Scaffold
         return $"OK scene={ScenePath} relays={cfg.relays.Length} obstacles={cfg.obstacles.Length}";
     }
 }
+
+// <infill>
+// 由 AgentScripts/art/infill_layout.py 生成，不要手改：改规则去改那个脚本再重跑。
+public static class Infill
+{
+    public static LevelConfig.ObstacleDef[] Obstacles() => new[]
+    {
+        new LevelConfig.ObstacleDef { label = "IFTank_1", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(85.4f, 0f, 35f), size = new Vector3(3.2f, 2.6f, 3.2f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFTank_2", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(90f, 0f, 35f), size = new Vector3(3.2f, 2.6f, 3.2f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFTank_3", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(94.6f, 0f, 35f), size = new Vector3(3.2f, 2.6f, 3.2f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFLow_1", kind = LevelConfig.ObstacleKind.LowCover, position = new Vector3(87.7f, 0f, 33f), size = new Vector3(0.6f, 1.1f, 3f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFShed_1", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-99.7f, 0f, -16.5f), size = new Vector3(4f, 3f, 5f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFShed_2", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-93.5f, 0f, -18.2f), size = new Vector3(4f, 3f, 5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFCrate_1", kind = LevelConfig.ObstacleKind.Crate, position = new Vector3(-96.7f, 0f, -20.2f), size = new Vector3(1.3f, 1.3f, 1.3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFLow_2", kind = LevelConfig.ObstacleKind.LowCover, position = new Vector3(-93.9f, 0f, -13.8f), size = new Vector3(0.6f, 1.1f, 3f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFMach_1", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-88.8f, 0f, 65.3f), size = new Vector3(2.5f, 2f, 2.5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFXfmr_1", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-88.8f, 0f, 68.8f), size = new Vector3(2.5f, 2.2f, 2.5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFMach_2", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-88.8f, 0f, 72.3f), size = new Vector3(2.5f, 2f, 2.5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFW_1", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-91.4f, 0f, 68.8f), size = new Vector3(0.5f, 3f, 10f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFLow_3", kind = LevelConfig.ObstacleKind.LowCover, position = new Vector3(-85.4f, 0f, 67.1f), size = new Vector3(0.6f, 1.1f, 3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFCont_1", kind = LevelConfig.ObstacleKind.Container, position = new Vector3(56.9f, 0f, -103.9f), size = new Vector3(2.5f, 2.6f, 12f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFCont_2", kind = LevelConfig.ObstacleKind.Container, position = new Vector3(60.5f, 0f, -100.9f), size = new Vector3(2.5f, 2.6f, 6f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFCont_3", kind = LevelConfig.ObstacleKind.Container, position = new Vector3(55.3f, 0f, -98.6f), size = new Vector3(2.5f, 2.6f, 6f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFCrate_2", kind = LevelConfig.ObstacleKind.Crate, position = new Vector3(63.1f, 0f, -98.5f), size = new Vector3(1.3f, 1.3f, 1.3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFW_2", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-84.5f, 0f, -42.5f), size = new Vector3(0.5f, 3f, 7f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFW_3", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-84.5f, 0f, -34.5f), size = new Vector3(0.5f, 3f, 7f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFW_4", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-87.75f, 0f, -38.5f), size = new Vector3(0.5f, 3f, 7.5f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFW_5", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-81.25f, 0f, -41.4f), size = new Vector3(0.5f, 3f, 2.2f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFW_6", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-81.25f, 0f, -35.6f), size = new Vector3(0.5f, 3f, 2.2f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFRoof_1", kind = LevelConfig.ObstacleKind.Roof, position = new Vector3(-84.5f, 3f, -38.5f), size = new Vector3(8.5f, 0.3f, 7f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFMach_3", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-85.9f, 0f, -36.9f), size = new Vector3(2.5f, 2f, 2.5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFChim_1", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-86.9f, 0f, -43.9f), size = new Vector3(1.5f, 12f, 1.5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFRock_1", kind = LevelConfig.ObstacleKind.Rock, position = new Vector3(67.1f, 0f, 82.9f), size = new Vector3(4.5f, 2.4f, 3.5f), yaw = 110f },
+        new LevelConfig.ObstacleDef { label = "IFRock_2", kind = LevelConfig.ObstacleKind.Rock, position = new Vector3(68.1f, 0f, 86.7f), size = new Vector3(3.5f, 2f, 3f), yaw = 160f },
+        new LevelConfig.ObstacleDef { label = "IFLow_4", kind = LevelConfig.ObstacleKind.LowCover, position = new Vector3(64.9f, 0f, 85f), size = new Vector3(0.6f, 1.1f, 3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFTank_4", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-78.6f, 0f, -21f), size = new Vector3(3.2f, 2.6f, 3.2f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFTank_5", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-74f, 0f, -21f), size = new Vector3(3.2f, 2.6f, 3.2f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFTank_6", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-69.4f, 0f, -21f), size = new Vector3(3.2f, 2.6f, 3.2f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFLow_5", kind = LevelConfig.ObstacleKind.LowCover, position = new Vector3(-76.3f, 0f, -23f), size = new Vector3(0.6f, 1.1f, 3f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFShed_3", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(107f, 0f, 3.3f), size = new Vector3(4f, 3f, 5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFShed_4", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(108.7f, 0f, 9.5f), size = new Vector3(4f, 3f, 5f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFCrate_3", kind = LevelConfig.ObstacleKind.Crate, position = new Vector3(110.7f, 0f, 6.3f), size = new Vector3(1.3f, 1.3f, 1.3f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFLow_6", kind = LevelConfig.ObstacleKind.LowCover, position = new Vector3(104.3f, 0f, 9.1f), size = new Vector3(0.6f, 1.1f, 3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFMach_4", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-42.8f, 0f, -89.2f), size = new Vector3(2.5f, 2f, 2.5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFXfmr_2", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-42.8f, 0f, -85.7f), size = new Vector3(2.5f, 2.2f, 2.5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFMach_5", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-42.8f, 0f, -82.2f), size = new Vector3(2.5f, 2f, 2.5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFW_7", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-45.4f, 0f, -85.7f), size = new Vector3(0.5f, 3f, 10f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFLow_7", kind = LevelConfig.ObstacleKind.LowCover, position = new Vector3(-39.4f, 0f, -87.4f), size = new Vector3(0.6f, 1.1f, 3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFCont_4", kind = LevelConfig.ObstacleKind.Container, position = new Vector3(-84.1f, 0f, 98.1f), size = new Vector3(2.5f, 2.6f, 12f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFCont_5", kind = LevelConfig.ObstacleKind.Container, position = new Vector3(-80.5f, 0f, 101.1f), size = new Vector3(2.5f, 2.6f, 6f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFCont_6", kind = LevelConfig.ObstacleKind.Container, position = new Vector3(-85.7f, 0f, 103.4f), size = new Vector3(2.5f, 2.6f, 6f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFCrate_4", kind = LevelConfig.ObstacleKind.Crate, position = new Vector3(-77.9f, 0f, 103.5f), size = new Vector3(1.3f, 1.3f, 1.3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFW_8", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-60.5f, 0f, -53f), size = new Vector3(0.5f, 3f, 7f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFW_9", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-52.5f, 0f, -53f), size = new Vector3(0.5f, 3f, 7f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFW_10", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-56.5f, 0f, -49.75f), size = new Vector3(0.5f, 3f, 7.5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFW_11", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-59.4f, 0f, -56.25f), size = new Vector3(0.5f, 3f, 2.2f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFW_12", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-53.6f, 0f, -56.25f), size = new Vector3(0.5f, 3f, 2.2f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFRoof_2", kind = LevelConfig.ObstacleKind.Roof, position = new Vector3(-56.5f, 3f, -53f), size = new Vector3(8.5f, 0.3f, 7f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFMach_6", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-54.9f, 0f, -51.6f), size = new Vector3(2.5f, 2f, 2.5f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFChim_2", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-61.9f, 0f, -50.6f), size = new Vector3(1.5f, 12f, 1.5f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFRock_3", kind = LevelConfig.ObstacleKind.Rock, position = new Vector3(83.1f, 0f, 80.9f), size = new Vector3(4.5f, 2.4f, 3.5f), yaw = 110f },
+        new LevelConfig.ObstacleDef { label = "IFRock_4", kind = LevelConfig.ObstacleKind.Rock, position = new Vector3(84.1f, 0f, 84.7f), size = new Vector3(3.5f, 2f, 3f), yaw = 160f },
+        new LevelConfig.ObstacleDef { label = "IFLow_8", kind = LevelConfig.ObstacleKind.LowCover, position = new Vector3(80.9f, 0f, 83f), size = new Vector3(0.6f, 1.1f, 3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFTank_7", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-99f, 0f, 41.9f), size = new Vector3(3.2f, 2.6f, 3.2f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFTank_8", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-99f, 0f, 46.5f), size = new Vector3(3.2f, 2.6f, 3.2f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFTank_9", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-99f, 0f, 51.1f), size = new Vector3(3.2f, 2.6f, 3.2f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFLow_9", kind = LevelConfig.ObstacleKind.LowCover, position = new Vector3(-97f, 0f, 44.2f), size = new Vector3(0.6f, 1.1f, 3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFShed_5", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-27.5f, 0f, -103.2f), size = new Vector3(4f, 3f, 5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFShed_6", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-25.8f, 0f, -97f), size = new Vector3(4f, 3f, 5f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFCrate_5", kind = LevelConfig.ObstacleKind.Crate, position = new Vector3(-23.8f, 0f, -100.2f), size = new Vector3(1.3f, 1.3f, 1.3f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFLow_10", kind = LevelConfig.ObstacleKind.LowCover, position = new Vector3(-30.2f, 0f, -97.4f), size = new Vector3(0.6f, 1.1f, 3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFMach_7", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(76.7f, 0f, 60.3f), size = new Vector3(2.5f, 2f, 2.5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFXfmr_3", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(76.7f, 0f, 63.8f), size = new Vector3(2.5f, 2.2f, 2.5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFMach_8", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(76.7f, 0f, 67.3f), size = new Vector3(2.5f, 2f, 2.5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFW_13", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(74.1f, 0f, 63.8f), size = new Vector3(0.5f, 3f, 10f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFLow_11", kind = LevelConfig.ObstacleKind.LowCover, position = new Vector3(80.1f, 0f, 62.1f), size = new Vector3(0.6f, 1.1f, 3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFCont_7", kind = LevelConfig.ObstacleKind.Container, position = new Vector3(98.9f, 0f, 73.6f), size = new Vector3(2.5f, 2.6f, 12f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFCont_8", kind = LevelConfig.ObstacleKind.Container, position = new Vector3(102.5f, 0f, 76.6f), size = new Vector3(2.5f, 2.6f, 6f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFCont_9", kind = LevelConfig.ObstacleKind.Container, position = new Vector3(97.3f, 0f, 78.9f), size = new Vector3(2.5f, 2.6f, 6f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFCrate_6", kind = LevelConfig.ObstacleKind.Crate, position = new Vector3(105.1f, 0f, 79f), size = new Vector3(1.3f, 1.3f, 1.3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFW_14", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-105.5f, 0f, 20.5f), size = new Vector3(0.5f, 3f, 7f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFW_15", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-105.5f, 0f, 28.5f), size = new Vector3(0.5f, 3f, 7f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFW_16", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-108.75f, 0f, 24.5f), size = new Vector3(0.5f, 3f, 7.5f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFW_17", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-102.25f, 0f, 21.6f), size = new Vector3(0.5f, 3f, 2.2f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFW_18", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-102.25f, 0f, 27.4f), size = new Vector3(0.5f, 3f, 2.2f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFRoof_3", kind = LevelConfig.ObstacleKind.Roof, position = new Vector3(-105.5f, 3f, 24.5f), size = new Vector3(8.5f, 0.3f, 7f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFMach_9", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-106.9f, 0f, 26.1f), size = new Vector3(2.5f, 2f, 2.5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFChim_3", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-107.9f, 0f, 19.1f), size = new Vector3(1.5f, 12f, 1.5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFRock_5", kind = LevelConfig.ObstacleKind.Rock, position = new Vector3(-106.9f, 0f, 63.4f), size = new Vector3(4.5f, 2.4f, 3.5f), yaw = 110f },
+        new LevelConfig.ObstacleDef { label = "IFRock_6", kind = LevelConfig.ObstacleKind.Rock, position = new Vector3(-105.9f, 0f, 67.2f), size = new Vector3(3.5f, 2f, 3f), yaw = 160f },
+        new LevelConfig.ObstacleDef { label = "IFLow_12", kind = LevelConfig.ObstacleKind.LowCover, position = new Vector3(-109.1f, 0f, 65.5f), size = new Vector3(0.6f, 1.1f, 3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFTank_10", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-108f, 0f, -79.6f), size = new Vector3(3.2f, 2.6f, 3.2f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFTank_11", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-108f, 0f, -75f), size = new Vector3(3.2f, 2.6f, 3.2f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFTank_12", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-108f, 0f, -70.4f), size = new Vector3(3.2f, 2.6f, 3.2f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFLow_13", kind = LevelConfig.ObstacleKind.LowCover, position = new Vector3(-106f, 0f, -77.3f), size = new Vector3(0.6f, 1.1f, 3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFShed_7", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(24.3f, 0f, -104.5f), size = new Vector3(4f, 3f, 5f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFShed_8", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(30.5f, 0f, -106.2f), size = new Vector3(4f, 3f, 5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFCrate_7", kind = LevelConfig.ObstacleKind.Crate, position = new Vector3(27.3f, 0f, -108.2f), size = new Vector3(1.3f, 1.3f, 1.3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFLow_14", kind = LevelConfig.ObstacleKind.LowCover, position = new Vector3(30.1f, 0f, -101.8f), size = new Vector3(0.6f, 1.1f, 3f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFMach_10", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(107.7f, 0f, 51.3f), size = new Vector3(2.5f, 2f, 2.5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFXfmr_4", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(107.7f, 0f, 54.8f), size = new Vector3(2.5f, 2.2f, 2.5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFMach_11", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(107.7f, 0f, 58.3f), size = new Vector3(2.5f, 2f, 2.5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFW_19", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(105.1f, 0f, 54.8f), size = new Vector3(0.5f, 3f, 10f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFLow_15", kind = LevelConfig.ObstacleKind.LowCover, position = new Vector3(111.1f, 0f, 53.1f), size = new Vector3(0.6f, 1.1f, 3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFCont_10", kind = LevelConfig.ObstacleKind.Container, position = new Vector3(32.4f, 0f, -80.4f), size = new Vector3(2.5f, 2.6f, 12f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFCont_11", kind = LevelConfig.ObstacleKind.Container, position = new Vector3(36f, 0f, -77.4f), size = new Vector3(2.5f, 2.6f, 6f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFCont_12", kind = LevelConfig.ObstacleKind.Container, position = new Vector3(30.8f, 0f, -75.1f), size = new Vector3(2.5f, 2.6f, 6f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFCrate_8", kind = LevelConfig.ObstacleKind.Crate, position = new Vector3(38.6f, 0f, -75f), size = new Vector3(1.3f, 1.3f, 1.3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFW_20", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-77.5f, 0f, 85f), size = new Vector3(0.5f, 3f, 7f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFW_21", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-69.5f, 0f, 85f), size = new Vector3(0.5f, 3f, 7f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFW_22", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-73.5f, 0f, 88.25f), size = new Vector3(0.5f, 3f, 7.5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFW_23", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-76.4f, 0f, 81.75f), size = new Vector3(0.5f, 3f, 2.2f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFW_24", kind = LevelConfig.ObstacleKind.Wall, position = new Vector3(-70.6f, 0f, 81.75f), size = new Vector3(0.5f, 3f, 2.2f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFRoof_4", kind = LevelConfig.ObstacleKind.Roof, position = new Vector3(-73.5f, 3f, 85f), size = new Vector3(8.5f, 0.3f, 7f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFMach_12", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-71.9f, 0f, 86.4f), size = new Vector3(2.5f, 2f, 2.5f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFChim_4", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-78.9f, 0f, 87.4f), size = new Vector3(1.5f, 12f, 1.5f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFRock_7", kind = LevelConfig.ObstacleKind.Rock, position = new Vector3(-104.4f, 0f, 100.4f), size = new Vector3(4.5f, 2.4f, 3.5f), yaw = 110f },
+        new LevelConfig.ObstacleDef { label = "IFRock_8", kind = LevelConfig.ObstacleKind.Rock, position = new Vector3(-103.4f, 0f, 104.2f), size = new Vector3(3.5f, 2f, 3f), yaw = 160f },
+        new LevelConfig.ObstacleDef { label = "IFLow_16", kind = LevelConfig.ObstacleKind.LowCover, position = new Vector3(-106.6f, 0f, 102.5f), size = new Vector3(0.6f, 1.1f, 3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFTank_13", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-102.1f, 0f, 83f), size = new Vector3(3.2f, 2.6f, 3.2f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFTank_14", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-97.5f, 0f, 83f), size = new Vector3(3.2f, 2.6f, 3.2f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFTank_15", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-92.9f, 0f, 83f), size = new Vector3(3.2f, 2.6f, 3.2f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFLow_17", kind = LevelConfig.ObstacleKind.LowCover, position = new Vector3(-99.8f, 0f, 81f), size = new Vector3(0.6f, 1.1f, 3f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFShed_9", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-88.2f, 0f, 22f), size = new Vector3(4f, 3f, 5f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFShed_10", kind = LevelConfig.ObstacleKind.Building, position = new Vector3(-82f, 0f, 20.3f), size = new Vector3(4f, 3f, 5f), yaw = 90f },
+        new LevelConfig.ObstacleDef { label = "IFCrate_9", kind = LevelConfig.ObstacleKind.Crate, position = new Vector3(-85.2f, 0f, 18.3f), size = new Vector3(1.3f, 1.3f, 1.3f), yaw = 0f },
+        new LevelConfig.ObstacleDef { label = "IFLow_18", kind = LevelConfig.ObstacleKind.LowCover, position = new Vector3(-82.4f, 0f, 24.7f), size = new Vector3(0.6f, 1.1f, 3f), yaw = 90f },
+    };
+    public static LevelConfig.PatrolRoute[] Dogs() => new[]
+    {
+        new LevelConfig.PatrolRoute { label = "IF1", waypoints = new[] { new Vector3(83f, 0f, 29.8f), new Vector3(97f, 0f, 29.8f) } },
+        new LevelConfig.PatrolRoute { label = "IF2", waypoints = new[] { new Vector3(-102.5f, 0f, -24.2f), new Vector3(-90.5f, 0f, -24.2f) } },
+        new LevelConfig.PatrolRoute { label = "IF4", waypoints = new[] { new Vector3(51.9f, 0f, -108.9f), new Vector3(65.1f, 0f, -108.9f) } },
+        new LevelConfig.PatrolRoute { label = "IF5", waypoints = new[] { new Vector3(-91.5f, 0f, -44.9f), new Vector3(-91.5f, 0f, -32.1f) } },
+        new LevelConfig.PatrolRoute { label = "IF7", waypoints = new[] { new Vector3(-81f, 0f, -26.2f), new Vector3(-67f, 0f, -26.2f) } },
+    };
+    public static LevelConfig.PatrolRoute[] Gunners() => new[]
+    {
+        new LevelConfig.PatrolRoute { label = "IF3", waypoints = new[] { new Vector3(-95f, 0f, 62.5f), new Vector3(-95f, 0f, 74.5f) } },
+        new LevelConfig.PatrolRoute { label = "IF6", waypoints = new[] { new Vector3(61.1f, 0f, 79.9f), new Vector3(61.1f, 0f, 89.1f) } },
+        new LevelConfig.PatrolRoute { label = "IF10", waypoints = new[] { new Vector3(-89.1f, 0f, 93.1f), new Vector3(-75.9f, 0f, 93.1f) } },
+    };
+    public static LevelConfig.PatrolRoute[] Drones() => new[]
+    {
+        new LevelConfig.PatrolRoute { label = "IFAir1", waypoints = new[] { new Vector3(-94.5f, 0f, -44.5f), new Vector3(-74.5f, 0f, -32.5f) } },
+        new LevelConfig.PatrolRoute { label = "IFAir2", waypoints = new[] { new Vector3(-66.5f, 0f, -59f), new Vector3(-46.5f, 0f, -47f) } },
+    };
+}
+// </infill>

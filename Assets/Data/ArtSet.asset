@@ -263,6 +263,11 @@ MonoBehaviour:
     nominalSize: {x: 3.2, y: 2.6, z: 3.2}
     fit: 1
     keepGreybox: 0
+  - key: obstacle.Building:IFTank*
+    prefab: {fileID: 2581136943123894223, guid: 915d68dd73499044b9cfa56b6be9375d, type: 3}
+    nominalSize: {x: 3.2, y: 2.6, z: 3.2}
+    fit: 1
+    keepGreybox: 0
   - key: obstacle.Building:AC_Gen
     prefab: {fileID: 4265428179294376839, guid: 474aac035c4a78c45a1eba650181a72b, type: 3}
     nominalSize: {x: 3, y: 2.4, z: 4}
@@ -284,6 +289,11 @@ MonoBehaviour:
     fit: 1
     keepGreybox: 0
   - key: obstacle.Building:FH_Stack
+    prefab: {fileID: 823312570511083879, guid: 2897dca21b3baef4cad9cfaa95fec3d3, type: 3}
+    nominalSize: {x: 1.5, y: 13, z: 1.5}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:IFChim*
     prefab: {fileID: 823312570511083879, guid: 2897dca21b3baef4cad9cfaa95fec3d3, type: 3}
     nominalSize: {x: 1.5, y: 13, z: 1.5}
     fit: 1
@@ -343,6 +353,11 @@ MonoBehaviour:
     nominalSize: {x: 2.5, y: 2, z: 2.5}
     fit: 1
     keepGreybox: 0
+  - key: obstacle.Building:IFMach*
+    prefab: {fileID: 5080996334459025980, guid: 2b61ee712c5ef8a49995a9ea35e129ae, type: 3}
+    nominalSize: {x: 2.5, y: 2, z: 2.5}
+    fit: 1
+    keepGreybox: 0
   - key: obstacle.Building:SUB_Block1
     prefab: {fileID: 4260896247689210061, guid: f405cf29838e0bd4590dd615899363df, type: 3}
     nominalSize: {x: 2.5, y: 2.2, z: 2.5}
@@ -353,12 +368,22 @@ MonoBehaviour:
     nominalSize: {x: 2.5, y: 2.2, z: 2.5}
     fit: 1
     keepGreybox: 0
+  - key: obstacle.Building:IFXfmr*
+    prefab: {fileID: 4260896247689210061, guid: f405cf29838e0bd4590dd615899363df, type: 3}
+    nominalSize: {x: 2.5, y: 2.2, z: 2.5}
+    fit: 1
+    keepGreybox: 0
   - key: obstacle.Building:SP_ShedW
     prefab: {fileID: 9066190246081703604, guid: ccc3b4a26ba7d134a9def988a4cd2067, type: 3}
     nominalSize: {x: 4, y: 3, z: 5}
     fit: 1
     keepGreybox: 0
   - key: obstacle.Building:SP_ShedE
+    prefab: {fileID: 9066190246081703604, guid: ccc3b4a26ba7d134a9def988a4cd2067, type: 3}
+    nominalSize: {x: 4, y: 3, z: 5}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:IFShed*
     prefab: {fileID: 9066190246081703604, guid: ccc3b4a26ba7d134a9def988a4cd2067, type: 3}
     nominalSize: {x: 4, y: 3, z: 5}
     fit: 1
@@ -405,6 +430,16 @@ MonoBehaviour:
     keepGreybox: 0
   - key: dressing.Skyline
     prefab: {fileID: 7437671140438909023, guid: 12abe619d1c0fa44db757ffbc8227635, type: 3}
+    nominalSize: {x: 0, y: 0, z: 0}
+    fit: 0
+    keepGreybox: 0
+  - key: viewmodel
+    prefab: {fileID: 2053343786745471838, guid: 8fab3e6764ed4c549bf384170b44b46f, type: 3}
+    nominalSize: {x: 0, y: 0, z: 0}
+    fit: 0
+    keepGreybox: 0
+  - key: drone
+    prefab: {fileID: 3896699475947058681, guid: 07b4bb2924976bd498fa0f1f40066c14, type: 3}
     nominalSize: {x: 0, y: 0, z: 0}
     fit: 0
     keepGreybox: 0
