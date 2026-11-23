@@ -287,7 +287,8 @@ namespace FPSGan.Core
                 rig.AddSignal(VisualIds.Lamp, lamp.GetComponent<Renderer>());
                 rig.AddSignal(VisualIds.Beam, beamRenderer);
                 rig.CreateArtRoot(new Vector3(0f, -0.5f, 0f));
-                rig.greybox = new Renderer[] { baseCyl.GetComponent<Renderer>(), tower.GetComponent<Renderer>(), lamp.GetComponent<Renderer>(), beamRenderer };
+                // 光柱不算灰盒：它是玩法的路标，换了美术也照样由这根圆柱来显示（美术只需要提供顶灯）
+                rig.greybox = new Renderer[] { baseCyl.GetComponent<Renderer>(), tower.GetComponent<Renderer>(), lamp.GetComponent<Renderer>() };
                 ApplyArt(rig, "relay");
 
                 var relay = go.AddComponent<Objectives.RelayObjective>();
@@ -322,6 +323,8 @@ namespace FPSGan.Core
                 lid.transform.localScale = new Vector3(0.96f, 0.07f, 0.56f);
                 DestroyImmediate(lid.GetComponent<Collider>());
                 lid.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.3f, 1f, 0.4f), 0.8f);
+                var greyBox = go.transform.Find(GreyboxName);
+                ApplyPropArt(go, "supply", 0.35f, greyBox != null ? greyBox.GetComponent<Renderer>() : null, lid.GetComponent<Renderer>());
 
                 go.AddComponent<SupplyCrate>();
             }
@@ -382,7 +385,7 @@ namespace FPSGan.Core
         /// 代码基线：冷色月光方向光。最终光照由用户手调。
         /// 强度配的是 LookProfile 里的固定曝光（倍率 ≈ 1，见 AgentScripts/Look.cs）：在这个曝光下，反照率 0.2 的地面被 1 lux 照到，
         /// 画面亮度只有约 0.065——v0.10 的月光 8 lux + 补光 3.2 lux 等于把整个夜景抬到了白天的亮度（用户说的"灯光太亮了"）。
-        /// 现在月光 0.6 lux、没有补光：暗部靠天空的环境光（LookProfile 里的 HDRI 天空）和雾托着，亮的地方交给一盏一盏的灯。
+        /// 现在月光 0.9 lux、没有补光：暗部靠天空的环境光（LookProfile 里的 HDRI 天空）和雾托着，亮的地方交给一盏一盏的灯。
         /// </summary>
         void BuildMoonlight(Transform root)
         {
@@ -393,7 +396,7 @@ namespace FPSGan.Core
             moonlight = HdLight.Add(sunGo, LightType.Directional, MoonLux, new Color(0.72f, 0.82f, 0.92f), shadows: LightShadows.Soft);
         }
 
-        const float MoonLux = 0.6f;
+        const float MoonLux = 0.9f;
         /// <summary>灯头的自发光亮度（nit，乘在灯的颜色上）：亮到会泛光、看得出是光源，又不至于糊成一团。</summary>
         const float LampNits = 14f;
 
@@ -587,12 +590,17 @@ namespace FPSGan.Core
 
             foreach (var p in config.barrelPoints)
             {
-                var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                go.name = "Barrel_" + p.label;
+                // 逻辑根不缩放（v0.9.6，和角色、障碍物一样）：碰撞体在根上，直径 0.7 m、高 1.2 m——
+                // 就是原来那个缩放成 (0.7, 0.6, 0.7) 的圆柱自带的胶囊碰撞体的实际大小
+                var go = new GameObject("Barrel_" + p.label);
                 go.transform.SetParent(barrelsRoot, false);
                 go.transform.position = p.position + Vector3.up * 0.6f;
-                go.transform.localScale = new Vector3(0.7f, 0.6f, 0.7f); // 直径 0.7 m，高 1.2 m
-                go.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.8f, 0.22f, 0.08f), 0.15f);
+                var col = go.AddComponent<CapsuleCollider>();
+                col.radius = 0.35f;
+                col.height = 1.2f;
+                var grey = BodyPart(go.transform, PrimitiveType.Cylinder, GreyboxName, Vector3.zero, new Vector3(0.7f, 0.6f, 0.7f),
+                    Mat(new Color(0.8f, 0.22f, 0.08f), 0.15f), false);
+                ApplyPropArt(go, "barrel", 0.6f, grey.GetComponent<Renderer>());
 
                 var hp = go.AddComponent<Health>();
                 hp.maxHP = 20f; // 步枪一发引爆
@@ -600,8 +608,8 @@ namespace FPSGan.Core
 
                 var obstacle = go.AddComponent<UnityEngine.AI.NavMeshObstacle>();
                 obstacle.shape = UnityEngine.AI.NavMeshObstacleShape.Capsule;
-                obstacle.radius = 0.5f;
-                obstacle.height = 2f;
+                obstacle.radius = 0.35f; // 原来写的是 0.5 / 2，被根的缩放乘过之后就是这两个数
+                obstacle.height = 1.2f;
                 obstacle.carving = true;
             }
         }
@@ -1128,7 +1136,8 @@ namespace FPSGan.Core
         void ApplyObstacleArt(GameObject go, LevelConfig.ObstacleDef o, int index)
         {
             if (art == null) return;
-            var entry = art.FindObstacle(o.kind.ToString(), o.label, o.size, index, out bool swapped);
+            var variants = new List<ArtSet.Entry>();
+            var entry = art.FindObstacle(o.kind.ToString(), o.label, o.size, index, out bool swapped, variants);
             if (entry == null) return;
 
             // holder 的原点在盒子底面中心，+Z 沿盒子的长边：prefab 都是按"长边在 Z 上"做的，盒子的长边在 X 上时转 90°
@@ -1145,9 +1154,12 @@ namespace FPSGan.Core
                 // 沿长边排 N 段，每段拉伸到正好拼满；厚和高拉伸到盒子的尺寸
                 int count = Mathf.Max(1, Mathf.RoundToInt(size.z / n.z));
                 float seg = size.z / count;
+                // 同一档里尺寸一样的模块都算这面墙的变体：每段各挑一个，一面墙上不会全是同一块板
+                var tiles = variants.Where(v => v.fit == ArtSet.Fit.Tile && v.nominalSize == n).ToList();
                 for (int k = 0; k < count; k++)
                 {
-                    var piece = (GameObject)PrefabUtility.InstantiatePrefab(entry.prefab, holder);
+                    var tile = tiles[(int)((uint)(index * 7 + k * 13 + k * k) % (uint)tiles.Count)];
+                    var piece = (GameObject)PrefabUtility.InstantiatePrefab(tile.prefab, holder);
                     piece.transform.localPosition = new Vector3(0f, 0f, -size.z * 0.5f + seg * (k + 0.5f));
                     // 隔一段转 180°：同一块板的花纹不会一路重复过去
                     piece.transform.localRotation = Quaternion.Euler(0f, ((k + index) & 1) == 0 ? 0f : 180f, 0f);
@@ -1165,6 +1177,26 @@ namespace FPSGan.Core
 
             var grey = go.transform.Find(GreyboxName);
             if (grey != null && !entry.keepGreybox) grey.GetComponent<Renderer>().enabled = false;
+        }
+
+        /// <summary>
+        /// 小道具的美术（ArtSet 的 barrel / supply）：实例化到 go 下面的 "Visual" 里（原点在脚下，所以往下挪 groundOffset），
+        /// 然后把点到的灰盒 renderer 关掉。碰撞体、Health、玩法脚本都在 go 上，不动。
+        /// </summary>
+        void ApplyPropArt(GameObject go, string key, float groundOffset, params Renderer[] greybox)
+        {
+            var entry = art != null ? art.Find(key) : null;
+            if (entry == null) return;
+            var holder = new GameObject("Visual").transform;
+            holder.SetParent(go.transform, false);
+            holder.localPosition = new Vector3(0f, -groundOffset, 0f);
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(entry.prefab, holder);
+            inst.transform.localPosition = Vector3.zero;
+            // 每个都转一个不同的角度：一排一模一样朝向的桶一眼就看得出是复制的
+            inst.transform.localRotation = Quaternion.Euler(0f, key == "barrel" ? (go.transform.position.x * 37f + go.transform.position.z * 91f) % 360f : 0f, 0f);
+            if (entry.keepGreybox) return;
+            foreach (var r in greybox)
+                if (r != null) r.enabled = false;
         }
 
         /// <summary>装饰（ArtSet 的 dressing.*）：不带碰撞的管线、杂物、贴花。整块实例化在世界原点，位置由 prefab 自己带。</summary>

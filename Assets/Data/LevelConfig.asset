@@ -1066,8 +1066,8 @@ MonoBehaviour:
   - label: YardWarm
     position: {x: 5.5, y: 0, z: -36}
     blackoutable: 1
-    range: 26
-    intensity: 300
+    range: 28
+    intensity: 700
     color: {r: 1, g: 0.62, b: 0.3, a: 1}
     height: 0
     fixture: 1
@@ -1076,8 +1076,8 @@ MonoBehaviour:
   - label: AWarm
     position: {x: -9.55, y: 0, z: -11.6}
     blackoutable: 1
-    range: 26
-    intensity: 340
+    range: 28
+    intensity: 800
     color: {r: 1, g: 0.62, b: 0.3, a: 1}
     height: 0
     fixture: 1
@@ -1087,7 +1087,7 @@ MonoBehaviour:
     position: {x: 9.72, y: 0, z: -8.6}
     blackoutable: 0
     range: 9
-    intensity: 26
+    intensity: 30
     color: {r: 1, g: 0.5, b: 0.1, a: 1}
     height: 0
     fixture: 5
@@ -1097,7 +1097,7 @@ MonoBehaviour:
     position: {x: -4.4, y: 0, z: -20.28}
     blackoutable: 1
     range: 14
-    intensity: 90
+    intensity: 160
     color: {r: 1, g: 0.62, b: 0.3, a: 1}
     height: 0
     fixture: 2
@@ -1107,7 +1107,7 @@ MonoBehaviour:
     position: {x: 3.2, y: 0, z: 0.28}
     blackoutable: 1
     range: 14
-    intensity: 80
+    intensity: 140
     color: {r: 1, g: 0.62, b: 0.3, a: 1}
     height: 0
     fixture: 2

@@ -1,0 +1,727 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using FPSGan.Core;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering.HighDefinition;
+
+/// <summary>
+/// "美术作者脚本"（像 Scaffold.cs 之于布局）：用代码把入库的素材拼成 Assets/Art/Prefabs/ 下的包装 prefab，并登记进 ArtSet.asset。
+///   script run --file AgentScripts/ArtKit.cs --entry ArtKit.Build     # 重拼所有 prefab，重写 ArtSet（**会覆盖在 Inspector 里对 ArtSet 的手改**）
+/// 之后 BakeNav.Run 重建场景 → CheckArt.Run → ArtShots.Run。
+/// 规矩（ART.md）：prefab 原点在盒子底面中心、长边沿 +Z、不带碰撞体；外形不出它要替换的碰撞盒；原件（Assets/Art/Source）不改。
+/// 用 Blender 生成的件（Assets/Art/Generated，gen_props.py）进 Unity 之后"前"朝 -Z，所以这里摆的时候都转 180°。
+/// 画面上的取舍（颜色、湿度、贴图盖多少米）都在这个文件里，依据是 ART_BIBLE.md。
+/// </summary>
+public static class ArtKit
+{
+    const string PH = AssetRefs.ArtSourceDir + "/PolyHaven";
+    const string Gen = AssetRefs.ArtGeneratedDir;
+    const string Mats = AssetRefs.ArtMaterialsDir;
+    const string Prefabs = AssetRefs.ArtPrefabsDir;
+
+    static readonly List<ArtSet.Entry> entries = new List<ArtSet.Entry>();
+    static readonly List<string> notes = new List<string>();
+    static int prefabCount;
+
+    // 这一轮用到的材质
+    static Material concreteWall, concreteFloor, steelDark, steelGalv, wood, asphaltWet, signalGreen, lens;
+    static Material puddleA, puddleB, puddleC, stainA, stainB, leakA, leakB, lineYellow;
+    static readonly Dictionary<string, Material> stencils = new Dictionary<string, Material>();
+    static readonly Dictionary<string, Material> paints = new Dictionary<string, Material>();
+
+    public static string Build()
+    {
+        if (EditorApplication.isPlaying) return "REFUSED: editor is in Play Mode";
+        AssetDatabase.Refresh();
+        Directory.CreateDirectory(Prefabs);
+        entries.Clear();
+        notes.Clear();
+        prefabCount = 0;
+
+        Materials();
+        Ground();
+        Walls();
+        Covers();
+        Containers();
+        Crates();
+        Lights();
+        Props();
+        Relay();
+        Buildings();
+        DressingA();
+
+        var art = AssetDatabase.LoadAssetAtPath<ArtSet>(AssetRefs.ArtSetPath);
+        if (art == null)
+        {
+            art = ScriptableObject.CreateInstance<ArtSet>();
+            AssetDatabase.CreateAsset(art, AssetRefs.ArtSetPath);
+        }
+        art.entries = entries.ToArray();
+        EditorUtility.SetDirty(art);
+        AssetDatabase.SaveAssets();
+        return $"prefabs={prefabCount} artEntries={entries.Count} notes={notes.Count} [{string.Join("; ", notes.Take(10))}]";
+    }
+
+    // ------------------------------------------------------------------ 材质
+
+    static void Materials()
+    {
+        // metersPerTile：这张贴图盖多少米（Poly Haven 标的实际尺寸，或者有意放大一点减少重复）。
+        // 雨后：所有表面的光滑度下限都抬高了（湿的东西更亮），颜色略压暗（湿了反照率下降）
+        concreteWall = Kit("Concrete_Wall", "dirty_concrete", 3f, new Color(0.78f, 0.78f, 0.76f), 0.18f, 0.7f);
+        steelDark = Kit("Steel_Dark", "metal_plate_02", 2f, new Color(0.75f, 0.75f, 0.75f), 0.25f, 0.85f);
+        steelGalv = Kit("Steel_Pole", "rusty_metal_04", 2f, new Color(0.62f, 0.64f, 0.62f), 0.2f, 0.8f);
+        wood = Kit("Wood_Pallet", "weathered_planks", 2f, new Color(0.7f, 0.68f, 0.64f), 0.1f, 0.6f);
+        asphaltWet = Kit("Asphalt_Wet", "asphalt_02", 3f, new Color(0.5f, 0.51f, 0.53f), 0.5f, 0.95f);
+
+        concreteFloor = Kit("Concrete_Floor", "concrete_floor_worn_001", 3f, new Color(0.62f, 0.62f, 0.6f), 0.4f, 0.92f);
+
+        // 集装箱 / 设备的旧漆：贴图是 bake_textures.py 烘的（一张盖 4 m：底边一圈锈、淌下来的锈水、零星锈斑），几种褪了色的颜色。
+        // 发光的红留给敌人；这里的红是不发光的氧化铁红，饱和度压着
+        string tex = $"{Gen}/Textures";
+        foreach (var c in new[] { "Red", "Blue", "Green", "Ochre", "Grey" })
+            paints[c] = Lit($"Container_{c}", $"{tex}/container_{c.ToLowerInvariant()}_diff_2k.jpg", $"{tex}/container_nor_gl_2k.jpg",
+                $"{tex}/container_mask_2k.png", 4f, Color.white, 0.25f, 0.9f);
+
+        // 发光的小件：补给箱的绿灯（绿 = 补给，SupplyCrate 打开之后会把它熄掉）、中继器的灯罩（颜色由 RelayObjective 按状态写）
+        signalGreen = Emissive("Signal_Green", new Color(0.05f, 0.2f, 0.08f), new Color(0.3f, 1f, 0.4f) * 8f);
+        lens = Emissive("Lens", new Color(0.5f, 0.4f, 0.3f), new Color(1f, 0.55f, 0.1f) * 9f);
+
+        // 贴花：积水（压暗、抹平、变成镜面）、油渍、墙上的水痕、地面标线、喷漆编号
+        puddleA = Decal("Puddle_A", $"{tex}/decal_puddle_A.png", 0.97f, true);
+        puddleB = Decal("Puddle_B", $"{tex}/decal_puddle_B.png", 0.97f, true);
+        puddleC = Decal("Puddle_C", $"{tex}/decal_puddle_C.png", 0.97f, true);
+        stainA = Decal("Stain_A", $"{tex}/decal_stain_A.png", 0.75f, false);
+        stainB = Decal("Stain_B", $"{tex}/decal_stain_B.png", 0.75f, false);
+        leakA = Decal("Leak_A", $"{tex}/decal_leak_A.png", 0.6f, false);
+        leakB = Decal("Leak_B", $"{tex}/decal_leak_B.png", 0.6f, false);
+        lineYellow = Decal("Line_Yellow", $"{tex}/decal_line_yellow.png", 0.5f, false);
+        foreach (var t in new[] { "A", "A-01", "02" })
+            stencils[t] = Decal($"Stencil_{t}", $"{tex}/decal_stencil_{t}.png", 0.3f, false);
+    }
+
+    /// <summary>照一份入库的材质抄一份"工程里用的"：定贴图盖多少米、染色、把光滑度重映射到 [smoothMin, smoothMax]。</summary>
+    static Material Kit(string name, string from, float metersPerTile, Color tint, float smoothMin, float smoothMax, string baseMap = null)
+    {
+        var src = AssetDatabase.LoadAssetAtPath<Material>($"{Mats}/{from}.mat");
+        if (src == null) { notes.Add($"material {from} missing (run ArtIntake.Run)"); return null; }
+        string path = $"{Mats}/Kit_{name}.mat";
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat == null)
+        {
+            mat = new Material(src);
+            AssetDatabase.CreateAsset(mat, path);
+        }
+        else mat.CopyPropertiesFromMaterial(src);
+        mat.SetColor("_BaseColor", tint);
+        if (baseMap != null)
+        {
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(baseMap);
+            if (tex != null) mat.SetTexture("_BaseColorMap", tex); else notes.Add($"texture {baseMap} missing");
+        }
+        mat.SetTextureScale("_BaseColorMap", Vector2.one / metersPerTile);
+        mat.SetFloat("_SmoothnessRemapMin", smoothMin);
+        mat.SetFloat("_SmoothnessRemapMax", smoothMax);
+        HDMaterial.ValidateMaterial(mat);
+        EditorUtility.SetDirty(mat);
+        return mat;
+    }
+
+    // ------------------------------------------------------------------ 地面
+
+    static void Ground()
+    {
+        // 一整块 250 × 250 的湿沥青（贴图按米铺）。分区（混凝土地坪、碎石）和积水用贴花叠在上面
+        string meshPath = $"{Gen}/ground_plane.asset";
+        var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+        if (mesh == null)
+        {
+            mesh = new Mesh { name = "ground_plane" };
+            AssetDatabase.CreateAsset(mesh, meshPath);
+        }
+        const int n = 10;
+        const float half = 125f;
+        var verts = new List<Vector3>();
+        var uvs = new List<Vector2>();
+        var tris = new List<int>();
+        for (int z = 0; z <= n; z++)
+            for (int x = 0; x <= n; x++)
+            {
+                var p = new Vector3(-half + 2f * half * x / n, 0f, -half + 2f * half * z / n);
+                verts.Add(p);
+                uvs.Add(new Vector2(p.x, p.z));
+            }
+        for (int z = 0; z < n; z++)
+            for (int x = 0; x < n; x++)
+            {
+                int a = z * (n + 1) + x, b = a + 1, c = a + n + 1, d = c + 1;
+                tris.AddRange(new[] { a, c, b, b, c, d });
+            }
+        mesh.Clear();
+        mesh.SetVertices(verts);
+        mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(tris, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateTangents();
+        mesh.RecalculateBounds();
+        EditorUtility.SetDirty(mesh);
+
+        var root = new GameObject("Ground_Yard");
+        var plane = new GameObject("Asphalt");
+        plane.transform.SetParent(root.transform, false);
+        plane.AddComponent<MeshFilter>().sharedMesh = mesh;
+        var r = plane.AddComponent<MeshRenderer>();
+        r.sharedMaterial = asphaltWet;
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        Add("ground", Save(root, "Ground_Yard"), Vector3.zero, ArtSet.Fit.Exact);
+    }
+
+    // ------------------------------------------------------------------ 障碍物
+
+    static void Walls()
+    {
+        // 预制混凝土防护墙板，2.5 m 一段；SceneBuilder 沿墙排，每段从四个变体里挑一个
+        var mats = new Dictionary<string, Material> { { "M_concrete", concreteWall } };
+        foreach (var tag in new[] { "A", "B", "C", "D" })
+        {
+            var root = new GameObject($"Wall_Panel_{tag}");
+            Piece(root.transform, $"{Gen}/wall_panel.fbx", $"wall_panel_{tag}", Vector3.zero, 0f, Vector3.one, mats, false);
+            Add("obstacle.Wall", Save(root, root.name), new Vector3(0.5f, 3f, 2.5f), ArtSet.Fit.Tile);
+
+            // 墙头带铁丝网的版本：只给露天的院墙用（有屋顶的屋墙不能用，铁丝会戳进屋顶）。现在只有 A 区的院墙
+            var wired = new GameObject($"Wall_Panel_{tag}_Wire");
+            Piece(wired.transform, $"{Gen}/wall_panel.fbx", $"wall_panel_{tag}", Vector3.zero, 0f, Vector3.one, mats, false);
+            Piece(wired.transform, $"{Gen}/wall_wire.fbx", null, new Vector3(0f, 3f, 0f), 0f, Vector3.one,
+                new Dictionary<string, Material> { { "M_steel", steelGalv } }, false);
+            Add("obstacle.Wall:A_*", Save(wired, wired.name), new Vector3(0.5f, 3f, 2.5f), ArtSet.Fit.Tile);
+        }
+    }
+
+    static void Covers()
+    {
+        // 混凝土隔离墩（Poly Haven concrete_road_barrier_02：1.57 × 1.11 × 0.44，长边在 X）。转成长边沿 Z，拉到 1.5 长、0.56 厚
+        var root = new GameObject("Cover_Barrier");
+        Piece(root.transform, $"{PH}/concrete_road_barrier_02/concrete_road_barrier_02.fbx", "concrete_road_barrier_02_LOD0",
+            Vector3.zero, 90f, new Vector3(1.5f / 1.57f, 1.1f / 1.11f, 0.56f / 0.44f));
+        Add("obstacle.LowCover", Save(root, root.name), new Vector3(0.6f, 1.1f, 1.5f), ArtSet.Fit.Tile);
+    }
+
+    static void Containers()
+    {
+        foreach (var size in new[] { (file: "container_40", len: 12f), (file: "container_20", len: 6f) })
+            foreach (var paint in paints.Where(kv => kv.Key != "Grey"))
+                foreach (float yaw in new[] { 180f, 0f }) // 门朝哪一头
+                {
+                    var mats = new Dictionary<string, Material> { { "M_paint", paint.Value }, { "M_steel", steelDark } };
+                    var root = new GameObject($"{(size.len > 10f ? "Container40" : "Container20")}_{paint.Key}_{(yaw > 90f ? "F" : "B")}");
+                    Piece(root.transform, $"{Gen}/{size.file}.fbx", null, Vector3.zero, yaw, Vector3.one, mats, false);
+                    Add("obstacle.Container", Save(root, root.name), new Vector3(2.5f, 2.6f, size.len), ArtSet.Fit.Exact);
+                }
+    }
+
+    static void Crates()
+    {
+        // 1.3 m 见方的"箱子"：一货盘的木箱。两种码法，各有转 90° 的版本
+        var palletMats = new Dictionary<string, Material> { { "M_wood", wood } };
+        string crate = $"{PH}/wooden_crate_02/wooden_crate_02.fbx", mil = $"{PH}/wooden_military_crate/wooden_military_crate.fbx";
+        foreach (float yaw in new[] { 0f, 90f })
+        {
+            var a = new GameObject($"Crate_Stack_A{(yaw > 0f ? "_R" : "")}");
+            var spin = new GameObject("Stack").transform;
+            spin.SetParent(a.transform, false);
+            spin.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            Piece(spin, $"{Gen}/pallet.fbx", null, Vector3.zero, 0f, new Vector3(1f, 1f, 1.5f), palletMats);
+            Piece(spin, crate, null, new Vector3(0f, 0.144f, -0.29f), 2f);
+            Piece(spin, crate, null, new Vector3(0.02f, 0.144f, 0.29f), 181f);
+            Piece(spin, crate, null, new Vector3(-0.29f, 0.594f, 0f), 88f);
+            Piece(spin, crate, null, new Vector3(0.29f, 0.594f, 0.02f), 271f);
+            Piece(spin, $"{PH}/plastic_crate_03/plastic_crate_03.fbx", null, new Vector3(-0.22f, 1.044f, -0.2f), 20f);
+            Piece(spin, $"{PH}/metal_jerrycan/metal_jerrycan.fbx", null, new Vector3(0.3f, 1.044f, 0.25f), 70f, Vector3.one * 0.55f);
+            Add("obstacle.Crate", Save(a, a.name), new Vector3(1.3f, 1.3f, 1.3f), ArtSet.Fit.Exact);
+
+            var b = new GameObject($"Crate_Stack_B{(yaw > 0f ? "_R" : "")}");
+            spin = new GameObject("Stack").transform;
+            spin.SetParent(b.transform, false);
+            spin.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            Piece(spin, $"{Gen}/pallet.fbx", null, Vector3.zero, 0f, new Vector3(1.04f, 1f, 1.5f), palletMats);
+            Piece(spin, mil, null, new Vector3(0f, 0.144f, -0.28f), 0f);
+            Piece(spin, mil, null, new Vector3(0f, 0.144f, 0.28f), 180f);
+            Piece(spin, mil, null, new Vector3(0.01f, 0.564f, -0.27f), 3f);
+            Piece(spin, mil, null, new Vector3(-0.01f, 0.564f, 0.27f), 178f);
+            Piece(spin, $"{PH}/old_military_crate/old_military_crate.fbx", "old_military_crate_a", new Vector3(0.1f, 0.984f, 0.05f), 12f);
+            Add("obstacle.Crate", Save(b, b.name), new Vector3(1.3f, 1.3f, 1.3f), ArtSet.Fit.Exact);
+        }
+    }
+
+    // ------------------------------------------------------------------ 灯具
+
+    static void Lights()
+    {
+        string head = $"{PH}/security_light/security_light.fbx";
+        var poleMats = new Dictionary<string, Material> { { "M_steel", steelGalv }, { "M_concrete", concreteWall } };
+
+        // 灯杆：6 m 钢杆，灯臂伸向 +Z，臂端挂一只工业泛光灯头（朝下）
+        var pole = new GameObject("Light_Pole");
+        Piece(pole.transform, $"{Gen}/lamp_pole.fbx", null, Vector3.zero, 180f, Vector3.one, poleMats, false);
+        var h = Piece(pole.transform, head, null, new Vector3(0f, 5.9f, 1.29f), 0f, Vector3.one, null, false);
+        Fixture(pole, h, new Vector3(0f, 5.6f, 1.5f), 80f);
+        Add("light.Pole", Save(pole, pole.name), Vector3.zero, ArtSet.Fit.Exact);
+
+        // 壁灯：同一只灯头直接装在墙上
+        var wall = new GameObject("Light_Wall");
+        h = Piece(wall.transform, head, null, new Vector3(0f, 2.8f, 0f), 0f, Vector3.one, null, false);
+        Fixture(wall, h, new Vector3(0f, 2.5f, 0.22f), 62f);
+        Add("light.Wall", Save(wall, wall.name), Vector3.zero, ArtSet.Fit.Exact);
+
+        // 警示灯（断电后还亮）：带罩的防爆壁灯，里面一只灯泡（"lamp" 信号）
+        string sconce = $"{PH}/industrial_caged_sconce/industrial_caged_sconce.fbx";
+        var beacon = new GameObject("Light_Beacon");
+        Piece(beacon.transform, sconce, "industrial_caged_sconce_a", new Vector3(0f, 2.3f, 0.105f), 0f);
+        var bulb = Piece(beacon.transform, sconce, "industrial_caged_sconce_light", new Vector3(0f, 2.36f, 0.105f), 0f, Vector3.one * 0.75f);
+        var rig = beacon.AddComponent<VisualRig>();
+        var socket = new GameObject("LampSocket").transform;
+        socket.SetParent(beacon.transform, false);
+        socket.localPosition = new Vector3(0f, 2.45f, 0.3f);
+        socket.localRotation = Quaternion.Euler(40f, 0f, 0f);
+        rig.AddSocket(VisualIds.Lamp, socket);
+        rig.AddSignal(VisualIds.Lamp, bulb.GetComponentsInChildren<Renderer>(true));
+        Add("light.Beacon", Save(beacon, beacon.name), Vector3.zero, ArtSet.Fit.Exact);
+    }
+
+    /// <summary>给灯具的根挂 VisualRig：lamp 挂点 = 灯的位置和朝向（pitch 是往下压多少度），lamp 信号 = 灯头里发光的那块（名字带 glass 的）。</summary>
+    static void Fixture(GameObject root, Transform head, Vector3 lampPos, float pitch)
+    {
+        var rig = root.AddComponent<VisualRig>();
+        var socket = new GameObject("LampSocket").transform;
+        socket.SetParent(root.transform, false);
+        socket.localPosition = lampPos;
+        socket.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+        rig.AddSocket(VisualIds.Lamp, socket);
+        var glass = head != null ? head.GetComponentsInChildren<Renderer>(true).Where(r => r.name.ToLowerInvariant().Contains("glass")).ToArray() : new Renderer[0];
+        if (glass.Length == 0) notes.Add($"{root.name}: no glass renderer for the lamp signal");
+        rig.AddSignal(VisualIds.Lamp, glass);
+    }
+
+    // ------------------------------------------------------------------ 道具、中继器、设备
+
+    static void Props()
+    {
+        // 爆炸油桶：红色、带爆炸品标志的油桶（红 = 危险，和玩法的意思一致）。碰撞是直径 0.7、高 1.2 的胶囊；桶放大到直径 0.7
+        var barrel = new GameObject("Prop_Barrel_Explosive");
+        Piece(barrel.transform, $"{PH}/Barrel_01/Barrel_01.fbx", null, Vector3.zero, 0f, Vector3.one * 1.25f);
+        Add("barrel", Save(barrel, barrel.name), Vector3.zero, ArtSet.Fit.Exact);
+
+        // 补给箱（1.2 × 0.7 × 0.8）：一只军用木箱上面压一只小的，前沿一条绿灯（绿 = 补给；打开之后 SupplyCrate 把它熄掉）
+        var supply = new GameObject("Prop_Supply");
+        Piece(supply.transform, $"{PH}/wooden_military_crate/wooden_military_crate.fbx", null, Vector3.zero, 0f, new Vector3(0.95f, 1.19f, 1.45f));
+        Piece(supply.transform, $"{PH}/old_military_crate/old_military_crate.fbx", "old_military_crate_a", new Vector3(-0.12f, 0.5f, 0.05f), 8f, new Vector3(1f, 0.75f, 1f));
+        var lamp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        Object.DestroyImmediate(lamp.GetComponent<Collider>());
+        lamp.name = "SupplyLamp";
+        lamp.transform.SetParent(supply.transform, false);
+        lamp.transform.localPosition = new Vector3(0.3f, 0.3f, -0.385f);
+        lamp.transform.localScale = new Vector3(0.4f, 0.035f, 0.03f);
+        lamp.GetComponent<MeshRenderer>().sharedMaterial = signalGreen;
+        var lamp2 = Object.Instantiate(lamp, supply.transform);   // 另一面也有一条：从哪边走过来都看得见
+        lamp2.name = "SupplyLamp2";
+        lamp2.transform.localPosition = new Vector3(-0.3f, 0.3f, 0.385f);
+        Add("supply", Save(supply, supply.name), Vector3.zero, ArtSet.Fit.Exact);
+    }
+
+    static void Relay()
+    {
+        // 中继器：混凝土墩 + 设备柜 + 天线杆，顶上一只灯罩（"lamp" 信号：能不能切、在不在读条，都看它的颜色）
+        var root = new GameObject("Relay_Tower");
+        var mats = new Dictionary<string, Material> { { "M_concrete", concreteWall }, { "M_paint", paints["Green"] }, { "M_steel", steelDark }, { "M_lens", lens } };
+        Piece(root.transform, $"{Gen}/relay_tower.fbx", "relay_tower", Vector3.zero, 180f, Vector3.one, mats, false);
+        var lampPiece = Piece(root.transform, $"{Gen}/relay_tower.fbx", "relay_lamp", Vector3.zero, 180f, Vector3.one, mats, false);
+        var rig = root.AddComponent<VisualRig>();
+        rig.isArt = true;
+        rig.AddSignal(VisualIds.Lamp, lampPiece.GetComponentsInChildren<Renderer>(true));
+        Add("relay", Save(root, root.name), Vector3.zero, ArtSet.Fit.Exact);
+    }
+
+    static void Buildings()
+    {
+        // 拼装水箱（方的：碰撞盒是方的）。各处的"罐"尺寸差一点，拉伸着用
+        var tankMats = new Dictionary<string, Material> { { "M_paint", paints["Grey"] }, { "M_steel", steelDark } };
+        var tank = new GameObject("Building_PanelTank");
+        Piece(tank.transform, $"{Gen}/panel_tank.fbx", null, Vector3.zero, 180f, Vector3.one, tankMats, false);
+        var tankPrefab = Save(tank, tank.name);
+        foreach (var label in new[] { "AC_TankW", "AB_Tank", "PH_Tank", "TF_Tank1", "TF_Tank2", "TF_Tank3" })
+            Add($"obstacle.Building:{label}", tankPrefab, new Vector3(3.2f, 2.6f, 3.2f), ArtSet.Fit.Stretch);
+
+        // 箱式发电机组
+        var genMats = new Dictionary<string, Material> { { "M_paint", paints["Ochre"] }, { "M_steel", steelDark } };
+        var gen = new GameObject("Building_Genset");
+        Piece(gen.transform, $"{Gen}/genset.fbx", null, Vector3.zero, 180f, Vector3.one, genMats, false);
+        Add("obstacle.Building:AC_Gen", Save(gen, gen.name), new Vector3(3f, 2.4f, 4f), ArtSet.Fit.Exact);
+    }
+
+    // ------------------------------------------------------------------ 装饰（不带碰撞）
+
+    /// <summary>
+    /// A 区的装饰：院子里的混凝土地坪、积水、油渍、标线、墙上的水痕和编号、贴墙的管子和杂物。
+    /// 坐标是世界坐标（prefab 整块放在原点）。**都不带碰撞**，所以只放三种地方：地面上的平东西（贴花、地坪）、
+    /// 贴着墙不到 0.35 m 厚的东西（人的身体半径是 0.35，走不进去）、人上不去的地方（集装箱顶）。
+    /// A 的围墙：x ±10、z -20..0；门洞：西 z -11..-5，东 z -15..-9，南 x -4..4，北 x -3..3。
+    /// </summary>
+    static void DressingA()
+    {
+        var root = new GameObject("Dressing_A");
+        var t = root.transform;
+
+        // 院子里的混凝土地坪：4 × 4 块现浇板，板缝露出下面的沥青
+        Slab(t, "Pad_A", new Vector3(0f, 0f, -10f), 19.44f, 19.44f, 4, 0.025f);
+
+        // 积水（低洼处、灯下、门口）
+        GroundDecal(t, puddleA, -5.5f, -9f, 4.2f, 3.4f, 20f);
+        GroundDecal(t, puddleB, 3.5f, -15.5f, 3.6f, 3f, 110f);
+        GroundDecal(t, puddleC, 6f, -4f, 2.6f, 2.2f, 60f);
+        GroundDecal(t, puddleB, 0.5f, -23.5f, 5f, 3.6f, 0f);
+        GroundDecal(t, puddleA, -7f, -31f, 6f, 4.4f, 75f);
+        GroundDecal(t, puddleC, 2f, -38f, 5.4f, 4f, 30f);
+        GroundDecal(t, puddleA, 13.5f, -11f, 4.4f, 3.2f, 140f);
+        GroundDecal(t, puddleB, -13f, -6f, 4f, 3f, 10f);
+        GroundDecal(t, puddleC, 1f, 5f, 4.6f, 3.4f, 95f);
+        // 油渍
+        GroundDecal(t, stainA, 1.2f, -8.6f, 2.2f, 2.2f, 0f);
+        GroundDecal(t, stainB, -2.5f, -27f, 3f, 3f, 45f);
+        GroundDecal(t, stainA, 8f, -30f, 2.6f, 2.6f, 200f);
+        GroundDecal(t, stainB, -6.5f, -16.5f, 1.8f, 1.8f, 100f);
+        // 地面标线：南门外的停止线、堆场的车道线
+        GroundDecal(t, lineYellow, 0f, -21.6f, 7.6f, 0.16f, 0f);
+        GroundDecal(t, lineYellow, -4.6f, -34f, 16f, 0.16f, 90f);
+        GroundDecal(t, lineYellow, 4.2f, -45f, 14f, 0.16f, 90f);
+
+        // 墙上的水痕（每面墙的两侧各几条）和编号
+        float[] zs = { -18.5f, -15.5f, -12.6f, -3.8f, -1.2f };
+        foreach (float z in zs)
+        {
+            WallDecal(t, z < -14f ? leakA : leakB, new Vector3(-9.75f, 1.7f, z), 90f, 1.1f, 2.6f);      // 西墙内侧（法线 +X）
+            WallDecal(t, z < -14f ? leakB : leakA, new Vector3(-10.25f, 1.7f, z + 0.7f), 270f, 1.1f, 2.6f);
+        }
+        foreach (float z in new[] { -19f, -16.6f, -7.5f, -5f, -2f })
+        {
+            WallDecal(t, leakA, new Vector3(9.75f, 1.7f, z), 270f, 1.1f, 2.6f);                         // 东墙内侧（法线 -X）
+            WallDecal(t, leakB, new Vector3(10.25f, 1.7f, z - 0.6f), 90f, 1.1f, 2.6f);
+        }
+        foreach (float x in new[] { -9f, -6.8f, -4.8f, 4.9f, 7.2f, 9.2f })
+        {
+            WallDecal(t, leakB, new Vector3(x, 1.7f, -20.25f), 180f, 1.1f, 2.6f);                       // 南墙外侧（法线 -Z）
+            WallDecal(t, leakA, new Vector3(x + 0.4f, 1.7f, -19.75f), 0f, 1.1f, 2.6f);
+            WallDecal(t, leakA, new Vector3(x - 0.3f, 1.7f, 0.25f), 0f, 1.1f, 2.6f);                    // 北墙外侧（法线 +Z）
+            WallDecal(t, leakB, new Vector3(x, 1.7f, -0.25f), 180f, 1.1f, 2.6f);
+        }
+        WallDecal(t, stencils["A-01"], new Vector3(6.8f, 1.75f, -20.26f), 180f, 2.2f, 1.1f);            // 南门东侧的墙上
+        WallDecal(t, stencils["A"], new Vector3(-10.26f, 1.8f, -15.5f), 270f, 2.4f, 1.2f);              // 西墙外侧
+        WallDecal(t, stencils["02"], new Vector3(6.5f, 1.75f, 0.26f), 0f, 2.2f, 1.1f);                  // 北墙外侧
+
+        // 贴墙的管子（落水管 / 线管）和配电箱：都不到 0.25 m 厚
+        string pipes = $"{PH}/modular_industrial_pipes_01/modular_industrial_pipes_01.fbx";
+        Against(t, pipes, "modular_industrial_pipes_01_pipe02", new Vector3(-9.75f, 0.2f, -17.2f), 90f);
+        Against(t, pipes, "modular_industrial_pipes_01_pipe02", new Vector3(9.75f, 0.2f, -3f), 270f);
+        Against(t, pipes, "modular_industrial_pipes_01_pipe03", new Vector3(-6f, 0.3f, -0.25f), 180f);
+        Against(t, pipes, "modular_industrial_pipes_01_pipe02", new Vector3(8.6f, 0.2f, -19.75f), 0f);
+        Against(t, pipes, "modular_industrial_pipes_01_pipe01", new Vector3(8.6f, 2.1f, -19.75f), 0f);
+        string power = $"{PH}/power_box_01/power_box_01.fbx";
+        Against(t, power, null, new Vector3(-9.75f, 1.25f, -13.8f), 90f);
+        Against(t, power, null, new Vector3(5.6f, 1.25f, -19.75f), 0f);
+        Against(t, power, null, new Vector3(9.75f, 1.25f, -6.2f), 270f);
+
+        // 靠在墙根的小东西：轮胎（平贴着墙）、油桶罐、塑料筐
+        Against(t, $"{PH}/old_tyre/old_tyre.fbx", null, new Vector3(-9.75f, 0f, -4.3f), 90f);
+        Against(t, $"{PH}/old_tyre/old_tyre.fbx", null, new Vector3(-9.75f, 0f, -3.55f), 90f, 12f);
+        Against(t, $"{PH}/metal_jerrycan/metal_jerrycan.fbx", null, new Vector3(9.75f, 0f, -17.4f), 270f);
+        Against(t, $"{PH}/metal_jerrycan/metal_jerrycan.fbx", null, new Vector3(9.75f, 0f, -17.9f), 270f, -9f);
+        Against(t, $"{PH}/plastic_crate_03/plastic_crate_03.fbx", null, new Vector3(4.6f, 0f, -0.25f), 180f);
+        Against(t, $"{PH}/plastic_crate_03/plastic_crate_03.fbx", null, new Vector3(4.55f, 0.27f, -0.25f), 180f, 7f);
+        Against(t, $"{PH}/propane_tank/propane_tank.fbx", null, new Vector3(-8.2f, 0f, -19.75f), 0f);
+
+        // 靠墙立着的货盘、轮胎（纸箱有 0.39 m 厚，超过"贴墙 0.35 m"的线，不放）
+        var palletMats = new Dictionary<string, Material> { { "M_wood", wood } };
+        Lean(t, $"{Gen}/pallet.fbx", new Vector3(-9.75f, 0f, -18.6f), 90f, palletMats);
+        Lean(t, $"{Gen}/pallet.fbx", new Vector3(-9.75f, 0f, -17.9f), 90f, palletMats, 6f);
+        Lean(t, $"{Gen}/pallet.fbx", new Vector3(7.6f, 0f, -0.25f), 180f, palletMats);
+        Lean(t, $"{Gen}/pallet.fbx", new Vector3(-7.4f, 0f, -20.25f), 180f, palletMats, -5f);
+        Lean(t, $"{Gen}/pallet.fbx", new Vector3(10.25f, 0f, -18.4f), 90f, palletMats, 4f);
+        Against(t, $"{PH}/old_tyre/old_tyre.fbx", null, new Vector3(10.25f, 0f, -2.2f), 90f);
+        Against(t, $"{PH}/old_tyre/old_tyre.fbx", null, new Vector3(-5.2f, 0f, 0.25f), 0f, -8f);
+
+        Add("dressing.A", Save(root, root.name), Vector3.zero, ArtSet.Fit.Exact);
+    }
+
+    /// <summary>
+    /// 把一件东西贴到墙上：pos 是墙面上的点（y = 它的底），normalYaw 是墙面的朝向（0 = +Z，90 = +X）。
+    /// 它的"背面"贴墙、往外凸出来的是它的厚度（取它自己最薄的那一边当厚度）。tilt 是绕墙面法线歪几度。
+    /// </summary>
+    static void Against(Transform parent, string fbx, string child, Vector3 pos, float normalYaw, float tilt = 0f)
+    {
+        var piece = Piece(parent, fbx, child, Vector3.zero, 0f);
+        if (piece == null) return;
+        var rs = piece.GetComponentsInChildren<Renderer>(true);
+        var b = rs[0].bounds;
+        foreach (var r in rs) b.Encapsulate(r.bounds);
+        // 哪根轴最薄，就让它朝墙外：薄的在 X → 转 90°
+        float turn = b.size.x < b.size.z ? 90f : 0f;
+        float depth = Mathf.Min(b.size.x, b.size.z);
+        var holder = new GameObject(piece.name + "_OnWall").transform;
+        holder.SetParent(parent, false);
+        holder.localPosition = pos;
+        holder.localRotation = Quaternion.Euler(0f, normalYaw, 0f) * Quaternion.Euler(0f, 0f, tilt);
+        piece.SetParent(holder, false);
+        piece.localRotation = Quaternion.Euler(0f, turn, 0f);
+        piece.localPosition = new Vector3(0f, 0f, depth * 0.5f + 0.005f);
+        if (depth > 0.35f) notes.Add($"{piece.name} is {depth:F2} m deep: too thick to stand against a wall without collision");
+    }
+
+    /// <summary>把一只货盘斜靠在墙上（底边离墙 0.28 m，上沿顶着墙）。pos 是墙根上的点，normalYaw 是墙面的朝向，spin 是沿墙歪几度。</summary>
+    static void Lean(Transform parent, string fbx, Vector3 pos, float normalYaw, Dictionary<string, Material> mats, float spin = 0f)
+    {
+        var holder = new GameObject("Leaning").transform;
+        holder.SetParent(parent, false);
+        holder.localPosition = pos;
+        holder.localRotation = Quaternion.Euler(0f, normalYaw + spin, 0f);
+        // 货盘本来平躺（1.2 × 0.144 × 0.8，原点在底面中心）：竖起来、长边贴地，再往墙那边倒 14°
+        var piece = Piece(holder, fbx, null, Vector3.zero, 0f, Vector3.one, mats, false);
+        if (piece == null) return;
+        piece.localRotation = Quaternion.Euler(-76f, 0f, 0f);
+        piece.localPosition = new Vector3(0f, 0.39f, 0.2f);
+    }
+
+    /// <summary>一片现浇混凝土地坪：n × n 块板，板和板之间留 3 cm 的缝，比地面高 thickness。每块板的贴图位置错开。</summary>
+    static void Slab(Transform parent, string name, Vector3 center, float sizeX, float sizeZ, int n, float thickness)
+    {
+        string meshPath = $"{Gen}/{name}.asset";
+        var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+        if (mesh == null)
+        {
+            mesh = new Mesh { name = name };
+            AssetDatabase.CreateAsset(mesh, meshPath);
+        }
+        var verts = new List<Vector3>();
+        var uvs = new List<Vector2>();
+        var normals = new List<Vector3>();
+        var tris = new List<int>();
+        const float gap = 0.03f, bevel = 0.02f;
+        float px = sizeX / n, pz = sizeZ / n;
+        var rng = new System.Random(5);
+        for (int iz = 0; iz < n; iz++)
+            for (int ix = 0; ix < n; ix++)
+            {
+                float x0 = -sizeX / 2 + ix * px + gap / 2, x1 = x0 + px - gap, z0 = -sizeZ / 2 + iz * pz + gap / 2, z1 = z0 + pz - gap;
+                var off = new Vector2((float)rng.NextDouble() * 7f, (float)rng.NextDouble() * 7f);
+                // 顶面（四边往里收一点）+ 一圈斜边落到地面
+                Vector3[] top = { new Vector3(x0 + bevel, thickness, z0 + bevel), new Vector3(x1 - bevel, thickness, z0 + bevel), new Vector3(x1 - bevel, thickness, z1 - bevel), new Vector3(x0 + bevel, thickness, z1 - bevel) };
+                Vector3[] bot = { new Vector3(x0, 0f, z0), new Vector3(x1, 0f, z0), new Vector3(x1, 0f, z1), new Vector3(x0, 0f, z1) };
+                int b0 = verts.Count;
+                foreach (var v in top) { verts.Add(v); uvs.Add(new Vector2(v.x, v.z) + off); normals.Add(Vector3.up); }
+                tris.AddRange(new[] { b0, b0 + 2, b0 + 1, b0, b0 + 3, b0 + 2 });
+                for (int k = 0; k < 4; k++)
+                {
+                    int k2 = (k + 1) % 4, s = verts.Count;
+                    Vector3 nrm = Vector3.Cross(top[k2] - top[k], bot[k] - top[k]).normalized;
+                    foreach (var v in new[] { top[k], top[k2], bot[k2], bot[k] }) { verts.Add(v); uvs.Add(new Vector2(v.x, v.z) + off); normals.Add((nrm + Vector3.up).normalized); }
+                    tris.AddRange(new[] { s, s + 1, s + 2, s, s + 2, s + 3 });
+                }
+            }
+        mesh.Clear();
+        mesh.SetVertices(verts);
+        mesh.SetUVs(0, uvs);
+        mesh.SetNormals(normals);
+        mesh.SetTriangles(tris, 0);
+        mesh.RecalculateTangents();
+        mesh.RecalculateBounds();
+        EditorUtility.SetDirty(mesh);
+
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = center;
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        var r = go.AddComponent<MeshRenderer>();
+        r.sharedMaterial = concreteFloor;
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
+
+    /// <summary>往地面上投一张贴花：中心 (x, z)，宽 w（沿 yaw 转过之后的 X）× 长 l，绕 y 轴转 yaw 度。</summary>
+    static void GroundDecal(Transform parent, Material mat, float x, float z, float w, float l, float yaw)
+    {
+        if (mat == null) return;
+        var go = new GameObject("Decal_" + mat.name);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = new Vector3(x, 0.2f, z);
+        go.transform.localRotation = Quaternion.Euler(90f, yaw, 0f);
+        var dp = go.AddComponent<DecalProjector>();
+        dp.material = mat;
+        dp.size = new Vector3(w, l, 0.45f);          // 从 y = 0.2 往下投 0.45 m：盖得到地面和地坪，够不着半人高的东西
+        dp.pivot = new Vector3(0f, 0f, 0.225f);
+        dp.drawDistance = 70f;
+        dp.fadeScale = 0.85f;
+    }
+
+    /// <summary>往墙上投一张贴花：pos 是墙面上贴花的中心，normalYaw 是墙面的朝向（0 = +Z，90 = +X），w × h 是贴花的宽和高。</summary>
+    static void WallDecal(Transform parent, Material mat, Vector3 pos, float normalYaw, float w, float h)
+    {
+        if (mat == null) return;
+        var go = new GameObject("Decal_" + mat.name);
+        go.transform.SetParent(parent, false);
+        Quaternion face = Quaternion.Euler(0f, normalYaw, 0f);
+        go.transform.localPosition = pos + face * Vector3.forward * 0.1f;
+        go.transform.localRotation = face * Quaternion.Euler(0f, 180f, 0f); // 投影方向 = 朝墙里
+        var dp = go.AddComponent<DecalProjector>();
+        dp.material = mat;
+        dp.size = new Vector3(w, h, 0.3f);
+        dp.pivot = new Vector3(0f, 0f, 0.15f);
+        dp.drawDistance = 50f;
+        dp.fadeScale = 0.85f;
+    }
+
+    // ------------------------------------------------------------------ 材质的另外几种做法
+
+    /// <summary>直接用三张贴图建一份 HDRP/Lit（烘出来的贴图用这个）。</summary>
+    static Material Lit(string name, string diff, string normal, string mask, float metersPerTile, Color tint, float smoothMin, float smoothMax)
+    {
+        string path = $"{Mats}/Kit_{name}.mat";
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat == null)
+        {
+            mat = new Material(Shader.Find("HDRP/Lit"));
+            AssetDatabase.CreateAsset(mat, path);
+        }
+        var d = AssetDatabase.LoadAssetAtPath<Texture2D>(diff);
+        if (d == null) notes.Add($"texture {diff} missing (run bake_textures.py)");
+        mat.SetColor("_BaseColor", tint);
+        mat.SetTexture("_BaseColorMap", d);
+        mat.SetTexture("_NormalMap", AssetDatabase.LoadAssetAtPath<Texture2D>(normal));
+        mat.SetFloat("_NormalScale", 1f);
+        mat.SetTexture("_MaskMap", AssetDatabase.LoadAssetAtPath<Texture2D>(mask));
+        mat.SetTextureScale("_BaseColorMap", Vector2.one / metersPerTile);
+        mat.SetFloat("_MetallicRemapMin", 0f); mat.SetFloat("_MetallicRemapMax", 1f);
+        mat.SetFloat("_AORemapMin", 0f); mat.SetFloat("_AORemapMax", 1f);
+        mat.SetFloat("_SmoothnessRemapMin", smoothMin);
+        mat.SetFloat("_SmoothnessRemapMax", smoothMax);
+        HDMaterial.ValidateMaterial(mat);
+        EditorUtility.SetDirty(mat);
+        return mat;
+    }
+
+    /// <summary>一份会发光的纯色 HDRP/Lit（信号灯用；玩法代码运行时会改它的 _EmissiveColor）。emissive 是 HDR 颜色（nit）。</summary>
+    static Material Emissive(string name, Color baseColor, Color emissive)
+    {
+        string path = $"{Mats}/Kit_{name}.mat";
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat == null)
+        {
+            mat = new Material(Shader.Find("HDRP/Lit"));
+            AssetDatabase.CreateAsset(mat, path);
+        }
+        mat.SetColor("_BaseColor", baseColor);
+        mat.SetFloat("_Smoothness", 0.7f);
+        mat.SetFloat("_UseEmissiveIntensity", 0f);
+        mat.SetColor("_EmissiveColor", emissive);
+        HDMaterial.ValidateMaterial(mat);
+        EditorUtility.SetDirty(mat);
+        return mat;
+    }
+
+    /// <summary>贴花材质（HDRP/Decal）：贴图的 alpha 是范围。flatten = 把底下的法线抹平（积水是平的）；smoothness 是贴花盖住的地方变得多光滑。</summary>
+    static Material Decal(string name, string texture, float smoothness, bool flatten)
+    {
+        string path = $"{Mats}/Decal_{name}.mat";
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat == null)
+        {
+            mat = new Material(Shader.Find("HDRP/Decal"));
+            AssetDatabase.CreateAsset(mat, path);
+        }
+        var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texture);
+        if (tex == null) notes.Add($"texture {texture} missing (run bake_textures.py)");
+        mat.SetTexture("_BaseColorMap", tex);
+        mat.SetColor("_BaseColor", Color.white);
+        mat.SetFloat("_AffectAlbedo", 1f);
+        mat.SetFloat("_AffectNormal", flatten ? 1f : 0f);
+        mat.SetFloat("_AffectSmoothness", 1f);
+        mat.SetFloat("_AffectMetal", 0f);
+        mat.SetFloat("_AffectAO", 0f);
+        mat.SetFloat("_NormalBlendSrc", 0f);
+        mat.SetFloat("_MaskBlendSrc", 0f);
+        mat.SetFloat("_Smoothness", smoothness);
+        mat.SetFloat("_DecalBlend", 1f);
+        HDMaterial.ValidateMaterial(mat);
+        EditorUtility.SetDirty(mat);
+        return mat;
+    }
+
+    // ------------------------------------------------------------------ 工具
+
+    /// <summary>
+    /// 从一个 fbx 里拿一块（child 为 null = 整个模型）放到 parent 下面。
+    /// recenter = 把它挪到"底面中心在原点"（下载来的模型原点不一定在哪）；生成的件原点本来就对，传 false。
+    /// 只留 LOD0（Poly Haven 有的模型自带 _LOD1.._LODn，Unity 这边用自动的 Mesh LOD）。mats = 按材质槽的名字换材质。
+    /// </summary>
+    static Transform Piece(Transform parent, string fbx, string child, Vector3 pos, float yaw, Vector3? scale = null,
+        Dictionary<string, Material> mats = null, bool recenter = true)
+    {
+        var src = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
+        if (src == null) { notes.Add($"model missing: {fbx}"); return null; }
+        Transform t = child == null ? src.transform : src.GetComponentsInChildren<Transform>(true).FirstOrDefault(x => x.name == child);
+        if (t == null) { notes.Add($"{Path.GetFileName(fbx)}: no child '{child}'"); return null; }
+
+        var holder = new GameObject(child ?? src.name).transform;
+        var copy = Object.Instantiate(t.gameObject);
+        copy.name = t.name;
+        copy.transform.SetParent(holder, false);
+        if (child != null) copy.transform.localPosition = Vector3.zero; // 模型表里的各个件是摊开摆的：拿出来就归到原点
+        var lod = new Regex(@"_LOD[1-9]\d*$");
+        foreach (var x in copy.GetComponentsInChildren<Transform>(true).Where(x => x != null && x != copy.transform).ToArray())
+        {
+            if (x == null) continue;
+            var mf = x.GetComponent<MeshFilter>();
+            bool empty = mf != null && (mf.sharedMesh == null || mf.sharedMesh.vertexCount == 0);
+            if (lod.IsMatch(x.name) || empty) Object.DestroyImmediate(x.gameObject);
+        }
+        foreach (var c in copy.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+
+        if (recenter)
+        {
+            var rs = copy.GetComponentsInChildren<Renderer>(true);
+            if (rs.Length > 0)
+            {
+                var b = rs[0].bounds;
+                foreach (var r in rs) b.Encapsulate(r.bounds);
+                copy.transform.position -= new Vector3(b.center.x, b.min.y, b.center.z);
+            }
+        }
+        if (mats != null)
+            foreach (var r in copy.GetComponentsInChildren<Renderer>(true))
+            {
+                var shared = r.sharedMaterials;
+                for (int i = 0; i < shared.Length; i++)
+                    if (shared[i] != null && mats.TryGetValue(shared[i].name, out var m) && m != null) shared[i] = m;
+                r.sharedMaterials = shared;
+            }
+
+        holder.SetParent(parent, false);
+        holder.localPosition = pos;
+        holder.localRotation = Quaternion.Euler(0f, yaw, 0f);
+        holder.localScale = scale ?? Vector3.one;
+        return holder;
+    }
+
+    static GameObject Save(GameObject root, string name)
+    {
+        var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{Prefabs}/{name}.prefab");
+        Object.DestroyImmediate(root);
+        prefabCount++;
+        return prefab;
+    }
+
+    static void Add(string key, GameObject prefab, Vector3 nominal, ArtSet.Fit fit)
+    {
+        if (prefab == null) { notes.Add($"{key}: prefab not saved"); return; }
+        entries.Add(new ArtSet.Entry { key = key, prefab = prefab, nominalSize = nominal, fit = fit });
+    }
+}

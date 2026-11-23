@@ -71,7 +71,11 @@ namespace FPSGan.Core
         /// Exact 而且填了尺寸的，尺寸要对得上（每边差 5 cm 以内）；障碍物的长边在 X 上、prefab 是按长边在 Z 上做的也算对得上，
         /// 这时 swapped = true，放的时候要转 90°。同一档里有好几项对得上，就按 seed 挑一个。
         /// </summary>
-        public Entry FindObstacle(string kind, string label, Vector3 size, int seed, out bool swapped)
+        public Entry FindObstacle(string kind, string label, Vector3 size, int seed, out bool swapped) =>
+            FindObstacle(kind, label, size, seed, out swapped, null);
+
+        /// <summary>同上；variants 不为空时，把同一档里对得上的所有项都放进去（墙板一段一段排的时候，每段从里面各挑一个）。</summary>
+        public Entry FindObstacle(string kind, string label, Vector3 size, int seed, out bool swapped, List<Entry> variants)
         {
             swapped = false;
             string exact = $"obstacle.{kind}:{label}", byKind = $"obstacle.{kind}", wildcard = $"obstacle.{kind}:";
@@ -93,6 +97,7 @@ namespace FPSGan.Core
                 if (hits.Count == 0) continue;
                 int pick = (int)((uint)(seed * 7919 + 13) % (uint)hits.Count);
                 swapped = swaps[pick];
+                if (variants != null) variants.AddRange(hits);
                 return hits[pick];
             }
             return null;
@@ -102,7 +107,15 @@ namespace FPSGan.Core
         public static bool Fits(Entry e, Vector3 size, out bool swapped)
         {
             bool longOnX = size.x > size.z + 0.01f;
-            if (e.fit == Fit.Tile) { swapped = longOnX; return true; }
+            if (e.fit == Fit.Tile)
+            {
+                // 模块只往长边排：高和厚要和模块差不多（拉伸不超过四分之一 / 六成），不然一根 12 m 的柱子也会被当成墙
+                swapped = longOnX;
+                Vector3 n = e.nominalSize;
+                if (n.x <= 0f || n.y <= 0f || n.z <= 0f) return false;
+                float thick = Mathf.Min(size.x, size.z) / n.x, tall = size.y / n.y, len = Mathf.Max(size.x, size.z) / n.z;
+                return tall >= 0.75f && tall <= 1.25f && thick >= 0.6f && thick <= 1.6f && len >= 0.6f;
+            }
             if (e.nominalSize == Vector3.zero) { swapped = false; return true; }
             bool nominalLongOnX = e.nominalSize.x > e.nominalSize.z + 0.01f;
             swapped = longOnX != nominalLongOnX;
@@ -120,7 +133,7 @@ namespace FPSGan.Core
                 case "drone": return new[] { VisualIds.Eye };             // 眼灯：俯冲前变红
                 case "gunner": return new[] { VisualIds.Head };           // 面罩
                 case "elite": return new[] { VisualIds.Eye, VisualIds.Vent }; // 头灯；散热口暴露时发亮 = "打这里"
-                case "relay": return new[] { VisualIds.Lamp, VisualIds.Beam };
+                case "relay": return new[] { VisualIds.Lamp };            // 顶灯。光柱是玩法的路标，由 SceneBuilder 自己的那根圆柱显示，不归美术
                 case "viewmodel": return new[] { VisualIds.Body };
                 default: return new string[0];                            // 队友、障碍物没有必需的信号灯
             }

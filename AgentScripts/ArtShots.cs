@@ -36,6 +36,7 @@ public static class ArtShots
         new Shot("07_a_north",     new Vector3(3f, 1.6f, 10f),     new Vector3(0f, 1.5f, -8f)),
         new Shot("08_a_east_road", new Vector3(21f, 1.6f, -8f),    new Vector3(9f, 1.6f, -11f)),
         new Shot("09_overview",    new Vector3(-24f, 9f, -40f),    new Vector3(0f, 0.5f, -10f), 50f),
+        new Shot("10_yard_cont",   new Vector3(-0.5f, 1.6f, -31.5f), new Vector3(7f, 1.3f, -35f)),
     };
 
     public static string Run(string dir, string prefix)

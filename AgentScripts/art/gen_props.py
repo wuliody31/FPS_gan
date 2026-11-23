@@ -251,7 +251,121 @@ def pallet():
     export("pallet.fbx", [p.finish(bevel=0.003, uv_scale=1.0)])
 
 
-JOBS = {"wall": wall_panels, "container": containers, "pole": lamp_pole, "pallet": pallet}
+# ---------------------------------------------------------------- 中继器
+
+def relay():
+    """中继器：混凝土墩 + 设备柜 + 天线杆。碰撞是底座（直径 1.2、高 0.5）和塔身（0.55 见方，到 2.8 m）；灯罩单独一个物体（信号灯）。"""
+    p = Part("relay_tower", ["M_concrete", "M_paint", "M_steel"])
+    p.cyl(0.6, 0.6, 0.5, (0, 0, 0.25), segs=16)                                       # 墩
+    p.box((0.54, 0.54, 1.5), (0, 0, 1.25), mat=1)                                     # 柜体
+    p.box((0.62, 0.62, 0.05), (0, 0, 2.025), mat=1)                                   # 顶檐
+    p.box((0.44, 0.012, 1.3), (0, -0.276, 1.25), mat=1)                               # 柜门
+    p.box((0.03, 0.03, 0.14), (0.17, -0.29, 1.2), mat=2)                              # 门把手
+    for z in (0.75, 1.75):
+        p.cyl(0.014, 0.014, 0.10, (-0.22, -0.285, z), mat=2, segs=6)                  # 铰链
+    for sx in (-1, 1):
+        for k in range(6):                                                            # 两侧的百叶
+            p.box((0.012, 0.36, 0.035), (sx * 0.276, 0, 1.45 + k * 0.07), mat=1, rot=Matrix.Rotation(sx * math.radians(25), 3, "Y"))
+    p.cyl(0.02, 0.02, 1.5, (0.24, 0.24, 1.25), mat=2, segs=8)                         # 线管
+    p.cyl(0.045, 0.04, 0.78, (0, 0, 2.44), mat=2, segs=10)                            # 天线杆
+    p.cyl(0.012, 0.012, 0.9, (0, 0, 2.55), mat=2, segs=6, axis="X")                   # 横臂
+    for sx in (-1, 1):
+        p.cyl(0.01, 0.01, 0.5, (sx * 0.42, 0, 2.62), mat=2, segs=6)                   # 振子
+    p.cyl(0.09, 0.075, 0.07, (0, 0, 2.86), mat=2, segs=12)                            # 灯座
+    tower = p.finish(bevel=0.006, uv_scale=1.0)
+
+    lamp = Part("relay_lamp", ["M_lens"])
+    verts = bmesh.ops.create_uvsphere(lamp.bm, u_segments=14, v_segments=9, radius=0.13)["verts"]
+    bmesh.ops.scale(lamp.bm, vec=Vector((1, 1, 1.15)), verts=verts)
+    bmesh.ops.translate(lamp.bm, vec=Vector((0, 0, 3.0)), verts=verts)
+    export("relay_tower.fbx", [tower, lamp.finish(bevel=0.0, uv_scale=1.0, sharp_deg=80)])
+
+
+# ---------------------------------------------------------------- 设备
+
+def panel_tank():
+    """拼装式钢板水箱 3.2 × 2.6 × 3.2（方的：碰撞盒是方的，圆罐的四个角会是看不见的墙）。"""
+    p = Part("panel_tank", ["M_paint", "M_steel"])
+    for y in (-1.2, 0, 1.2):
+        p.box((3.14, 0.16, 0.16), (0, y, 0.08), mat=1)                                # 底梁
+    p.box((3.08, 3.08, 2.26), (0, 0, 0.16 + 1.13))                                    # 箱体
+    for k in range(4):                                                                # 板缝的法兰：四面，竖的
+        t = -1.54 + 3.08 * k / 3
+        for s_ in (-1, 1):
+            p.box((0.06, 0.03, 2.26), (t, s_ * 1.555, 1.29))
+            p.box((0.03, 0.06, 2.26), (s_ * 1.555, t, 1.29))
+    for z in (0.16 + 0.03, 1.29, 2.42 - 0.03):                                        # 横的
+        for s_ in (-1, 1):
+            p.box((3.14, 0.03, 0.06), (0, s_ * 1.555, z))
+            p.box((0.03, 3.14, 0.06), (s_ * 1.555, 0, z))
+    p.box((3.0, 3.0, 0.04), (0, 0, 2.44))                                             # 顶板
+    p.cyl(0.32, 0.32, 0.08, (0.8, -0.8, 2.50), mat=1, segs=14)                        # 人孔
+    p.cyl(0.05, 0.05, 0.12, (-1.0, 1.0, 2.52), mat=1, segs=8)                         # 通气管
+    for sx in (-0.2, 0.2):                                                            # 爬梯
+        p.box((0.035, 0.02, 2.3), (sx, -1.575, 1.25), mat=1)
+    for k in range(8):
+        p.cyl(0.011, 0.011, 0.4, (0, -1.575, 0.35 + k * 0.28), mat=1, segs=6, axis="X")
+    p.cyl(0.06, 0.06, 0.05, (1.0, -1.565, 0.45), mat=1, segs=10, axis="Y")            # 出水口
+    export("panel_tank.fbx", [p.finish(bevel=0.006, uv_scale=1.0)])
+
+
+def genset():
+    """箱式发电机组 3 × 2.4 × 4：底座、箱体、两侧百叶、检修门、顶上的消声器。"""
+    p = Part("genset", ["M_paint", "M_steel"])
+    for x in (-1.2, 1.2):
+        p.box((0.2, 3.94, 0.22), (x, 0, 0.11), mat=1)                                 # 底座纵梁
+    for y in (-1.7, 0, 1.7):
+        p.box((2.6, 0.16, 0.16), (0, y, 0.10), mat=1)
+    p.box((2.9, 3.86, 1.82), (0, 0, 0.22 + 0.91))                                     # 箱体
+    p.box((2.96, 3.94, 0.05), (0, 0, 2.065))                                          # 顶檐
+    for sx in (-1, 1):
+        for y0 in (-1.25, 0.25):                                                      # 每侧两组百叶
+            p.box((0.02, 1.1, 1.0), (sx * 1.452, y0 + 0.5, 1.25), mat=1)              # 百叶框后的暗底
+            for k in range(11):
+                p.box((0.03, 1.06, 0.05), (sx * 1.462, y0 + 0.5, 0.80 + k * 0.09), rot=None if False else Matrix.Rotation(sx * math.radians(30), 3, "Y"))
+    for x0 in (-0.7, 0.7):                                                            # 一头的双开检修门
+        p.box((1.3, 0.02, 1.6), (x0, -1.94, 1.12))
+        p.box((0.03, 0.03, 0.2), (x0 * 0.2, -1.96, 1.1), mat=1)
+    p.box((0.6, 0.02, 0.5), (0.9, 1.94, 1.4), mat=1)                                  # 另一头的控制面板
+    p.cyl(0.17, 0.17, 1.3, (0.6, 0.4, 2.26), mat=1, segs=12, axis="Y")                # 消声器
+    p.cyl(0.07, 0.07, 0.22, (0.6, -0.4, 2.26), mat=1, segs=8)                         # 排气口（不超过 2.38）
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            p.box((0.1, 0.03, 0.1), (sx * 1.3, sy * 1.8, 2.13), mat=1)                # 吊耳
+    export("genset.fbx", [p.finish(bevel=0.006, uv_scale=1.0)])
+
+
+# ---------------------------------------------------------------- 墙头的铁丝网
+
+def wall_wire():
+    """墙头的防攀爬铁丝：一段 2.5 m（和墙板一样长）——中间一根外倾的角钢立柱、三道刺丝、一卷蛇腹刀片网。
+    原点在墙顶中心（z = 0 是墙顶），最高到 0.6 m：3 m 的墙加上它是 3.6 m，低于无人机的 4 m。人够不着，所以不带碰撞。"""
+    p = Part("wall_wire", ["M_steel"])
+    # 左右对称（墙板隔一段转 180°，不对称的话铁丝会一段朝里一段朝外）：一根立柱、顶上一个 V 形托架
+    p.box((0.04, 0.04, 0.30), (0, 0, 0.15))
+    p.box((0.10, 0.10, 0.012), (0, 0, 0.006))                 # 底板
+    for sx in (-1, 1):
+        lean = sx * math.radians(38)
+        p.box((0.03, 0.03, 0.34), (sx * 0.105, 0, 0.30 + 0.134), rot=Matrix.Rotation(lean, 3, "Y"))
+        for d in (0.16, 0.32):                                # 每条托臂上两道刺丝，沿 Y 贯通一段
+            p.cyl(0.004, 0.004, 2.5, (sx * math.sin(abs(lean)) * d, 0, 0.30 + math.cos(lean) * d), segs=4, axis="Y")
+    # 蛇腹网：一条螺旋线（直径 0.45），用很多小段的细圆柱接起来
+    turns, steps, r = 5, 60, 0.20
+    pts = []
+    for i in range(steps + 1):
+        t = i / steps
+        ang = t * turns * 2 * math.pi
+        pts.append(Vector((r * math.cos(ang), -1.25 + 2.5 * t, 0.40 + r * math.sin(ang))))
+    for a, b in zip(pts[:-1], pts[1:]):
+        d = b - a
+        verts = bmesh.ops.create_cone(p.bm, cap_ends=False, segments=3, radius1=0.005, radius2=0.005, depth=d.length)["verts"]
+        bmesh.ops.rotate(p.bm, cent=(0, 0, 0), matrix=Vector((0, 0, 1)).rotation_difference(d).to_matrix(), verts=verts)
+        bmesh.ops.translate(p.bm, vec=(a + b) / 2, verts=verts)
+    export("wall_wire.fbx", [p.finish(bevel=0.0, uv_scale=1.0, sharp_deg=60)])
+
+
+JOBS = {"wall": wall_panels, "container": containers, "pole": lamp_pole, "pallet": pallet, "wire": wall_wire,
+        "relay": relay, "tank": panel_tank, "genset": genset}
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 os.makedirs(OUT, exist_ok=True)

@@ -69,7 +69,9 @@ namespace FPSGan.EditorTools
             mi.meshCompression = ModelImporterMeshCompression.Off;
             mi.importNormals = ModelImporterNormals.Import;
             mi.importTangents = ModelImporterTangents.CalculateMikk;
-            mi.generateMeshLods = true;
+            // 自动 Mesh LOD 只给下载来的扫描模型（几万面）。脚本生成的件（Assets/Art/Generated）本来就只有几千面，
+            // 而且有单面的薄板（集装箱的波纹板）：自动减面会把它们减成一张歪的三角片——集装箱在 8 m 外就塌成了一个楔子
+            mi.generateMeshLods = !assetPath.StartsWith("Assets/Art/Generated/");
         }
     }
 }

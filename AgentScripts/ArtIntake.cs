@@ -133,7 +133,7 @@ public static class ArtIntake
 
     public static string Describe(string id)
     {
-        string fbx = $"{Source}/{id}/{id}.fbx";
+        string fbx = id.EndsWith(".fbx") ? id : $"{Source}/{id}/{id}.fbx"; // 也可以直接给一个 fbx 的路径（生成的件）
         var root = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
         if (root == null) return $"no model at {fbx}";
         var parts = new List<string>();
@@ -147,6 +147,6 @@ public static class ArtIntake
             string slots = string.Join(",", mf.GetComponent<Renderer>().sharedMaterials.Select(x => x != null ? x.name : "null"));
             parts.Add($"{mf.name}: size=({b.size.x:F2}, {b.size.y:F2}, {b.size.z:F2}) center=({b.center.x:F2}, {b.center.y:F2}, {b.center.z:F2}) tris={tris} lods={m.lodCount} mats=[{slots}]");
         }
-        return $"{id}: {parts.Count} meshes | " + string.Join(" | ", parts.Take(40));
+        return $"{id}: {parts.Count} meshes | " + string.Join(" | ", parts.Take(60));
     }
 }

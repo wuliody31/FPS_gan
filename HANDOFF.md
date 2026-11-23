@@ -45,16 +45,33 @@
 
 **量过的事实（定灯光用）**：固定曝光 EV −0.3 ≈ 倍率 1（不能动：所有信号灯的亮度都是按它调的）。在这个曝光下，反照率 0.2 的地面被 E lux 照到，画面亮度约 0.065 × E——所以现在的月光 8 lux + 补光 3.2 lux 把整个场景抬到了"白天"的亮度，这就是"太亮又平"的原因；灯（200–400 cd）本身不用大改。目标：月光约 0.6 lux、去掉补光、天空环境光约 0.25 lux、灯下 6–10 lux。玩法上"算不算有光"（`SquadLight.IsLit`）不看场景里的灯，所以灯随便改，不影响玩法。
 
-**第 2 步（A 区样板角）定下的做法**（还没写代码的部分标了"待做"）
+**第 2 步（A 区样板角）做到哪了**（2026-11-23 15 点左右；提交到 `8ef960f` 为止是灯光，之后的美术件在工作区，等自检和打包过了再提交）
 
-- 范围：relay A 的围墙院子（x ±10，z −20..0）加四周一圈，约 x −20..25、z −36..14。
-- **灯光**：`LevelConfig.LightDef` 加 `fixture`（灯具种类）和 `yaw` 两个字段（加在末尾）；`SceneBuilder.BuildLights` 给有灯具的灯建聚光灯 + 灯具外观（`ArtSet` 的 `light.<种类>`，没有就用灰盒灯杆）；灯头的自发光材质按灯的颜色现配；`BlackoutController` 断电时把灯头也熄掉。月光压到约 0.6 lux，删掉补光；主灯开缓存阴影。（待做）
-- **画面基线**（`AgentScripts/Look.cs`）：天空换成 HDRI（`HDRISky`，按 lux 定亮度）；雾改成取天空的颜色；调色降饱和。（待做）
-- **地面**：一块湿沥青（光滑度调高、颜色压暗）+ 贴花（HDRP Decal Projector）：院子里的混凝土地坪、碎石泥地、积水、裂缝、标线。`ArtSet` 加 `ground` 这个 key。（待做）
-- **障碍物**：`ArtSet` 加三样——`Fit.Tile`（墙：一段模块沿长边重复）、长边在 X 还是 Z 都能配（自动转 90°）、key 末尾的 `*` 通配（`obstacle.Wall:WH_*`）；同一个 key 填多行 = 随机挑一个（集装箱四种颜色）。（待做）
-- **装饰**（不带碰撞的管线、杂物、贴花）：`ArtSet` 的 `dressing.<名字>`，整块实例化在 `Generated/Dressing` 下。（待做）
-- **"美术作者脚本"`AgentScripts/ArtKit.cs`**（待做）：像 `Scaffold.cs` 之于布局——用代码把素材拼成 `Assets/Art/Prefabs/` 下的包装 prefab，并登记进 `ArtSet`。集装箱、墙板、储罐这些 Poly Haven 没有的，用 Blender 脚本生成（`AgentScripts/art/` 下，待做）。
-- 做完：`ArtShots` 拍 after → 审查员打分 → 打包量帧率（bot 一局）→ 给用户看。
+做好的（都能在 `ArtReview/2026-11-23_a_corner/a4_*.png` 里看到，对照 `before_*.png`）：
+
+- **灯光**：月光 0.9 lux（原来 8）、去掉补光、HDRI 夜空 0.45 lux、雾取天空色；A 区和堆场 5 盏灯有了灯具（灯杆 / 壁灯 / 警示灯），主灯开缓存阴影；应急灯从红改成琥珀。`LevelConfig.LightDef` 多了 `fixture` / `yaw` / `shadows`。
+- **素材流水线**（每一步都是脚本，重跑结果一样）：`fetch_polyhaven.py` 下载 → `bake_textures.py` 烘集装箱旧漆和贴花贴图 → Blender `gen_props.py` 生成墙板 / 集装箱 / 灯杆 / 货盘 / 中继器 / 水箱 / 发电机组 → `ArtIntake.Run` 建材质 → **`ArtKit.Build` 拼 prefab 并重写 `ArtSet.asset`**（35 个 prefab、40 行）→ `BakeNav.Run` → `CheckArt.Run`（0 error）→ `ArtShots.Run`。
+- **换上美术的**：地面（湿沥青）、所有的墙（预制混凝土板，一段 2.5 m 沿长边排）、所有矮掩体（扫描的混凝土隔离墩）、所有集装箱（4 色 × 2 朝向 × 2 长度）、所有 1.3 m 的箱子（货盘 + 木箱）、爆炸油桶、补给箱、中继器、A 区旁边的水箱和发电机组、A 区的装饰（院内混凝土地坪、积水 / 油渍 / 标线 / 墙上水痕和编号的贴花、贴墙的管子和杂物）。
+- **碰撞没动**：每次重建 `NavMesh.asset` 都和上一版逐字节相同，`CheckLayout` 全过。油桶改成了"不缩放的根 + 胶囊碰撞体"（尺寸和原来缩放出来的一样）。
+
+还是灰盒的：敌人（狗 / 无人机 / 枪兵 / 精英）、队友、第一人称枪（第 3 步）；A 区以外的 Building / Roof / Platform / Ramp / Rock、地图边界墙（第 4 步）。
+
+**这一步踩的坑**
+
+- **Unity 自动生成的 Mesh LOD 会把脚本生成的件减坏**：集装箱的单面波纹板在 8 m 外塌成一个红色的楔子。`ArtImportRules` 里对 `Assets/Art/Generated/` 关掉了自动 LOD（只给下载的扫描模型开）。改导入规则之后要对受影响的模型 `ImportAsset(ForceUpdate)`。
+- **`BakeNav` 里的 `AssetDatabase.Refresh()` 会让场景里已加载的导航数据失效**（查出来 0 个三角形，`CheckLayout` 报没有 NavMesh）——已在 `BakeNav` 末尾重新挂一次。
+- Blender 导出的 FBX 进 Unity 之后"前"（Blender 的 +Y）朝 **−Z**：`ArtKit` 里摆生成的件都转 180°。
+- Poly Haven 有的模型一个 FBX 里带 `_LOD0.._LODn` 好几级、或者是一张"零件表"（各个件摊开摆着）：`ArtKit.Piece` 只取点名的那个件、只留 LOD0、并把它挪到"底面中心在原点"。
+- 不带碰撞的装饰只能放三种地方：地面上的平东西、贴墙不到 0.35 m 厚的、人上不去的地方。灯杆也是装饰，所以都贴着墙头 / 集装箱立。
+- 一条 Bash 命令里塞太长的 heredoc 会被截断（又撞了一次）：大段代码用 Write 写到 `Temp/art/` 再用短的 python 拼进去。带中文的 `assert s.count(...)` 替换失败时整份文件都不会写——看清报错再重来。
+
+**接下来**（做完一样打一个勾）
+
+- [ ] 整套自检（油桶的根改了结构）→ 和上一遍逐行对。
+- [ ] 提交美术件（`Assets/Art/Generated`、`Assets/Art/Prefabs`、`Assets/Art/Materials/Kit_*` / `Decal_*`、`ArtSet.asset`、场景）。
+- [ ] 打包 → 包里跑自检 → bot 一局量帧率（1080p，本机要 ≥ 30）。
+- [ ] 美术审查员打分（证据包：`before_*` / `a4_*` 截图 + `metrics_*.txt` + 帧率）；不过关就改。
+- [ ] 把样板角给用户看（方向在这里定）。然后是第 3 步：敌人原型、枪、信号可读性、断电。
 
 ## 0a. 2026-11-20 16:06 断掉的那次会话的交接（美术管线第 3 步，做到一半）
 

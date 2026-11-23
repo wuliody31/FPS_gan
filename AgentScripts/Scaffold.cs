@@ -101,12 +101,12 @@ public static class LevelData
             // v0.9.6（美术样板角）：A 区和堆场的灯有了灯具。钠灯的琥珀色；位置挪到了墙头 / 路边（原来悬在门洞正中的半空）。
             // 灯怎么摆不影响玩法：敌人"看不看得见"不看场景里的灯（SquadLight）
             // 灯杆没有碰撞，所以都贴着墙头 / 集装箱立（人的身体半径 0.35 m，走不进离墙 0.2 m 的地方）
-            Fixture(Light("YardWarm", 5.5f, -36, true, 26, 300, Sodium), LevelConfig.LightFixture.Pole, 270f),
-            Fixture(Light("AWarm", -9.55f, -11.6f, true, 26, 340, Sodium), LevelConfig.LightFixture.Pole, 100f, shadows: true),
+            Fixture(Light("YardWarm", 5.5f, -36, true, 28, 700, Sodium), LevelConfig.LightFixture.Pole, 270f),
+            Fixture(Light("AWarm", -9.55f, -11.6f, true, 28, 800, Sodium), LevelConfig.LightFixture.Pole, 100f, shadows: true),
             // 应急灯：断电后还亮。原来是红色，和敌人的威胁信号撞色（ART_BIBLE §3），改成琥珀色的警示灯
-            Fixture(Light("AEmergency", 9.72f, -8.6f, false, 9, 26, Amber), LevelConfig.LightFixture.Beacon, 270f),
-            Fixture(Light("AGate", -4.4f, -20.28f, true, 14, 90, Sodium), LevelConfig.LightFixture.Wall, 180f),
-            Fixture(Light("ANorth", 3.2f, 0.28f, true, 14, 80, Sodium), LevelConfig.LightFixture.Wall, 0f),
+            Fixture(Light("AEmergency", 9.72f, -8.6f, false, 9, 30, Amber), LevelConfig.LightFixture.Beacon, 270f),
+            Fixture(Light("AGate", -4.4f, -20.28f, true, 14, 160, Sodium), LevelConfig.LightFixture.Wall, 180f),
+            Fixture(Light("ANorth", 3.2f, 0.28f, true, 14, 140, Sodium), LevelConfig.LightFixture.Wall, 0f),
             Light("BCool", 60, -20, true, 20, 240, new Color(0.6f, 0.75f, 1f)),
             Light("CCool", 0, 60, true, 20, 240, new Color(0.6f, 0.75f, 1f)),
             Light("CEmergency", -8, 60, false, 12, 56, new Color(1f, 0.15f, 0.1f)),

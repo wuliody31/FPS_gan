@@ -37,7 +37,7 @@ public static class CheckArt
             var warn = new List<string>();
             string key = e.key ?? "";
             if (key.Length == 0) err.Add("empty key");
-            else if (!seen.Add(key)) warn.Add("duplicate key (the first one wins)");
+            seen.Add(key); // 同一个 key 填多行是有意的：几个外观里挑一个
 
             if (e.prefab == null) { lines.Add($"{key}: no prefab (stays greybox)"); continue; }
             used++;
@@ -45,13 +45,15 @@ public static class CheckArt
             bool isObstacle = key.StartsWith("obstacle.");
             if (isObstacle) CheckObstacle(e, level, err, warn);
             else if (Array.IndexOf(CharacterKeys, key) >= 0) CheckCharacter(e, err, warn);
+            else if (key.StartsWith("light.")) CheckFixture(e, err);
+            else if (key == "ground" || key == "barrel" || key == "supply" || key.StartsWith("dressing.")) { }
             else if (key.Length > 0) err.Add("unknown key (see ArtSet.cs for the list)");
 
             if (e.prefab.GetComponentsInChildren<Collider>(true).Length > 0)
                 err.Add("prefab has colliders (hit boxes and NavMesh belong to the logic root)");
 
             var renderers = e.prefab.GetComponentsInChildren<Renderer>(true);
-            if (renderers.Length == 0) err.Add("no renderers");
+            if (renderers.Length == 0 && e.prefab.GetComponentsInChildren<UnityEngine.Rendering.HighDefinition.DecalProjector>(true).Length == 0) err.Add("no renderers");
             foreach (var m in renderers.SelectMany(r => r.sharedMaterials).Distinct())
             {
                 if (m == null) { err.Add("empty material slot"); continue; }
@@ -61,8 +63,10 @@ public static class CheckArt
             }
 
             int tris = Triangles(e.prefab);
-            bool lod = e.prefab.GetComponentInChildren<LODGroup>(true) != null;
-            if (tris > 5000 && !lod) warn.Add($"{tris} tris and no LODGroup");
+            // LOD：LODGroup，或者 Unity 6 导入时自动生成的 Mesh LOD（mesh.lodCount > 1）
+            bool lod = e.prefab.GetComponentInChildren<LODGroup>(true) != null ||
+                       e.prefab.GetComponentsInChildren<MeshFilter>(true).Where(f => f.sharedMesh != null && f.sharedMesh.vertexCount > 2000).All(f => f.sharedMesh.lodCount > 1);
+            if (tris > 5000 && !lod) warn.Add($"{tris} tris and no LOD");
 
             errors += err.Count > 0 ? 1 : 0;
             warns += warn.Count > 0 ? 1 : 0;
@@ -101,9 +105,11 @@ public static class CheckArt
             err.Add("Stretch needs nominalSize");
         if (level == null) return;
 
-        var targets = level.obstacles.Where(o => o.kind == kind && (label == null ? Fits(e, o.size) : o.label == label)).ToList();
+        bool prefix = label != null && label.EndsWith("*");
+        var targets = level.obstacles.Where(o => o.kind == kind && ArtSet.Fits(e, o.size, out _) &&
+            (label == null || (prefix ? (o.label ?? "").StartsWith(label.TrimEnd('*')) : o.label == label))).ToList();
         if (targets.Count == 0) { warn.Add(label != null ? $"no {kindName} labelled '{label}' in LevelConfig" : "matches no obstacle (check nominalSize)"); return; }
-        if (e.fit == ArtSet.Fit.Stretch) return; // 拉伸到盒子的尺寸，外形一定对得上
+        if (e.fit != ArtSet.Fit.Exact) return; // 拉伸 / 分段排：外形是照盒子的尺寸缩放的，一定对得上
 
         Bounds b = LocalBounds(e.prefab);
         foreach (var o in targets)
@@ -119,6 +125,15 @@ public static class CheckArt
                 break;
             }
         }
+    }
+
+    static void CheckFixture(ArtSet.Entry e, List<string> err)
+    {
+        var rig = e.prefab.GetComponent<VisualRig>();
+        if (rig == null) { err.Add("light fixture needs a VisualRig on the root"); return; }
+        if (rig.sockets.All(x => x.id != VisualIds.Lamp || x.transform == null)) err.Add("no 'lamp' socket (where the light sits)");
+        var s = rig.signals.FirstOrDefault(x => x.id == VisualIds.Lamp);
+        if (s == null || s.renderers == null || s.renderers.All(r => r == null)) err.Add("no 'lamp' signal (the glowing part)");
     }
 
     static bool Fits(ArtSet.Entry e, Vector3 size)

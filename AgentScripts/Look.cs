@@ -25,7 +25,7 @@ public static class Look
 
     // 天空：Poly Haven 的 kloppenheim_07_puresky（CC0）——碎云，月亮在云后面。它既是背景，也是环境光的来源（影子里有多黑由它定）。
     // 这张图原值的上半球照度是 1.03 lux（AgentScripts/art/sky_stats.py 量的）；想要 SkyLux，倍率 = SkyLux ÷ 1.03
-    const float SkyLux = 0.3f;
+    const float SkyLux = 0.45f;
     const float SkyNativeLux = 1.0304f;
     // 把图里月亮的方位转到月光（SceneBuilder.BuildMoonlight）照过来的方向上
     const float SkyRotation = 246f;
