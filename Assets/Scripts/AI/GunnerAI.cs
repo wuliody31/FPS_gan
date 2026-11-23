@@ -559,8 +559,8 @@ namespace FPSGan.AI
 
         // ---------- 面罩：一盏不变化的暗色状态灯 ----------
 
-        // 都压在 1 以下：不泛光、不闪。没察觉 = 暗琥珀；已察觉 = 暗红；被 EMP 瘫痪（可处决）= 暗青
-        static readonly Color IdleGlow = new Color(1f, 0.6f, 0.15f) * 0.5f;
+        // 都压在 1 以下：不泛光、不闪。没察觉 = 暗绿（美术模型的眼睛本来就是绿的）；已察觉 = 暗红；被 EMP 瘫痪（可处决）= 暗青
+        static readonly Color IdleGlow = new Color(0.2f, 1f, 0.25f) * 0.6f;
         static readonly Color HuntGlow = new Color(1f, 0.12f, 0.08f) * 0.8f;
         static readonly Color DownGlow = new Color(0.1f, 0.8f, 1f) * 0.8f;
 

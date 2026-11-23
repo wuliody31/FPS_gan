@@ -434,7 +434,17 @@ MonoBehaviour:
     fit: 0
     keepGreybox: 0
   - key: viewmodel
-    prefab: {fileID: 2053343786745471838, guid: 8fab3e6764ed4c549bf384170b44b46f, type: 3}
+    prefab: {fileID: 7461130571415536010, guid: f1cea782895ed8a4fb6bd98203558b54, type: 3}
+    nominalSize: {x: 0, y: 0, z: 0}
+    fit: 0
+    keepGreybox: 0
+  - key: dog
+    prefab: {fileID: 2342361099953415174, guid: ac3d7ae9ef4d43d4bafc563734b29c06, type: 3}
+    nominalSize: {x: 0, y: 0, z: 0}
+    fit: 0
+    keepGreybox: 0
+  - key: gunner
+    prefab: {fileID: 1841851923866979905, guid: bffbcbf1475b3f042b7994554c694498, type: 3}
     nominalSize: {x: 0, y: 0, z: 0}
     fit: 0
     keepGreybox: 0

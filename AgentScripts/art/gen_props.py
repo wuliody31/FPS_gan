@@ -638,7 +638,279 @@ def drone():
     export("drone.fbx", [body, eye.finish(bevel=0.0, sharp_deg=80)])
 
 
+# ---------------------------------------------------------------- 照用户给的两张图做的敌人、主角的新枪（2026-11-23）
+# 生物的做法：先用椭球 / 旋转体把体块拼出来 → 体素重构成一张连续的表面 → 平滑（体块之间的折痕变成圆滑的过渡）→
+# 按区域刷颜色（肚皮、脸、手脚）。刀、盾、牙、眼睛这些硬的小件不参加重构，最后并进去。
+
+def ball(p, radii, center, mat=0, rot=None, u=24, v=14):
+    """一个拉伸过的球。radii = 三个方向的半径。"""
+    verts = bmesh.ops.create_uvsphere(p.bm, u_segments=u, v_segments=v, radius=1.0)["verts"]
+    bmesh.ops.scale(p.bm, vec=Vector(radii), verts=verts)
+    p._place(verts, center, mat, rot)
+
+
+def limb(p, a, b, r, mat=0):
+    """从 a 到 b 的一截圆滚滚的肢体（两头是圆的）。"""
+    a, b = Vector(a), Vector(b)
+    d = b - a
+    rot = Vector((0, 0, 1)).rotation_difference(d).to_matrix()
+    ball(p, (r, r, d.length / 2 + r * 0.7), (a + b) / 2, mat, rot=rot, u=14, v=10)
+
+
+def prism(p, r1, r2, depth, segs, squash, center, mat=0, rot=None):
+    """沿 Z 的棱柱 / 棱锥，Y 方向压扁成 squash 倍（4 棱 + 压扁 = 刀身的菱形截面）。"""
+    verts = bmesh.ops.create_cone(p.bm, cap_ends=True, cap_tris=False, segments=segs, radius1=r1, radius2=r2, depth=depth)["verts"]
+    bmesh.ops.scale(p.bm, vec=Vector((1, squash, 1)), verts=verts)
+    p._place(verts, center, mat, rot)
+
+
+def lathe(p, profile, center, mat=0, segs=28, squash=1.0):
+    """旋转体：profile 是从下到上的一串 (半径, 高度)，半径 0 = 收成一个点。squash = 前后（Y）方向压扁的倍数。"""
+    rings = []
+    for r, z in profile:
+        if r <= 1e-6:
+            rings.append([p.bm.verts.new((0, 0, z))])
+        else:
+            rings.append([p.bm.verts.new((r * math.cos(2 * math.pi * k / segs), r * squash * math.sin(2 * math.pi * k / segs), z))
+                          for k in range(segs)])
+    for a, b in zip(rings, rings[1:]):
+        for k in range(segs):
+            k2 = (k + 1) % segs
+            if len(a) == 1 and len(b) == 1:
+                continue
+            if len(a) == 1:
+                p.bm.faces.new((a[0], b[k2], b[k]))
+            elif len(b) == 1:
+                p.bm.faces.new((a[k], a[k2], b[0]))
+            else:
+                p.bm.faces.new((a[k], a[k2], b[k2], b[k]))
+    p._place([v for ring in rings for v in ring], center, mat)
+
+
+def inside(center, radii):
+    """刷颜色用的区域：一个椭球。返回带符号的函数——里面是负的，外面是正的，0 正好在边界上。"""
+    c, r = Vector(center), Vector(radii)
+    return lambda q: ((q.x - c.x) / r.x) ** 2 + ((q.y - c.y) / r.y) ** 2 + ((q.z - c.z) / r.z) ** 2 - 1.0
+
+
+def cut_along(bm, region):
+    """沿一个区域的边界把网格切开：切完之后每个面都整个在边界的一侧，颜色的交界线是一条光滑的曲线，而不是一格一格的锯齿。"""
+    val = {v: region(v.co) for v in bm.verts}
+    cut = set()
+    for e in list(bm.edges):
+        a, b = e.verts
+        fa, fb = val[a], val[b]
+        if (fa < 0.0) == (fb < 0.0):
+            continue
+        t = min(0.9, max(0.1, fa / (fa - fb)))
+        co = a.co.lerp(b.co, t)
+        _, v = bmesh.utils.edge_split(e, a, t)
+        v.co = co
+        cut.add(v)
+    for f in list(bm.faces):
+        on = [v for v in f.verts if v in cut]
+        if len(on) == 2:
+            try:
+                bmesh.utils.face_split(f, on[0], on[1])
+            except ValueError:
+                pass
+
+
+def organic(p, voxel, paint, smooth=8, keep=0.3):
+    """把 Part 里拼好的体块重构成一张光滑的表面。paint = [(材质序号, 区域函数), …]，先写的优先；都不中的是 0 号材质。
+    keep = 减面之后留下几成的面（体素重构出来的面是均匀的小方格，平的地方用不着那么密）。"""
+    mesh = bpy.data.meshes.new(p.name)
+    p.bm.normal_update()
+    p.bm.to_mesh(mesh)
+    p.bm.free()
+    obj = bpy.data.objects.new(p.name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    for m in p.mats:
+        mesh.materials.append(material(m))
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    mod = obj.modifiers.new("Remesh", "REMESH")
+    mod.mode, mod.voxel_size, mod.adaptivity = "VOXEL", voxel, 0.0
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    mod = obj.modifiers.new("Smooth", "SMOOTH")
+    mod.factor, mod.iterations = 0.6, smooth
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    if keep < 1.0:
+        mod = obj.modifiers.new("Decimate", "DECIMATE")
+        mod.ratio = keep
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+    mesh = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    for _, region in paint:
+        cut_along(bm, region)
+    for f in bm.faces:
+        f.smooth = True
+        c = f.calc_center_median()
+        f.material_index = next((m for m, region in paint if region(c) < 0.0), 0)
+    bm.normal_update()
+    bm.to_mesh(mesh)
+    bm.free()
+    box_uv(mesh, 1.0, (0.0, 0.0))
+    obj.select_set(False)
+    return obj
+
+
+def creature_dog():
+    """"狗"：照用户给的图一——柴犬脸、蛙一样趴着的宽扁身子，右手举短刀、左手举圆盾，张着嘴。
+    没法做毛：是光滑的玩偶质感。朝 +Y；身子和头落在碰撞球里（半径 0.55、球心离地 0.25），刀和盾出头。
+    眼睛和嘴里是单独的一个物体（dogc_glow）：读招的信号灯——平时暗红，起跳前变橙、弹反窗口闪白。"""
+    hands = [(sx * 0.48, 0.29, 0.67) for sx in (-1, 1)]
+    p = Part("dogc_skin", ["M_fur_tan", "M_fur_cream"])
+    ball(p, (0.40, 0.42, 0.25), (0, -0.06, 0.27))                                       # 宽扁的身子
+    ball(p, (0.30, 0.27, 0.24), (0, 0.14, 0.36))                                        # 胸
+    ball(p, (0.255, 0.235, 0.225), (0, 0.30, 0.56))                                     # 头
+    ball(p, (0.115, 0.13, 0.08), (0, 0.50, 0.51))                                       # 吻（上颌）
+    ball(p, (0.10, 0.105, 0.04), (0, 0.485, 0.35), rot=Matrix.Rotation(math.radians(14), 3, "X"))   # 下颌（张着）
+    for sx in (-1, 1):
+        ball(p, (0.15, 0.13, 0.125), (sx * 0.155, 0.385, 0.47))                         # 腮上的毛
+        ball(p, (0.078, 0.042, 0.10), (sx * 0.175, 0.26, 0.755), rot=Matrix.Rotation(sx * -0.4, 3, "Y"))   # 耳朵
+        ball(p, (0.15, 0.20, 0.12), (sx * 0.36, -0.22, 0.13))                           # 后腿
+        ball(p, (0.09, 0.15, 0.042), (sx * 0.46, -0.02, 0.042), rot=Matrix.Rotation(sx * -0.35, 3, "Z"))   # 后脚（蹼）
+        limb(p, (sx * 0.27, 0.16, 0.42), (sx * 0.46, 0.28, 0.65), 0.078)                # 举着的前肢
+        ball(p, (0.085, 0.085, 0.085), (sx * 0.48, 0.29, 0.67))                         # 手
+    paint = [(1, inside((0, 0.12, 0.24), (0.31, 0.38, 0.25))),                          # 肚皮和前胸
+             (1, inside((0, 0.46, 0.43), (0.30, 0.25, 0.125))),                         # 脸的下半边：腮、吻、下巴
+             (1, inside((0, 0.56, 0.50), (0.09, 0.10, 0.06)))]                          # 吻尖
+    for sx in (-1, 1):
+        paint.append((1, inside((sx * 0.46, -0.02, 0.03), (0.13, 0.19, 0.06))))         # 脚
+        paint.append((1, inside((sx * 0.49, 0.30, 0.69), (0.10, 0.10, 0.10))))          # 手
+        paint.append((1, inside((sx * 0.095, 0.47, 0.675), (0.035, 0.06, 0.028))))      # 眉点（柴犬的"四眼"）
+    skin = organic(p, 0.014, paint)
+
+    h = Part("dogc_hard", ["M_dark", "M_tooth", "M_blade", "M_shield", "M_fur_cream"])
+    ball(h, (0.046, 0.04, 0.036), (0, 0.615, 0.535), mat=0, u=14, v=9)                  # 鼻头
+    for sx in (-1, 1):
+        ball(h, (0.024, 0.012, 0.027), (sx * 0.108, 0.522, 0.607), mat=0, u=10, v=7)    # 瞳孔（发光的眼睛只露出周围一圈）
+        ball(h, (0.046, 0.012, 0.062), (sx * 0.172, 0.297, 0.75), mat=4, rot=Matrix.Rotation(sx * -0.4, 3, "Y"), u=12, v=8)   # 耳朵里面
+        h.cyl(0.013, 0.001, 0.05, (sx * 0.05, 0.585, 0.425), mat=1, segs=6, rot=Matrix.Rotation(math.pi, 3, "X"))   # 上犬齿
+        h.cyl(0.011, 0.001, 0.04, (sx * 0.042, 0.565, 0.40), mat=1, segs=6)                                         # 下犬齿
+        for k in (-1, 0, 1):
+            h.cyl(0.011, 0.001, 0.045, (sx * (0.49 + k * 0.045), 0.125 - abs(k) * 0.012, 0.03), mat=0, segs=5, axis="Y")   # 爪
+    # 右手（+X）的短刀：往外歪 20°、往前歪 8°。刀身是压扁的菱形截面
+    tilt = Matrix.Rotation(math.radians(20), 3, "Y") @ Matrix.Rotation(math.radians(8), 3, "X")
+    at = lambda d: Vector(hands[1]) + tilt @ Vector((0, 0, d))
+    h.cyl(0.021, 0.021, 0.15, at(0.0), mat=3, segs=8, rot=tilt)                         # 柄
+    ball(h, (0.028, 0.028, 0.02), at(-0.085), mat=2, rot=tilt, u=10, v=6)               # 柄头
+    h.box((0.11, 0.032, 0.02), at(0.085), mat=3, rot=tilt)                              # 护手
+    prism(h, 0.043, 0.043, 0.17, 4, 0.2, at(0.18), mat=2, rot=tilt)                     # 刀身
+    prism(h, 0.043, 0.002, 0.13, 4, 0.2, at(0.33), mat=2, rot=tilt)                     # 刀尖
+    # 左手（-X）的圆盾：盾面朝前、略微朝外
+    turn = Matrix.Rotation(math.radians(18), 3, "Z")
+    sc = Vector((-0.50, 0.375, 0.66))
+    on = lambda d: sc + turn @ Vector((0, d, 0))
+    h.cyl(0.215, 0.215, 0.022, on(0.0), mat=2, segs=28, axis="Y", rot=turn)             # 盾缘
+    h.cyl(0.195, 0.14, 0.035, on(0.022), mat=3, segs=28, axis="Y", rot=turn)            # 盾面（微微鼓起）
+    ball(h, (0.055, 0.035, 0.055), on(0.04), mat=2, rot=turn, u=14, v=8)                # 盾心
+    for k in range(8):
+        a = k * math.pi / 4
+        ball(h, (0.012, 0.01, 0.012), on(0.036) + turn @ Vector((math.cos(a) * 0.165, 0, math.sin(a) * 0.165)), mat=2, u=8, v=5)   # 铆钉
+    hard = h.finish(bevel=0.0, sharp_deg=45)
+    body = join("dogc_body", [skin, hard])
+
+    g = Part("dogc_glow", ["M_eye"])
+    for sx in (-1, 1):
+        ball(g, (0.043, 0.034, 0.043), (sx * 0.105, 0.492, 0.607), u=14, v=9)           # 眼睛
+    ball(g, (0.082, 0.085, 0.04), (0, 0.50, 0.405), u=16, v=10)                         # 嘴里
+    export("creature_dog.fbx", [body, g.finish(bevel=0.0, sharp_deg=80)])
+
+
+def creature_gunner():
+    """枪兵：照用户给的图二——黄色的、梨形大肚子的直立怪，没有脖子的小脑袋、鼓出来的绿眼睛、米色肚皮、灰手、细腿。高 1.8 m，朝 +Y。
+    右臂（+X）夹着枪往前伸（枪在 Unity 里另外挂在 x = 0.30、高 1.29 的地方）。眼睛单独一个物体（读招的信号灯）。"""
+    p = Part("gunc_skin", ["M_skin_yellow", "M_fur_cream", "M_hand"])
+    lathe(p, [(0, 0.62), (0.20, 0.64), (0.33, 0.72), (0.39, 0.84), (0.40, 0.96), (0.385, 1.08), (0.345, 1.20), (0.29, 1.32),
+              (0.235, 1.43), (0.19, 1.52), (0.168, 1.60), (0.158, 1.68), (0.14, 1.74), (0.10, 1.785), (0, 1.80)],
+          (0, 0, 0), squash=0.88)                                                       # 梨形的身子连着头
+    for sx in (-1, 1):
+        limb(p, (sx * 0.16, 0.0, 0.74), (sx * 0.18, 0.01, 0.10), 0.092)                 # 腿
+        ball(p, (0.10, 0.16, 0.055), (sx * 0.18, 0.06, 0.055))                          # 脚
+    lh, rh = (-0.385, 0.15, 0.80), (0.335, 0.12, 1.19)
+    limb(p, (-0.27, 0.0, 1.37), (-0.42, 0.02, 1.08), 0.082)                             # 左臂垂着，小臂略往前
+    limb(p, (-0.42, 0.02, 1.08), (-0.39, 0.13, 0.86), 0.072)
+    ball(p, (0.08, 0.08, 0.09), lh)
+    limb(p, (0.27, 0.0, 1.37), (0.43, -0.07, 1.15), 0.082)                              # 右臂：上臂往后，小臂往前夹着枪
+    limb(p, (0.43, -0.07, 1.15), (0.35, 0.10, 1.19), 0.072)
+    ball(p, (0.08, 0.085, 0.08), rh)
+    paint = [(1, inside((0, 0.21, 0.98), (0.275, 0.24, 0.31))),                         # 肚皮
+             (2, inside(lh, (0.10, 0.10, 0.11))), (2, inside(rh, (0.10, 0.105, 0.10)))] # 手
+    skin = organic(p, 0.018, paint)
+
+    h = Part("gunc_hard", ["M_dark", "M_hand"])
+    ball(h, (0.058, 0.03, 0.012), (0, 0.15, 1.612), mat=1, u=14, v=8)                   # 嘴：一道扁的灰线
+    for sx in (-1, 1):
+        ball(h, (0.033, 0.02, 0.033), (sx * 0.118, 0.137, 1.708), mat=0, u=12, v=8)     # 瞳孔
+    body = join("gunc_body", [skin, h.finish(bevel=0.0, sharp_deg=80)])
+    eyes = Part("gunc_eyes", ["M_eye"])
+    for sx in (-1, 1):
+        ball(eyes, (0.062, 0.058, 0.062), (sx * 0.102, 0.088, 1.705), u=16, v=10)
+    export("creature_gunner.fbx", [body, eyes.finish(bevel=0.0, sharp_deg=80)])
+
+
+def pulse_rifle():
+    """主角的新枪：一把无托式的脉冲卡宾枪——整体式的棱角护罩、八角的枪口、两侧的发光条、朝着玩家的弹药屏。
+    对位和原来一样：枪口在 (0, 0.38, 0.01)；枪尾不超过 -0.31（枪模原点离相机 0.55 m，再往后就贴到镜头上了）；
+    弹药屏的顶不高过 0.05（开镜时视线在 0.066，屏比瞄具框离眼睛近，高了会挡住框里的下半边）；瞄具是空心的方框，中心在 (0, -0.06, 0.066)（开镜时玩家透过它看）。
+    枪管、发光件各是单独的物体：枪管会被玩法代码放粗；发光件不进"整把枪发光"的信号，所以一直亮着。"""
+    rx = lambda deg: Matrix.Rotation(math.radians(deg), 3, "X")
+    p = Part("pulse_body", ["M_gun_shell", "M_gun_metal", "M_gun_polymer"])
+    p.box((0.054, 0.52, 0.078), (0, -0.01, 0.0))                                         # 整体护罩：从枪托一直到护木
+    p.box((0.058, 0.11, 0.10), (0, -0.24, -0.012))                                     # 枪托段（比护罩高一圈）
+    p.box((0.060, 0.012, 0.118), (0, -0.298, -0.014), mat=2)                             # 托底板
+    p.box((0.044, 0.08, 0.014), (0, -0.245, 0.044), mat=2)                               # 贴腮板
+    p.box((0.050, 0.11, 0.056), (0, 0.285, 0.004), rot=rx(-13))                         # 前端往下收的斜面
+    p.box((0.046, 0.09, 0.03), (0, 0.275, -0.026), rot=rx(16))                          # 前端往上收的斜面
+    p.box((0.034, 0.33, 0.012), (0, 0.055, 0.044), mat=1)                                 # 顶脊（导轨）
+    for k in range(9):
+        p.box((0.038, 0.01, 0.006), (0, 0.02 + k * 0.022, 0.052), mat=1)                # 导轨的齿
+    for sz in (-1, 1):                                                                  # 空心的瞄具框
+        p.box((0.052, 0.05, 0.004), (0, -0.06, 0.066 + sz * 0.022), mat=1)
+        p.box((0.004, 0.05, 0.044), (sz * 0.024, -0.06, 0.066), mat=1)
+    p.box((0.03, 0.05, 0.008), (0, -0.06, 0.04), mat=1)                                 # 瞄具座
+    p.box((0.012, 0.02, 0.034), (0, 0.215, 0.064), mat=1)                               # 前准星
+    p.box((0.03, 0.012, 0.02), (0, 0.215, 0.054), mat=1)
+    for sx in (-1, 1):
+        p.box((0.004, 0.24, 0.036), (sx * 0.0275, -0.07, -0.004), mat=1)                # 侧面的深色嵌板（发光条嵌在上面）
+        for k in range(7):
+            p.box((0.005, 0.011, 0.046), (sx * 0.0275, 0.10 + k * 0.021, 0.0), mat=1, rot=rx(-20))   # 斜的散热鳍
+        p.box((0.004, 0.07, 0.05), (sx * 0.0295, -0.24, -0.02), mat=2)                 # 枪托侧板
+    p.box((0.042, 0.19, 0.036), (0, 0.15, -0.054), mat=2)                               # 下护木
+    p.box((0.030, 0.042, 0.09), (0, 0.115, -0.105), mat=2, rot=rx(-16))                 # 前握把
+    p.box((0.034, 0.052, 0.115), (0, -0.04, -0.092), mat=2, rot=rx(15))                 # 握把
+    p.box((0.008, 0.085, 0.008), (0, 0.015, -0.066), mat=1)                             # 扳机护圈
+    p.box((0.008, 0.008, 0.03), (0, 0.055, -0.052), mat=1)
+    p.box((0.006, 0.01, 0.022), (0, 0.005, -0.05), mat=1, rot=rx(-15))                  # 扳机
+    p.box((0.042, 0.07, 0.16), (0, -0.165, -0.105), mat=2, rot=rx(-9))                  # 握把后面的弹匣（无托式）
+    p.box((0.046, 0.08, 0.02), (0, -0.16, -0.045), mat=1)                              # 弹匣井
+    p.box((0.006, 0.05, 0.022), (0.028, -0.15, 0.012), mat=2)                           # 抛壳窗
+    p.cyl(0.006, 0.006, 0.03, (-0.036, -0.115, 0.022), mat=1, segs=6, axis="X")          # 拉机柄
+    body = p.finish(bevel=0.0035)
+    b = Part("pulse_barrel", ["M_gun_shell", "M_gun_metal", "M_gun_polymer"])
+    b.cyl(0.012, 0.012, 0.09, (0, 0.31, 0.01), mat=1, segs=10, axis="Y")
+    b.cyl(0.022, 0.022, 0.055, (0, 0.3525, 0.01), mat=1, segs=8, axis="Y")              # 八角枪口
+    for k in range(3):
+        b.box((0.048, 0.006, 0.008), (0, 0.336 + k * 0.014, 0.01), mat=1)               # 枪口的开槽
+    barrel = b.finish(bevel=0.002)
+    g = Part("pulse_glow", ["M_glow"])
+    for sx in (-1, 1):
+        g.box((0.003, 0.21, 0.006), (sx * 0.0292, -0.07, 0.006))                        # 两侧的发光条
+        g.box((0.003, 0.04, 0.005), (sx * 0.0312, -0.24, 0.0))
+    g.box((0.026, 0.004, 0.03), (0, -0.1515, 0.039), rot=rx(-55))                       # 机匣尾上朝着玩家的弹药屏
+    p2 = Part("pulse_bezel", ["M_gun_metal"])
+    p2.box((0.034, 0.012, 0.04), (0, -0.145, 0.034), rot=rx(-55))                       # 弹药屏的座
+    bezel = p2.finish(bevel=0.002)
+    body = join("pulse_body", [body, bezel])
+    export("pulse_rifle.fbx", [body, barrel, g.finish(bevel=0.0)])
+
+
 JOBS = {"wall": wall_panels, "container": containers, "pole": lamp_pole, "pallet": pallet, "wire": wall_wire,
+        "cdog": creature_dog, "cgunner": creature_gunner, "pulse": pulse_rifle,
         "rifle": rifle, "drone": drone,
         "chimney": chimney, "pylon": pylon, "gantry": gantry, "machine": machine, "transformer": transformer,
         "shed": shed, "roof": roof_panel, "boundary": boundary, "skyline": skyline,

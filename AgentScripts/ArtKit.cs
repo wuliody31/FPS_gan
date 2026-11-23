@@ -657,6 +657,16 @@ public static class ArtKit
         return mat;
     }
 
+    /// <summary>不发光的纯色材质（生物的皮、牙、木头）：颜色 + 光滑度。</summary>
+    static Material Soft(string name, Color baseColor, float smoothness)
+    {
+        var mat = Emissive(name, baseColor, Color.black);
+        mat.SetFloat("_Smoothness", smoothness);
+        mat.SetFloat("_Metallic", 0f);
+        EditorUtility.SetDirty(mat);
+        return mat;
+    }
+
     /// <summary>贴花材质（HDRP/Decal）：贴图的 alpha 是范围。flatten = 把底下的法线抹平（积水是平的）；smoothness 是贴花盖住的地方变得多光滑。</summary>
     static Material Decal(string name, string texture, float smoothness, bool flatten)
     {
@@ -816,17 +826,59 @@ public static class ArtKit
         droneShell.SetFloat("_Smoothness", 0.5f);
         var droneEye = Emissive("Drone_Eye", new Color(0.02f, 0.03f, 0.04f), new Color(0.2f, 0.7f, 1f) * 1.5f); // 运行时由 DroneAI 按状态改
 
-        // 第一人称步枪：枪口在 (0, 0.01, 0.38)，瞄具框的中心在 (0, 0.066, -0.06)——都和灰盒枪一样（弹道、开镜对位不变）。
-        // "body" 信号 = 整把枪（拿着强力武器时发微光）；"barrel" 挂点 = 枪管（强力武器时被放粗）
-        var mats = new Dictionary<string, Material> { { "M_gun_metal", gunMetal }, { "M_gun_polymer", polymer } };
-        var view = new GameObject("View_Rifle");
-        Piece(view.transform, $"{Gen}/rifle.fbx", "rifle_body", Vector3.zero, 180f, Vector3.one, mats, false);
-        var barrel = Piece(view.transform, $"{Gen}/rifle.fbx", "rifle_barrel", Vector3.zero, 180f, Vector3.one, mats, false);
+        // 第一人称的枪：无托式脉冲卡宾枪。枪口在 (0, 0.01, 0.38)，瞄具框的中心在 (0, 0.066, -0.06)——都和灰盒枪一样（弹道、开镜对位不变）。
+        // "body" 信号 = 枪身和枪管（拿着强力武器时发微光）；"barrel" 挂点 = 枪管（强力武器时被放粗）。
+        // 两侧的发光条和弹药屏不进信号，所以一直是青色（青 = 己方，ART_BIBLE 的保留色）
+        var gunShell = Kit("Gun_Shell", "metal_plate_02", 0.5f, new Color(0.8f, 0.92f, 1f), 0.3f, 0.7f);
+        var gunGlow = Emissive("Gun_Glow", new Color(0.02f, 0.05f, 0.06f), new Color(0.15f, 0.85f, 1f) * 0.9f);
+        var mats = new Dictionary<string, Material> { { "M_gun_shell", gunShell }, { "M_gun_metal", gunMetal }, { "M_gun_polymer", polymer }, { "M_glow", gunGlow } };
+        var view = new GameObject("View_Pulse");
+        Piece(view.transform, $"{Gen}/pulse_rifle.fbx", "pulse_body", Vector3.zero, 180f, Vector3.one, mats, false);
+        var barrel = Piece(view.transform, $"{Gen}/pulse_rifle.fbx", "pulse_barrel", Vector3.zero, 180f, Vector3.one, mats, false);
         var rig = view.AddComponent<VisualRig>();
         rig.isArt = true;
         rig.AddSignal(VisualIds.Body, view.GetComponentsInChildren<Renderer>(true));
         rig.AddSocket(VisualIds.Barrel, barrel);
+        Piece(view.transform, $"{Gen}/pulse_rifle.fbx", "pulse_glow", Vector3.zero, 180f, Vector3.one, mats, false);
         Add("viewmodel", Save(view, view.name), Vector3.zero, ArtSet.Fit.Exact);
+
+        // 狗：照用户给的图做的"盾刀柴犬"。"head" 信号 = 眼睛和嘴里（平时暗红，起跳前变橙，弹反窗口闪白）；"body" = 身子（打中闪白）
+        var furTan = Soft("Creature_Fur_Tan", new Color(0.74f, 0.42f, 0.2f), 0.25f);
+        var furCream = Soft("Creature_Fur_Cream", new Color(0.88f, 0.78f, 0.6f), 0.25f);
+        var dark = Soft("Creature_Dark", new Color(0.02f, 0.018f, 0.016f), 0.75f);
+        var tooth = Soft("Creature_Tooth", new Color(0.85f, 0.82f, 0.72f), 0.6f);
+        var shieldWood = Soft("Creature_Shield", new Color(0.15f, 0.095f, 0.055f), 0.35f);
+        var blade = Soft("Creature_Blade", new Color(0.62f, 0.63f, 0.65f), 0.72f);
+        blade.SetFloat("_Metallic", 1f);
+        var dogEye = Emissive("Creature_Eye_Dog", new Color(0.02f, 0.01f, 0.01f), new Color(0.9f, 0.25f, 0.2f) * 0.6f);   // 运行时由 DogAI 按状态改
+        var cmats = new Dictionary<string, Material> { { "M_fur_tan", furTan }, { "M_fur_cream", furCream }, { "M_dark", dark }, { "M_tooth", tooth },
+            { "M_blade", blade }, { "M_shield", shieldWood }, { "M_eye", dogEye } };
+        var dog = new GameObject("Enemy_Dog");
+        var dogBody = Piece(dog.transform, $"{Gen}/creature_dog.fbx", "dogc_body", Vector3.zero, 180f, Vector3.one, cmats, false);
+        var dogGlow = Piece(dog.transform, $"{Gen}/creature_dog.fbx", "dogc_glow", Vector3.zero, 180f, Vector3.one, cmats, false);
+        rig = dog.AddComponent<VisualRig>();
+        rig.isArt = true;
+        rig.AddSignal(VisualIds.Head, dogGlow.GetComponentsInChildren<Renderer>(true));
+        rig.AddSignal(VisualIds.Body, dogBody.GetComponentsInChildren<Renderer>(true));
+        Add("dog", Save(dog, dog.name), Vector3.zero, ArtSet.Fit.Exact);
+
+        // 枪兵：照用户给的图做的黄色梨形怪。"head" 信号 = 两只鼓出来的眼睛（没发现人是绿的，发现了变红，被瘫痪是青的）。
+        // 手里的枪是原来那把突击步枪（主角换了新枪之后它归敌人用）：枪口落在 GunnerAI.Muzzle 附近（右 0.2–0.3、高 1.3、前 0.7）
+        var skin = Soft("Creature_Skin_Yellow", new Color(0.95f, 0.74f, 0.1f), 0.5f);
+        var hand = Soft("Creature_Hand", new Color(0.36f, 0.34f, 0.31f), 0.4f);
+        var gunEye = Emissive("Creature_Eye_Gunner", new Color(0.05f, 0.3f, 0.08f), new Color(0.2f, 1f, 0.25f) * 0.6f);   // 运行时由 GunnerAI 按状态改
+        var gmats = new Dictionary<string, Material> { { "M_skin_yellow", skin }, { "M_fur_cream", furCream }, { "M_hand", hand }, { "M_dark", dark },
+            { "M_eye", gunEye }, { "M_gun_metal", gunMetal }, { "M_gun_polymer", polymer } };
+        var gunner = new GameObject("Enemy_Gunner");
+        Piece(gunner.transform, $"{Gen}/creature_gunner.fbx", "gunc_body", Vector3.zero, 180f, Vector3.one, gmats, false);
+        var gunEyes = Piece(gunner.transform, $"{Gen}/creature_gunner.fbx", "gunc_eyes", Vector3.zero, 180f, Vector3.one, gmats, false);
+        var held = new Vector3(0.30f, 1.29f, 0.32f);
+        Piece(gunner.transform, $"{Gen}/rifle.fbx", "rifle_body", held, 180f, Vector3.one, gmats, false);
+        Piece(gunner.transform, $"{Gen}/rifle.fbx", "rifle_barrel", held, 180f, Vector3.one, gmats, false);
+        rig = gunner.AddComponent<VisualRig>();
+        rig.isArt = true;
+        rig.AddSignal(VisualIds.Head, gunEyes.GetComponentsInChildren<Renderer>(true));
+        Add("gunner", Save(gunner, gunner.name), Vector3.zero, ArtSet.Fit.Exact);
 
         // 无人机：四旋翼。"eye" 信号 = 机腹的传感器球（俯冲前变红快闪）；"body" = 机身（打中闪白）
         var dmats = new Dictionary<string, Material> { { "M_gun_polymer", droneShell }, { "M_gun_metal", gunMetal }, { "M_lens", droneEye } };
