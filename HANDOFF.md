@@ -23,6 +23,39 @@
 
 用户 2026-11-16 的两条指示：① 试玩反馈（狗伤害偏高、开镜和后坐力不明显、弹反来不及）→ 已改，用户答复"可以接受，保留改动"；② "继续做下一步" → 即 M2a，范围按 SPEC §13，没有另外约定。
 
+## 0c. 美术美化的进度（2026-11-23 起；**现在在做的就是这一节**，接手先看这里）
+
+用户批准了 `ART_PLAN.md`（原话和六项决定在 §3 第 26 条 b-4）。照方案 §9 的五步走，现在在第 1 步末尾 / 第 2 步开头。每做完一样在这里更新。
+
+**已经有的（都提交了，除非另注）**
+
+| 东西 | 在哪 | 说明 |
+|---|---|---|
+| 外观接口收尾 | 提交 `f0c6e63` | `CheckArt.cs`、`ART.md`、SPEC v0.9.5、CLAUDE.md；打包后的自检 101 行通过 |
+| 画面规范 | `ART_BIBLE.md` | 明暗 / 三种光色 / 保留色 / 材质 / 评分表 / 红线。审查员照它打分 |
+| 美术审查员 | `.claude/agents/art-supervisor.md` | 只评不做（工具只有 Read / Glob / Grep）。**新建的子代理类型要重开会话才出现在可用列表里**；本次会话里用通用子代理、把这份文件的正文当提示词来跑 |
+| 便携 Blender | `C:/Users/Lenovo/FPS_gan_tools/blender-4.2.23-windows-x64/blender.exe`（工程外） | 4.2.23 LTS，从清华镜像下的（官方站有 Cloudflare 验证，curl 过不去），sha256 和官方清单对过 |
+| 下载脚本 | `AgentScripts/art/fetch_polyhaven.py` | 只下 Poly Haven（CC0）；`--preview x.png id…` 只拼缩略图不下载（**选素材前先看缩略图**）；自动打 HDRP mask map、记台账 `Assets/Art/LICENSES.md` |
+| 导入规则 | `Assets/Scripts/Editor/ArtImportRules.cs` | 按文件名定贴图类型；模型开 Unity 6.3 自带的 Mesh LOD（`generateMeshLods`） |
+| 入库脚本 | `AgentScripts/ArtIntake.cs`（`Run` / `Describe`） | 贴图 → `Assets/Art/Materials/<id>.mat`；模型的材质槽重映射到 `PH_<id>.mat`。**写好了还没跑过** |
+| 固定机位截图 | `AgentScripts/ArtShots.cs` | `ArtShots.Run '["ArtReview/<目录>", "<前缀>"]'`，编辑模式下渲 9 个 A 区机位 + `metrics_<前缀>.txt` |
+| 灰盒基线 | `ArtReview/2026-11-23_a_corner/before_*.png` | 不进版本库 |
+
+**素材**（`Assets/Art/Source/PolyHaven/`，2026-11-23 下的，还没提交——等入库跑通一起提交，走 LFS）：18 套材质（沥青、混凝土、砖、波纹铁皮、集装箱侧板、锈铁、木板…，2K）、约 25 个模型（两种混凝土隔离墩、泛光灯 / 安防灯 / 壁灯、配电箱、发电机、压缩机、管道、电缆、铁丝网、木箱、油桶…）、2 张夜空（`kloppenheim_07_puresky` / `_02_puresky`，4K）。下载日志 `Temp/art/fetch2.log`（最后一行是 `FETCH_DONE` 才算下完）。坑：模型的 FBX 自己引用的贴图是 exr / png，一张十几 MB——脚本改成了下同名的 jpg。
+
+**量过的事实（定灯光用）**：固定曝光 EV −0.3 ≈ 倍率 1（不能动：所有信号灯的亮度都是按它调的）。在这个曝光下，反照率 0.2 的地面被 E lux 照到，画面亮度约 0.065 × E——所以现在的月光 8 lux + 补光 3.2 lux 把整个场景抬到了"白天"的亮度，这就是"太亮又平"的原因；灯（200–400 cd）本身不用大改。目标：月光约 0.6 lux、去掉补光、天空环境光约 0.25 lux、灯下 6–10 lux。玩法上"算不算有光"（`SquadLight.IsLit`）不看场景里的灯，所以灯随便改，不影响玩法。
+
+**第 2 步（A 区样板角）定下的做法**（还没写代码的部分标了"待做"）
+
+- 范围：relay A 的围墙院子（x ±10，z −20..0）加四周一圈，约 x −20..25、z −36..14。
+- **灯光**：`LevelConfig.LightDef` 加 `fixture`（灯具种类）和 `yaw` 两个字段（加在末尾）；`SceneBuilder.BuildLights` 给有灯具的灯建聚光灯 + 灯具外观（`ArtSet` 的 `light.<种类>`，没有就用灰盒灯杆）；灯头的自发光材质按灯的颜色现配；`BlackoutController` 断电时把灯头也熄掉。月光压到约 0.6 lux，删掉补光；主灯开缓存阴影。（待做）
+- **画面基线**（`AgentScripts/Look.cs`）：天空换成 HDRI（`HDRISky`，按 lux 定亮度）；雾改成取天空的颜色；调色降饱和。（待做）
+- **地面**：一块湿沥青（光滑度调高、颜色压暗）+ 贴花（HDRP Decal Projector）：院子里的混凝土地坪、碎石泥地、积水、裂缝、标线。`ArtSet` 加 `ground` 这个 key。（待做）
+- **障碍物**：`ArtSet` 加三样——`Fit.Tile`（墙：一段模块沿长边重复）、长边在 X 还是 Z 都能配（自动转 90°）、key 末尾的 `*` 通配（`obstacle.Wall:WH_*`）；同一个 key 填多行 = 随机挑一个（集装箱四种颜色）。（待做）
+- **装饰**（不带碰撞的管线、杂物、贴花）：`ArtSet` 的 `dressing.<名字>`，整块实例化在 `Generated/Dressing` 下。（待做）
+- **"美术作者脚本"`AgentScripts/ArtKit.cs`**（待做）：像 `Scaffold.cs` 之于布局——用代码把素材拼成 `Assets/Art/Prefabs/` 下的包装 prefab，并登记进 `ArtSet`。集装箱、墙板、储罐这些 Poly Haven 没有的，用 Blender 脚本生成（`AgentScripts/art/` 下，待做）。
+- 做完：`ArtShots` 拍 after → 审查员打分 → 打包量帧率（bot 一局）→ 给用户看。
+
 ## 0a. 2026-11-20 16:06 断掉的那次会话的交接（美术管线第 3 步，做到一半）
 
 ### 0a.0 后续：2026-11-20 17:30–17:57 接着做到哪了（下面 0a.1–0a.5 是 17:25 的状态，和这里冲突的以这里为准）

@@ -8,7 +8,7 @@
   python AgentScripts/art/fetch_polyhaven.py --preview Temp/ph_preview.png barrel_03 street_lamp_01 ...   只拼一张缩略图，不下载
 
 下载的内容：
-  模型   <id>.fbx + textures/ 下它引用的贴图（diff / nor_gl / arm …）
+  模型   <id>.fbx + textures/ 下每个材质一组 jpg（diff / nor_gl / arm，有的还有 emissive / alpha）
   材质   <id>_diff / _nor_gl / _arm / _disp（jpg；disp 没有 jpg 时取 png）
   天空   <id>_<res>.hdr
 另外为每张 arm 贴图（R = AO, G = 粗糙度, B = 金属度）生成一张 HDRP 的 mask map：<…>_mask_<res>.png
@@ -64,6 +64,19 @@ def make_mask(arm_path):
     return out
 
 
+def model_map(key):
+    """模型的贴图键 → 文件名里的短名；不要的返回 None。单材质是 Diffuse / nor_gl / arm，多材质是 <材质>_diff / _nor_gl / _arm。"""
+    k = key.lower()
+    if k in ("blend", "gltf", "fbx", "usd"):
+        return None
+    if k == "diffuse":
+        return "diff"
+    for keep in ("diff", "nor_gl", "arm", "emissive", "alpha"):
+        if k == keep or k.endswith("_" + keep):
+            return k
+    return None
+
+
 def pick(formats, order):
     for f in order:
         if f in formats:
@@ -91,10 +104,16 @@ def fetch(asset_id, res):
     if kind == "model":
         fbx_all = files.get("fbx", {})
         r = res if res in fbx_all else sorted(fbx_all, key=lambda k: int(k[:-1]))[0]
-        fbx = fbx_all[r]["fbx"]
-        grab(fbx, f"{asset_id}.fbx")
-        for rel, entry in fbx.get("include", {}).items():
-            grab(entry, rel)
+        grab(fbx_all[r]["fbx"], f"{asset_id}.fbx")
+        # FBX 自己引用的贴图是 exr / png（一张十几 MB），不要；改下同名的 jpg：每个材质一组 diff / nor_gl / arm（有的还有 emissive / alpha）
+        for key, by_res in files.items():
+            short = model_map(key)
+            if short is None:
+                continue
+            rr = r if r in by_res else sorted(by_res, key=lambda k: int(k[:-1]))[0]
+            ext, entry = pick(by_res[rr], ["png", "jpg"] if short.endswith("alpha") else ["jpg", "png"])
+            if entry:
+                grab(entry, f"textures/{asset_id}_{short}_{rr}.{ext}")
     elif kind == "texture":
         for m in TEXTURE_MAPS:
             if m not in files:
