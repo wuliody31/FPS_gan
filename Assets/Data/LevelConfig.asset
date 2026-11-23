@@ -1060,27 +1060,59 @@ MonoBehaviour:
     intensity: 320
     color: {r: 1, g: 0.75, b: 0.5, a: 1}
     height: 0
+    fixture: 0
+    yaw: 0
+    shadows: 0
   - label: YardWarm
-    position: {x: 0, y: 0, z: -45}
+    position: {x: 5.5, y: 0, z: -36}
     blackoutable: 1
-    range: 20
-    intensity: 280
-    color: {r: 1, g: 0.72, b: 0.48, a: 1}
+    range: 26
+    intensity: 300
+    color: {r: 1, g: 0.62, b: 0.3, a: 1}
     height: 0
+    fixture: 1
+    yaw: 270
+    shadows: 0
   - label: AWarm
-    position: {x: -10, y: 0, z: -10}
+    position: {x: -9.55, y: 0, z: -11.6}
     blackoutable: 1
-    range: 20
-    intensity: 320
-    color: {r: 1, g: 0.7, b: 0.45, a: 1}
+    range: 26
+    intensity: 340
+    color: {r: 1, g: 0.62, b: 0.3, a: 1}
     height: 0
+    fixture: 1
+    yaw: 100
+    shadows: 1
   - label: AEmergency
-    position: {x: 10, y: 0, z: -10}
+    position: {x: 9.72, y: 0, z: -8.6}
     blackoutable: 0
-    range: 10
-    intensity: 56
-    color: {r: 1, g: 0.15, b: 0.1, a: 1}
+    range: 9
+    intensity: 26
+    color: {r: 1, g: 0.5, b: 0.1, a: 1}
     height: 0
+    fixture: 5
+    yaw: 270
+    shadows: 0
+  - label: AGate
+    position: {x: -4.4, y: 0, z: -20.28}
+    blackoutable: 1
+    range: 14
+    intensity: 90
+    color: {r: 1, g: 0.62, b: 0.3, a: 1}
+    height: 0
+    fixture: 2
+    yaw: 180
+    shadows: 0
+  - label: ANorth
+    position: {x: 3.2, y: 0, z: 0.28}
+    blackoutable: 1
+    range: 14
+    intensity: 80
+    color: {r: 1, g: 0.62, b: 0.3, a: 1}
+    height: 0
+    fixture: 2
+    yaw: 0
+    shadows: 0
   - label: BCool
     position: {x: 60, y: 0, z: -20}
     blackoutable: 1
@@ -1088,6 +1120,9 @@ MonoBehaviour:
     intensity: 240
     color: {r: 0.6, g: 0.75, b: 1, a: 1}
     height: 0
+    fixture: 0
+    yaw: 0
+    shadows: 0
   - label: CCool
     position: {x: 0, y: 0, z: 60}
     blackoutable: 1
@@ -1095,6 +1130,9 @@ MonoBehaviour:
     intensity: 240
     color: {r: 0.6, g: 0.75, b: 1, a: 1}
     height: 0
+    fixture: 0
+    yaw: 0
+    shadows: 0
   - label: CEmergency
     position: {x: -8, y: 0, z: 60}
     blackoutable: 0
@@ -1102,6 +1140,9 @@ MonoBehaviour:
     intensity: 56
     color: {r: 1, g: 0.15, b: 0.1, a: 1}
     height: 0
+    fixture: 0
+    yaw: 0
+    shadows: 0
   - label: Exfil
     position: {x: 0, y: 0, z: 90}
     blackoutable: 0
@@ -1109,6 +1150,9 @@ MonoBehaviour:
     intensity: 400
     color: {r: 1, g: 0.95, b: 0.85, a: 1}
     height: 0
+    fixture: 0
+    yaw: 0
+    shadows: 0
   - label: ABRoad
     position: {x: 40, y: 0, z: -16}
     blackoutable: 1
@@ -1116,6 +1160,9 @@ MonoBehaviour:
     intensity: 240
     color: {r: 1, g: 0.72, b: 0.48, a: 1}
     height: 0
+    fixture: 0
+    yaw: 0
+    shadows: 0
   - label: ACRoad
     position: {x: 2, y: 0, z: 32}
     blackoutable: 1
@@ -1123,6 +1170,9 @@ MonoBehaviour:
     intensity: 240
     color: {r: 1, g: 0.72, b: 0.48, a: 1}
     height: 0
+    fixture: 0
+    yaw: 0
+    shadows: 0
   - label: WarehouseIn
     position: {x: -24, y: 0, z: 30}
     blackoutable: 1
@@ -1130,6 +1180,9 @@ MonoBehaviour:
     intensity: 180
     color: {r: 1, g: 0.68, b: 0.4, a: 1}
     height: 2.8
+    fixture: 0
+    yaw: 0
+    shadows: 0
   - label: PumpIn
     position: {x: 52.5, y: 0, z: 19.5}
     blackoutable: 1
@@ -1137,6 +1190,9 @@ MonoBehaviour:
     intensity: 140
     color: {r: 1, g: 0.68, b: 0.4, a: 1}
     height: 2.8
+    fixture: 0
+    yaw: 0
+    shadows: 0
   - label: RuinIn
     position: {x: 31, y: 0, z: -29.5}
     blackoutable: 1
@@ -1144,6 +1200,9 @@ MonoBehaviour:
     intensity: 120
     color: {r: 1, g: 0.6, b: 0.35, a: 1}
     height: 2.6
+    fixture: 0
+    yaw: 0
+    shadows: 0
   - label: Substation
     position: {x: 26, y: 0, z: 45}
     blackoutable: 1
@@ -1151,4 +1210,7 @@ MonoBehaviour:
     intensity: 200
     color: {r: 0.55, g: 0.8, b: 1, a: 1}
     height: 0
+    fixture: 0
+    yaw: 0
+    shadows: 0
   groundSize: {x: 250, y: 250}

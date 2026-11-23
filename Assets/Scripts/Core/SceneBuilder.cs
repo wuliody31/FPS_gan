@@ -85,6 +85,7 @@ namespace FPSGan.Core
                 surface.BuildNavMesh();
                 SaveNavMeshAsset(surface);
             }
+            BuildDressing(root); // 烘完 NavMesh 再放：装饰不带碰撞，本来也不影响，但顺序上让它明摆着和导航无关
 
             // 3. 会动的东西
             BuildBarrels(root);
@@ -132,6 +133,17 @@ namespace FPSGan.Core
             ground.isStatic = true;
             ground.GetComponent<MeshRenderer>().sharedMaterial = Mat(new Color(0.2f, 0.21f, 0.23f), 0f, 0.1f);
 
+            // 地面的美术（ArtSet 的 "ground"）：整张地面的外观，原点在地图中心。灰盒的平板只留下碰撞
+            var groundArt = art != null ? art.Find("ground") : null;
+            if (groundArt != null)
+            {
+                var inst = (GameObject)PrefabUtility.InstantiatePrefab(groundArt.prefab, root);
+                inst.name = "GroundArt";
+                inst.transform.localPosition = Vector3.zero;
+                inst.transform.localRotation = Quaternion.identity;
+                if (!groundArt.keepGreybox) ground.GetComponent<MeshRenderer>().enabled = false;
+            }
+
             // 边界墙：防止走出地面掉下去
             Vector2 half = config.groundSize * 0.5f;
             var bounds = new GameObject("Bounds").transform;
@@ -176,7 +188,7 @@ namespace FPSGan.Core
                 // 地形（v0.9.4）：高台和坡道的顶面能走，所以不标"不可行走"——它们是全图唯一会烘出离地 NavMesh 的东西
                 if (o.kind == LevelConfig.ObstacleKind.Platform)
                 {
-                    ApplyObstacleArt(Box(obstaclesRoot, name, o.position + Vector3.up * (o.size.y * 0.5f), o.size, o.yaw, c), o);
+                    ApplyObstacleArt(Box(obstaclesRoot, name, o.position + Vector3.up * (o.size.y * 0.5f), o.size, o.yaw, c), o, i);
                     continue;
                 }
                 if (o.kind == LevelConfig.ObstacleKind.Ramp)
@@ -187,7 +199,7 @@ namespace FPSGan.Core
 
                 var go = Box(obstaclesRoot, name, o.position + Vector3.up * (o.size.y * 0.5f), o.size, o.yaw, c);
                 if (o.kind == LevelConfig.ObstacleKind.Rock) TiltRock(go, o, i);
-                ApplyObstacleArt(go, o);
+                ApplyObstacleArt(go, o, i);
 
                 // 整个盒子标成"不可行走"：否则集装箱顶上会烘出一块孤立的 NavMesh
                 var mod = go.AddComponent<NavMeshModifier>();
@@ -367,46 +379,189 @@ namespace FPSGan.Core
         }
 
         /// <summary>
-        /// 代码基线：冷色月光方向光 + 反方向的补光。最终光照由用户手调。
-        /// 强度配的是 LookProfile 里的固定曝光（倍率 ≈ 1，见 AgentScripts/Look.cs）：月光 8 lux、补光 3.2 lux。再暗的话集装箱只剩剪影，看不清敌人；灯一律用 HdLight.Add 建（原因见 HdLight）。
+        /// 代码基线：冷色月光方向光。最终光照由用户手调。
+        /// 强度配的是 LookProfile 里的固定曝光（倍率 ≈ 1，见 AgentScripts/Look.cs）：在这个曝光下，反照率 0.2 的地面被 1 lux 照到，
+        /// 画面亮度只有约 0.065——v0.10 的月光 8 lux + 补光 3.2 lux 等于把整个夜景抬到了白天的亮度（用户说的"灯光太亮了"）。
+        /// 现在月光 0.6 lux、没有补光：暗部靠天空的环境光（LookProfile 里的 HDRI 天空）和雾托着，亮的地方交给一盏一盏的灯。
         /// </summary>
         void BuildMoonlight(Transform root)
         {
             var sunGo = new GameObject("Moonlight_Baseline");
             sunGo.transform.SetParent(root, false);
-            sunGo.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
-            // 月光投影：东西有了落在地上的影子才"站得住"。只有这一盏灯投影（阴影距离和级数在 LookProfile 里）；
-            // 本机核显实测帧率见 SPEC 变更记录 v0.10
-            moonlight = HdLight.Add(sunGo, LightType.Directional, 8f, new Color(0.65f, 0.75f, 1f), shadows: LightShadows.Soft);
-
-            // 补光：从月光的反方向（西北）打过来，不投影。没有它的话背光面和影子里接近纯黑，掩体只剩剪影
-            var fillGo = new GameObject("Fill_Baseline");
-            fillGo.transform.SetParent(root, false);
-            fillGo.transform.rotation = Quaternion.Euler(35f, 140f, 0f);
-            HdLight.Add(fillGo, LightType.Directional, 3.2f, new Color(0.55f, 0.62f, 0.8f));
+            sunGo.transform.rotation = Quaternion.Euler(42f, -30f, 0f);
+            // 只有月光和点了名的几盏灯投影（阴影距离和级数在 LookProfile 里）。颜色偏青、低饱和——不是宝蓝
+            moonlight = HdLight.Add(sunGo, LightType.Directional, MoonLux, new Color(0.72f, 0.82f, 0.92f), shadows: LightShadows.Soft);
         }
 
+        const float MoonLux = 0.6f;
+        /// <summary>灯头的自发光亮度（nit，乘在灯的颜色上）：亮到会泛光、看得出是光源，又不至于糊成一团。</summary>
+        const float LampNits = 14f;
+
+        /// <summary>
+        /// 场景里的灯（LevelConfig.lights）。fixture = None 的是老做法：一盏悬空的点光。
+        /// 有灯具的：在 position 放灯具（ArtSet 的 light.种类；没配就用灰盒灯杆——光要有来处），灯挂在灯具的 "lamp" 挂点上，是一盏聚光灯；
+        /// 灯头的 renderer（"lamp" 信号）换成按这盏灯的颜色发光的材质，断电时和灯一起灭。
+        /// 玩法不看这些灯：敌人"看不看得见"只认手电和撤离信标的光圈（SquadLight）。
+        /// </summary>
         void BuildLights(Transform root)
         {
             var lightsRoot = new GameObject("Lights").transform;
             lightsRoot.SetParent(root, false);
             var powered = new List<Light>();
+            var heads = new List<Renderer>();
 
             foreach (var def in config.lights)
             {
                 var go = new GameObject("Light_" + def.label);
                 go.transform.SetParent(lightsRoot, false);
-                // 室外的灯挂在 4 m 高的"灯杆"上；height > 0 的是屋里的灯，挂在屋顶下面
-                go.transform.position = def.position + Vector3.up * (def.height > 0f ? def.height : 4f);
 
-                // 核显：点光不投影
-                var light = HdLight.Add(go, LightType.Point, def.intensity, def.color, def.range);
+                if (def.fixture == LevelConfig.LightFixture.None)
+                {
+                    // 室外的灯挂在 4 m 高的"灯杆"上；height > 0 的是屋里的灯，挂在屋顶下面
+                    go.transform.position = def.position + Vector3.up * (def.height > 0f ? def.height : 4f);
+                    var bare = HdLight.Add(go, LightType.Point, def.intensity, def.color, def.range); // 核显：点光不投影
+                    if (def.blackoutable) powered.Add(bare);
+                    continue;
+                }
+
+                go.transform.position = new Vector3(def.position.x, 0f, def.position.z);
+                go.transform.rotation = Quaternion.Euler(0f, def.yaw, 0f);
+                var rig = BuildFixture(go.transform, def);
+
+                var lampGo = new GameObject("Lamp");
+                var socket = rig.Find(VisualIds.Lamp);
+                lampGo.transform.SetParent(go.transform, false);
+                lampGo.transform.SetPositionAndRotation(socket.position, socket.rotation);
+                bool beacon = def.fixture == LevelConfig.LightFixture.Beacon;
+                var light = HdLight.Add(lampGo, beacon ? LightType.Point : LightType.Spot, def.intensity, def.color, def.range,
+                    def.shadows ? LightShadows.Soft : LightShadows.None);
+                if (!beacon)
+                {
+                    light.spotAngle = FixtureAngle(def.fixture);
+                    light.innerSpotAngle = light.spotAngle * 0.55f;
+                }
+                if (def.shadows)
+                {
+                    // 缓存阴影：静态物体的影子只在灯亮起来的时候算一次；会动的东西（敌人、队友）每帧另外画进去
+                    var hd = lampGo.GetComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>();
+                    hd.shadowUpdateMode = UnityEngine.Rendering.HighDefinition.ShadowUpdateMode.OnEnable;
+                    hd.alwaysDrawDynamicShadows = true;
+                    hd.SetShadowResolution(1024);
+                }
                 if (def.blackoutable) powered.Add(light);
+
+                int lamp = rig.Index(VisualIds.Lamp);
+                foreach (var r in rig.signals[lamp].renderers)
+                {
+                    if (r == null) continue;
+                    r.sharedMaterial = LampMaterial(r.sharedMaterial, def.color);
+                    if (def.blackoutable) heads.Add(r);
+                }
             }
 
             var blackout = lightsRoot.gameObject.AddComponent<BlackoutController>();
             blackout.blackoutLights = powered.ToArray();
+            blackout.lampHeads = heads.ToArray();
             blackout.moonlight = moonlight;
+        }
+
+        static float FixtureHeight(LevelConfig.LightDef def)
+        {
+            if (def.height > 0f) return def.height;
+            switch (def.fixture)
+            {
+                case LevelConfig.LightFixture.Pole: return 6f;
+                case LevelConfig.LightFixture.Wall: return 2.8f;
+                case LevelConfig.LightFixture.Ceiling: return 3f;
+                case LevelConfig.LightFixture.Flood: return 1.7f;
+                default: return 2.6f;
+            }
+        }
+
+        /// <summary>聚光灯的张角（度）。灯杆和吊灯要照出一大圈；壁灯和泛光灯窄一些。</summary>
+        static float FixtureAngle(LevelConfig.LightFixture f)
+        {
+            switch (f)
+            {
+                case LevelConfig.LightFixture.Pole: return 125f;
+                case LevelConfig.LightFixture.Ceiling: return 135f;
+                case LevelConfig.LightFixture.Flood: return 95f;
+                default: return 115f;
+            }
+        }
+
+        /// <summary>
+        /// 灯具：ArtSet 里配了 light.种类 就用它（prefab 根上要有 VisualRig：一个 "lamp" 挂点 = 灯的位置和朝向，一个 "lamp" 信号 = 灯头的 renderer），
+        /// 没配、或者配的缺这两样，就搭一个灰盒的。返回的 rig 一定有 lamp 挂点和 lamp 信号。
+        /// </summary>
+        VisualRig BuildFixture(Transform parent, LevelConfig.LightDef def)
+        {
+            var entry = art != null ? art.Find("light." + def.fixture) : null;
+            if (entry != null)
+            {
+                var artRig = entry.prefab.GetComponent<VisualRig>();
+                if (artRig != null && artRig.Find(VisualIds.Lamp) != null && artRig.Index(VisualIds.Lamp) >= 0)
+                {
+                    var inst = (GameObject)PrefabUtility.InstantiatePrefab(entry.prefab, parent);
+                    inst.transform.localPosition = Vector3.zero;
+                    inst.transform.localRotation = Quaternion.identity;
+                    return inst.GetComponent<VisualRig>();
+                }
+                Debug.LogWarning($"[SceneBuilder] ArtSet 'light.{def.fixture}': {entry.prefab.name} 的根上要有 VisualRig，带 lamp 挂点和 lamp 信号；这盏灯先用灰盒灯具");
+            }
+
+            // 灰盒灯具：杆子（或者墙上的支架）+ 一块发光的灯头。+Z = 照过去的方向
+            float h = FixtureHeight(def);
+            var fixture = new GameObject("Fixture");
+            fixture.transform.SetParent(parent, false);
+            var rig = fixture.AddComponent<VisualRig>();
+            var metal = Mat(new Color(0.12f, 0.12f, 0.13f), 0f, 0.4f);
+            Vector3 headPos;
+            float pitch;
+            switch (def.fixture)
+            {
+                case LevelConfig.LightFixture.Pole:
+                    BodyPart(fixture.transform, PrimitiveType.Cylinder, "Pole", new Vector3(0f, h * 0.5f, 0f), new Vector3(0.14f, h * 0.5f, 0.14f), metal, false);
+                    BodyPart(fixture.transform, PrimitiveType.Cube, "Arm", new Vector3(0f, h - 0.05f, 0.6f), new Vector3(0.08f, 0.08f, 1.2f), metal, false);
+                    headPos = new Vector3(0f, h - 0.15f, 1.2f); pitch = 78f;
+                    break;
+                case LevelConfig.LightFixture.Ceiling:
+                    BodyPart(fixture.transform, PrimitiveType.Cube, "Rod", new Vector3(0f, h + 0.25f, 0f), new Vector3(0.04f, 0.5f, 0.04f), metal, false);
+                    headPos = new Vector3(0f, h, 0f); pitch = 90f;
+                    break;
+                case LevelConfig.LightFixture.Flood:
+                    BodyPart(fixture.transform, PrimitiveType.Cylinder, "Stand", new Vector3(0f, h * 0.5f, 0f), new Vector3(0.06f, h * 0.5f, 0.06f), metal, false);
+                    headPos = new Vector3(0f, h, 0.1f); pitch = 12f;
+                    break;
+                default: // 壁灯 / 警示灯：从墙面伸出来一小截
+                    BodyPart(fixture.transform, PrimitiveType.Cube, "Bracket", new Vector3(0f, h, 0.12f), new Vector3(0.08f, 0.08f, 0.24f), metal, false);
+                    headPos = new Vector3(0f, h - 0.05f, 0.28f); pitch = 55f;
+                    break;
+            }
+            var head = BodyPart(fixture.transform, PrimitiveType.Cube, "Head", headPos, new Vector3(0.34f, 0.12f, 0.24f), Mat(Color.white, 0f, 0.3f), false);
+            var socket = new GameObject("LampSocket").transform;
+            socket.SetParent(fixture.transform, false);
+            socket.localPosition = headPos + Vector3.down * 0.1f;
+            socket.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+            rig.AddSocket(VisualIds.Lamp, socket);
+            rig.AddSignal(VisualIds.Lamp, head.GetComponent<Renderer>());
+            return rig;
+        }
+
+        readonly Dictionary<string, Material> lampMaterials = new Dictionary<string, Material>();
+
+        /// <summary>灯头的材质：照着灯具原来的材质抄一份，按这盏灯的颜色发光。同一种灯具、同一个颜色共用一份。</summary>
+        Material LampMaterial(Material source, Color color)
+        {
+            string key = $"{(source != null ? source.GetInstanceID() : 0)}|{color}";
+            if (lampMaterials.TryGetValue(key, out var mat) && mat != null) return mat;
+            mat = source != null ? new Material(source) : new Material(Shader.Find("HDRP/Lit"));
+            mat.name = "Lamp_" + ColorUtility.ToHtmlStringRGB(color);
+            mat.SetColor("_EmissiveColor", color * LampNits);
+            mat.SetFloat("_UseEmissiveIntensity", 0f);
+            UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(mat);
+            lampMaterials[key] = mat;
+            return mat;
         }
 
         /// <summary>还没有实装玩法的任务点先放占位方块；刷怪点、巡逻路线只画 Gizmo，不在游戏里显示。</summary>
@@ -970,23 +1125,64 @@ namespace FPSGan.Core
         /// 碰撞体还是那个 BoxCollider。美术 prefab 自己不要带碰撞体：它在 Generated 下面，带了就会被烘进 NavMesh、挡子弹，
         /// 布局数据（LevelConfig）和实际的碰撞就对不上了。CheckArt.Run 会查。
         /// </summary>
-        void ApplyObstacleArt(GameObject go, LevelConfig.ObstacleDef o)
+        void ApplyObstacleArt(GameObject go, LevelConfig.ObstacleDef o, int index)
         {
             if (art == null) return;
-            var entry = art.FindObstacle(o.kind.ToString(), o.label, o.size);
+            var entry = art.FindObstacle(o.kind.ToString(), o.label, o.size, index, out bool swapped);
             if (entry == null) return;
 
+            // holder 的原点在盒子底面中心，+Z 沿盒子的长边：prefab 都是按"长边在 Z 上"做的，盒子的长边在 X 上时转 90°
             var holder = new GameObject("Visual").transform;
             holder.SetParent(go.transform, false);
             holder.localPosition = new Vector3(0f, -o.size.y * 0.5f, 0f);
-            if (entry.fit == ArtSet.Fit.Stretch && entry.nominalSize.x > 0f && entry.nominalSize.y > 0f && entry.nominalSize.z > 0f)
-                holder.localScale = new Vector3(o.size.x / entry.nominalSize.x, o.size.y / entry.nominalSize.y, o.size.z / entry.nominalSize.z);
-            var inst = (GameObject)PrefabUtility.InstantiatePrefab(entry.prefab, holder);
-            inst.transform.localPosition = Vector3.zero;
-            inst.transform.localRotation = Quaternion.identity;
+            holder.localRotation = swapped ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity;
+            Vector3 size = swapped ? new Vector3(o.size.z, o.size.y, o.size.x) : o.size; // holder 自己坐标里的盒子尺寸
+            Vector3 n = entry.nominalSize;
+            bool sized = n.x > 0f && n.y > 0f && n.z > 0f;
+
+            if (entry.fit == ArtSet.Fit.Tile && sized)
+            {
+                // 沿长边排 N 段，每段拉伸到正好拼满；厚和高拉伸到盒子的尺寸
+                int count = Mathf.Max(1, Mathf.RoundToInt(size.z / n.z));
+                float seg = size.z / count;
+                for (int k = 0; k < count; k++)
+                {
+                    var piece = (GameObject)PrefabUtility.InstantiatePrefab(entry.prefab, holder);
+                    piece.transform.localPosition = new Vector3(0f, 0f, -size.z * 0.5f + seg * (k + 0.5f));
+                    // 隔一段转 180°：同一块板的花纹不会一路重复过去
+                    piece.transform.localRotation = Quaternion.Euler(0f, ((k + index) & 1) == 0 ? 0f : 180f, 0f);
+                    piece.transform.localScale = new Vector3(size.x / n.x, size.y / n.y, seg / n.z);
+                }
+            }
+            else
+            {
+                if (entry.fit == ArtSet.Fit.Stretch && sized)
+                    holder.localScale = new Vector3(size.x / n.x, size.y / n.y, size.z / n.z);
+                var inst = (GameObject)PrefabUtility.InstantiatePrefab(entry.prefab, holder);
+                inst.transform.localPosition = Vector3.zero;
+                inst.transform.localRotation = Quaternion.identity;
+            }
 
             var grey = go.transform.Find(GreyboxName);
             if (grey != null && !entry.keepGreybox) grey.GetComponent<Renderer>().enabled = false;
+        }
+
+        /// <summary>装饰（ArtSet 的 dressing.*）：不带碰撞的管线、杂物、贴花。整块实例化在世界原点，位置由 prefab 自己带。</summary>
+        void BuildDressing(Transform root)
+        {
+            if (art == null) return;
+            Transform dressing = null;
+            foreach (var e in art.FindAll("dressing."))
+            {
+                if (dressing == null)
+                {
+                    dressing = new GameObject("Dressing").transform;
+                    dressing.SetParent(root, false);
+                }
+                var inst = (GameObject)PrefabUtility.InstantiatePrefab(e.prefab, dressing);
+                inst.transform.localPosition = Vector3.zero;
+                inst.transform.localRotation = Quaternion.identity;
+            }
         }
 
         /// <summary>

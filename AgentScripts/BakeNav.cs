@@ -66,8 +66,12 @@ public static class BakeNav
         EditorSceneManager.SaveScene(scene, ScenePath);
         AssetDatabase.Refresh();
 
-        var tri = NavMesh.CalculateTriangulation();
         var gen = GameObject.Find("Generated");
+        // Refresh 会把刚存的 NavMesh.asset 重新导入一遍，场景里已经加载的那份导航数据跟着失效（查出来是 0 个三角形，
+        // 要等下次打开场景才恢复）。这里重新挂一次，后面的 CheckLayout / 进 Play 才用得上
+        var surface = gen != null ? gen.GetComponent<Unity.AI.Navigation.NavMeshSurface>() : null;
+        if (surface != null) { surface.RemoveData(); surface.AddData(); }
+        var tri = NavMesh.CalculateTriangulation();
         return $"gen={(gen != null)} children={(gen != null ? gen.transform.childCount : -1)} " +
                $"navVerts={tri.vertices.Length} navTris={tri.indices.Length / 3} sceneRoots={scene.rootCount} " +
                $"combatConfig={(createdCombat ? "created" : "existing")} look={(look != null ? "attached" : "MISSING (run Look.Apply)")} artEntries={artEntries}";

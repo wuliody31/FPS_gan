@@ -45,6 +45,24 @@ namespace FPSGan.Core
             public Color color;
             [Tooltip("挂多高（米）。0 = 室外灯杆的 4 m；屋里的灯填屋顶下面的高度")]
             public float height;
+            // ---- v0.9.6 加的（新字段只能加在末尾）：灯具。玩法不看这些——"算不算有光"只认手电和光圈（SquadLight）----
+            [Tooltip("灯具种类。None = 没有灯具的点光（灰盒的老做法）；其余的会生成灯具（ArtSet 的 light.<种类>，没配就是灰盒灯杆）和一盏朝下的聚光灯。position 是灯具落地 / 贴墙的位置")]
+            public LightFixture fixture;
+            [Tooltip("灯具朝哪边（度，绕 y 轴，0 = +z）：灯杆的灯臂、壁灯和泛光灯照过去的方向")]
+            public float yaw;
+            [Tooltip("投不投影。用的是缓存阴影（静态物体的影子只在开始时算一次），一个区域最多一两盏")]
+            public bool shadows;
+        }
+
+        /// <summary>灯具种类（新种类只能加在末尾）。高度 height 填 0 时各自的默认值：Pole 6 m、Wall 2.8 m、Ceiling 3 m、Flood 1.7 m、Beacon 2.6 m。</summary>
+        public enum LightFixture
+        {
+            None,
+            [Tooltip("灯杆：杆子立在 position，灯头伸向 yaw 那一侧，往下照")] Pole,
+            [Tooltip("壁灯：贴在墙上，position 是墙面上的点，照向 yaw")] Wall,
+            [Tooltip("吊灯：挂在屋顶下面，垂直往下照")] Ceiling,
+            [Tooltip("工地泛光灯：三脚架立在地上，平着照向 yaw")] Flood,
+            [Tooltip("警示灯：贴在墙上的琥珀色小灯，断电后还亮")] Beacon,
         }
 
         [Serializable]
