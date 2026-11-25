@@ -273,6 +273,11 @@ MonoBehaviour:
     nominalSize: {x: 3, y: 2.4, z: 4}
     fit: 0
     keepGreybox: 0
+  - key: obstacle.Building:IFGen*
+    prefab: {fileID: 4265428179294376839, guid: 474aac035c4a78c45a1eba650181a72b, type: 3}
+    nominalSize: {x: 3, y: 2.4, z: 4}
+    fit: 0
+    keepGreybox: 0
   - key: obstacle.Building:WH_Chimney
     prefab: {fileID: 823312570511083879, guid: 2897dca21b3baef4cad9cfaa95fec3d3, type: 3}
     nominalSize: {x: 1.5, y: 13, z: 1.5}
@@ -304,6 +309,11 @@ MonoBehaviour:
     fit: 1
     keepGreybox: 0
   - key: obstacle.Building:SUB_Pylon
+    prefab: {fileID: 4422633127399633840, guid: 10ddd18166baf544588c0a7948df6641, type: 3}
+    nominalSize: {x: 1.2, y: 13, z: 1.2}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:IFPylon*
     prefab: {fileID: 4422633127399633840, guid: 10ddd18166baf544588c0a7948df6641, type: 3}
     nominalSize: {x: 1.2, y: 13, z: 1.2}
     fit: 1
@@ -445,6 +455,16 @@ MonoBehaviour:
     keepGreybox: 0
   - key: gunner
     prefab: {fileID: 1841851923866979905, guid: bffbcbf1475b3f042b7994554c694498, type: 3}
+    nominalSize: {x: 0, y: 0, z: 0}
+    fit: 0
+    keepGreybox: 0
+  - key: mate.assault
+    prefab: {fileID: 5401578210125365632, guid: 7f6d7b8534dc94845a7a10c62f9d2e56, type: 3}
+    nominalSize: {x: 0, y: 0, z: 0}
+    fit: 0
+    keepGreybox: 0
+  - key: mate.support
+    prefab: {fileID: 3354193707554728996, guid: 885aea8e595942a448910e009a3c9c37, type: 3}
     nominalSize: {x: 0, y: 0, z: 0}
     fit: 0
     keepGreybox: 0

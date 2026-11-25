@@ -696,7 +696,9 @@ namespace FPSGan.Core
             weapon.config = combat;
             weapon.cam = cam;
             weapon.viewModel = view;
-            weapon.viewAdsPosition = new Vector3(0f, -sightY, 0.42f);
+            // 开镜时枪模离相机 0.52 m（原来是 0.42）：换上美术的枪之后枪尾在 -0.30，0.42 时它离镜头只有 12 cm，
+            // 透视把枪托放大到盖住下半个屏幕（试玩反馈"开镜视野完全被遮挡"）。和腰射一样守"零件离相机 ≥ 0.2 m"
+            weapon.viewAdsPosition = new Vector3(0f, -sightY, 0.52f);
             weapon.muzzle = muzzle;
 
             playerRoot.AddComponent<MeleeSlam>().config = combat;
@@ -790,8 +792,9 @@ namespace FPSGan.Core
             mate.config = combat;
             mate.role = role;
             go.AddComponent<Downable>().config = combat;
-            // 胸口高度、朝前（根不缩放了，这里直接是米；原来是在缩放成 (0.65, 0.9, 0.65) 的胶囊里写的 (0, 0.55, 0.6)）
-            mate.beam = Torch(go.transform, new Vector3(0f, 0.495f, 0.39f));
+            // 枪口前面一点（士兵模型的枪口在右 0.10、离地 1.37、前 0.85；根在离地 CenterHeight 的地方）。
+            // 原来在胸口前 0.39：换上士兵模型之后那里是左小臂和护木，灯贴着它们会把枪照成一片纯白（和玩家的手电避开枪模是一个道理）
+            mate.beam = Torch(go.transform, new Vector3(0.06f, 0.556f, 0.88f));
         }
 
         /// <summary>

@@ -114,4 +114,63 @@ public static class CharShots
         }
         return $"shots={done.Count} -> {dir}/{prefix}_*.png [{string.Join(", ", done)}]";
     }
+
+    /// <summary>
+    /// 开镜的画面：把枪模摆到 Weapon.viewAdsPosition、相机用开镜的视野（CombatConfig.player.adsFov），从玩家相机拍，拍完摆回去。
+    ///   script run --file AgentScripts/CharShots.cs --entry CharShots.Ads --args '["Temp/art/ingame", "v5"]'   → <前缀>_ads_scene.png / _ads_lit.png
+    /// 改了第一人称的枪之后跑它：瞄准线（屏幕正中）周围不许有东西挡着。
+    /// </summary>
+    public static string Ads(string dir, string prefix)
+    {
+        if (EditorApplication.isPlaying) return "REFUSED: editor is in Play Mode";
+        Directory.CreateDirectory(dir);
+        var weapon = Object.FindObjectsByType<FPSGan.Gameplay.Weapon>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).FirstOrDefault();
+        if (weapon == null || weapon.viewModel == null || weapon.cam == null) return "no Weapon / viewModel / cam in the scene";
+        const int W = 1280, H = 720;
+        var go = new GameObject("__AdsShot") { hideFlags = HideFlags.HideAndDontSave };
+        var cam = go.AddComponent<Camera>();
+        var hd = go.AddComponent<HDAdditionalCameraData>();
+        hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+        cam.nearClipPlane = weapon.cam.nearClipPlane;
+        cam.farClipPlane = 1000f;
+        float fov = weapon.config != null ? weapon.config.player.adsFov : 33f;
+        cam.fieldOfView = fov;
+        go.transform.SetPositionAndRotation(weapon.cam.transform.position, weapon.cam.transform.rotation);
+        var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
+        cam.targetTexture = rt;
+        var lampGo = new GameObject("__AdsShotLamp") { hideFlags = HideFlags.HideAndDontSave };
+        var lamp = lampGo.AddComponent<Light>();
+        lamp.type = LightType.Directional;
+        lamp.shadows = LightShadows.None;
+        lampGo.AddComponent<HDAdditionalLightData>();
+        lamp.intensity = 2.5f;
+        lampGo.transform.rotation = Quaternion.LookRotation(weapon.cam.transform.forward + Vector3.down * 0.7f + weapon.cam.transform.right * 0.4f);
+        Vector3 hip = weapon.viewModel.localPosition;
+        try
+        {
+            weapon.viewModel.localPosition = weapon.viewAdsPosition;
+            foreach (var (name, lit) in new[] { ("scene", false), ("lit", true) })
+            {
+                lampGo.SetActive(lit);
+                for (int i = 0; i < 4; i++) cam.Render();
+                var prev = RenderTexture.active;
+                RenderTexture.active = rt;
+                tex.ReadPixels(new Rect(0, 0, W, H), 0, 0);
+                tex.Apply();
+                RenderTexture.active = prev;
+                File.WriteAllBytes(Path.Combine(dir, $"{prefix}_ads_{name}.png"), tex.EncodeToPNG());
+            }
+        }
+        finally
+        {
+            weapon.viewModel.localPosition = hip;
+            cam.targetTexture = null;
+            Object.DestroyImmediate(rt);
+            Object.DestroyImmediate(tex);
+            Object.DestroyImmediate(go);
+            Object.DestroyImmediate(lampGo);
+        }
+        return $"ads shots -> {dir}/{prefix}_ads_*.png fov={fov} adsPos={weapon.viewAdsPosition} near={weapon.cam.nearClipPlane}";
+    }
 }

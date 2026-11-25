@@ -13,6 +13,8 @@
   - 目标之间的直线通道（出生点→A→B / C→撤离点→着陆台）两侧 7 m 不放；现有巡逻路线两侧 4 m 不放；
   - 和现有障碍物、和别的新建筑群之间至少隔 5 m（狗 / 枪兵 / 队友过得去）；离地图边界 12 m；
   - 所有东西顶面不超过 4 m（无人机最低飞 4 m，不避障），只有细烟囱例外；能进人的屋子门洞 3 m 宽。
+分两遍：第一遍 26 组小的（带敌人），第二遍在剩下的空地上再摆一批大的（车间、营地、变电站、罐区、车库、废墟；只加建筑）。
+改第二遍不会动第一遍的结果。
 """
 import io
 import math
@@ -48,6 +50,8 @@ def single(name):
 def routes(name):
     out = []
     for block in re.split(r"\n  - label:", section(name))[1:]:
+        if block.strip().startswith("IF"):
+            continue  # 上一次自己配的巡逻线不算"现有的"：不然每重跑一遍，第一遍的结果都会变
         out.append([v3(m.group(0)) for m in re.finditer(r"- \{x:[^}]*\}", block)])
     return out
 
@@ -182,6 +186,79 @@ while len(placed) < TARGET_CLUSTERS and tries < 60000:
             drone_routes.append((f"IFAir{len(drone_routes) + 1}", (cx - 10, cz - 6), (cx + 10, cz + 6)))
 
 dog_routes, gunner_routes = dog_routes[:5], gunner_routes[:3]
+
+# ---------------------------------------------------------------- 第二遍（用户 2026-11-23 16:35："地图建筑物增加"）
+# 在第一遍剩下的空地上再摆一批更大、成套的建筑：车间、板房营地、变电站、罐区、车库、废墟。
+# 第一遍的结果一个不动（随机数接着同一个序列往下用，第一遍的代码和它用到的表都没改）；这一遍只加建筑，不加敌人。
+# 规矩和第一遍一样（free()）。新的标签前缀 IFGen / IFPylon 在 ArtKit.cs 里配了模型。
+
+def workshop():
+    # 能进人的车间 14 × 10：南门、东门各 3 m，屋顶 3 m，里面两台机器，西北角外面一根烟囱
+    return (8.4, 5.4), [("Wall", "IFW", -5.95, 0, 0.5, 3, 10, 0, 0), ("Wall", "IFW", 8.05, -3.25, 0.5, 3, 3.5, 0, 0), ("Wall", "IFW", 8.05, 3.25, 0.5, 3, 3.5, 0, 0),
+                        ("Wall", "IFW", 1.05, 5, 0.5, 3, 14.5, 90, 0), ("Wall", "IFW", -3.325, -5, 0.5, 3, 5.75, 90, 0), ("Wall", "IFW", 5.425, -5, 0.5, 3, 5.75, 90, 0),
+                        ("Roof", "IFRoof", 1.05, 0, 14.5, 0.3, 10.5, 0, 3.0), ("Building", "IFMach", -2.95, 2.6, 2.5, 2, 2.5, 0, 0),
+                        ("Building", "IFMach", 4.55, 2.6, 2.5, 2, 2.5, 0, 0), ("Crate", "IFCrate", -3.95, -3.2, 1.3, 1.3, 1.3, 0, 0),
+                        ("Building", "IFChim", -7.55, 3.5, 1.5, 12, 1.5, 0, 0)]
+
+
+def camp():
+    # 板房营地：三间板房围成一个朝南开口的院子，院里两只箱子，口上一段矮墙
+    return (9.1, 4.8), [("Building", "IFShed", -7, -0.85, 4, 3, 5, 0, 0), ("Building", "IFShed", 7, -0.85, 4, 3, 5, 0, 0),
+                        ("Building", "IFShed", 0, 2.65, 4, 3, 5, 90, 0), ("Crate", "IFCrate", -1.7, -3.2, 1.3, 1.3, 1.3, 0, 0),
+                        ("Crate", "IFCrate", -0.3, -3.2, 1.3, 1.3, 1.3, 0, 0), ("LowCover", "IFLow", 3.2, -4.1, 0.6, 1.1, 3, 90, 0)]
+
+
+def substation():
+    # 变电站：三面围墙里三台变压器，门口一台发电机组和一座铁塔
+    return (6.4, 4.2), [("Building", "IFXfmr", -4, 1.5, 2.5, 2.2, 2.5, 0, 0), ("Building", "IFXfmr", 0, 1.5, 2.5, 2.2, 2.5, 0, 0),
+                        ("Building", "IFXfmr", 4, 1.5, 2.5, 2.2, 2.5, 0, 0), ("Wall", "IFW", 0, 3.9, 0.5, 3, 12.5, 90, 0),
+                        ("Wall", "IFW", -6, 1.9, 0.5, 3, 4.5, 0, 0), ("Wall", "IFW", 6, 1.9, 0.5, 3, 4.5, 0, 0),
+                        ("Building", "IFGen", -3.4, -2.6, 3, 2.4, 4, 90, 0), ("Building", "IFPylon", 5.2, -2.7, 1.2, 13, 1.2, 0, 0),
+                        ("LowCover", "IFLow", 1.2, -3.3, 0.6, 1.1, 3, 90, 0)]
+
+
+def tank_block():
+    # 罐区：四个储罐两两一排，旁边一台发电机组，前面一道管线
+    return (6.1, 5.0), [("Building", "IFTank", -4.4, 3.35, 3.2, 2.6, 3.2, 0, 0), ("Building", "IFTank", 0.2, 3.35, 3.2, 2.6, 3.2, 0, 0),
+                        ("Building", "IFTank", -4.4, -1.25, 3.2, 2.6, 3.2, 0, 0), ("Building", "IFTank", 0.2, -1.25, 3.2, 2.6, 3.2, 0, 0),
+                        ("Building", "IFGen", 4.5, 1.05, 3, 2.4, 4, 0, 0), ("LowCover", "IFLow", -1.4, -4.65, 0.6, 1.1, 6, 90, 0)]
+
+
+def garage():
+    # 车库：三面墙、朝南敞开，屋顶 3 m，里面停着一只集装箱
+    return (4.9, 4.0), [("Wall", "IFW", -4.5, 0, 0.5, 3, 7.5, 0, 0), ("Wall", "IFW", 4.5, 0, 0.5, 3, 7.5, 0, 0), ("Wall", "IFW", 0, 3.5, 0.5, 3, 9.5, 90, 0),
+                        ("Roof", "IFRoof", 0, 0, 9.5, 0.3, 7.5, 0, 3.0), ("Container", "IFCont", -1.9, 0.1, 2.5, 2.6, 6, 0, 0),
+                        ("Crate", "IFCrate", 2.2, 1.8, 1.3, 1.3, 1.3, 0, 0)]
+
+
+def ruin():
+    # 废墟：塌剩两面半的墙，没有屋顶，里面一堆乱石
+    return (4.5, 4.1), [("Wall", "IFW", -4, 0.3, 0.5, 3, 7, 0, 0), ("Wall", "IFW", -0.4, 3.55, 0.5, 3, 7.7, 90, 0), ("Wall", "IFW", 3.2, 1.9, 0.5, 3, 3.3, 0, 0),
+                        ("Rock", "IFRock", 0.2, 0.2, 3.5, 2.0, 3, 40, 0), ("LowCover", "IFLow", 2.4, -2.9, 0.6, 1.1, 3, 90, 0),
+                        ("Crate", "IFCrate", -2.4, -2.6, 1.3, 1.3, 1.3, 0, 0)]
+
+
+MAKERS2 = [workshop, camp, substation, tank_block, garage, ruin]
+TARGET2 = 24
+first, tries2 = len(placed), 0
+while len(placed) - first < TARGET2 and tries2 < 90000:
+    tries2 += 1
+    maker = MAKERS2[(len(placed) - first + tries2 // 5000) % len(MAKERS2)]
+    (hx, hz), parts = maker()
+    turn = rng.random() < 0.5
+    if turn:
+        hx, hz = hz, hx
+    cx, cz = round(rng.uniform(-HALF, HALF) * 2) / 2, round(rng.uniform(-HALF, HALF) * 2) / 2
+    rect = (cx, cz, hx, hz)
+    if not free(rect, placed):
+        continue
+    placed.append(rect)
+    for kind, prefix, dx, dz, w, h, l, yaw, y in parts:
+        if turn:
+            dx, dz, yaw = -dz, dx, (yaw + 90) % 180
+        counts[prefix] = counts.get(prefix, 0) + 1
+        defs.append((f"{prefix}_{counts[prefix]}", kind, cx + dx, y, cz + dz, w, h, l, yaw))
+print(f"pass 2: clusters +{len(placed) - first} (tries {tries2})")
 
 
 def f(x):

@@ -372,7 +372,9 @@ public static class ArtKit
         var genMats = new Dictionary<string, Material> { { "M_paint", paints["Ochre"] }, { "M_steel", steelDark } };
         var gen = new GameObject("Building_Genset");
         Piece(gen.transform, $"{Gen}/genset.fbx", null, Vector3.zero, 180f, Vector3.one, genMats, false);
-        Add("obstacle.Building:AC_Gen", Save(gen, gen.name), new Vector3(3f, 2.4f, 4f), ArtSet.Fit.Exact);
+        var genPrefab = Save(gen, gen.name);
+        foreach (var label in new[] { "AC_Gen", "IFGen*" })
+            Add($"obstacle.Building:{label}", genPrefab, new Vector3(3f, 2.4f, 4f), ArtSet.Fit.Exact);
     }
 
     // ------------------------------------------------------------------ 装饰（不带碰撞）
@@ -667,6 +669,19 @@ public static class ArtKit
         return mat;
     }
 
+    /// <summary>不发光的布料：一张平铺的颜色贴图（模型的 UV 是按米算的盒式投影）+ 固定的光滑度。</summary>
+    static Material Cloth(string name, string diff, float metersPerTile, Color tint, float smoothness)
+    {
+        var mat = Soft(name, tint, smoothness);
+        var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(diff);
+        if (tex == null) notes.Add($"texture {diff} missing (run gen_props.py camo)");
+        mat.SetTexture("_BaseColorMap", tex);
+        mat.SetTextureScale("_BaseColorMap", Vector2.one / metersPerTile);
+        HDMaterial.ValidateMaterial(mat);
+        EditorUtility.SetDirty(mat);
+        return mat;
+    }
+
     /// <summary>贴花材质（HDRP/Decal）：贴图的 alpha 是范围。flatten = 把底下的法线抹平（积水是平的）；smoothness 是贴花盖住的地方变得多光滑。</summary>
     static Material Decal(string name, string texture, float smoothness, bool flatten)
     {
@@ -724,7 +739,7 @@ public static class ArtKit
         Labels(chimney, new Vector3(1.5f, 13f, 1.5f), "Building", "WH_Chimney", "PH_Chimney", "WS_Chimney", "FH_Stack", "IFChim*");
 
         var pylon = One("Building_Pylon", "pylon", new Dictionary<string, Material> { { "M_steel", steelGalv }, { "M_concrete", concreteWall } });
-        Labels(pylon, new Vector3(1.2f, 13f, 1.2f), "Building", "ABR_Pylon", "SUB_Pylon");
+        Labels(pylon, new Vector3(1.2f, 13f, 1.2f), "Building", "ABR_Pylon", "SUB_Pylon", "IFPylon*");
 
         // 龙门吊：腿和大梁是一个 fbx 里的两件
         var gantryMats = new Dictionary<string, Material> { { "M_paint", paints["Ochre"] }, { "M_steel", steelDark }, { "M_concrete", concreteWall } };
@@ -829,9 +844,11 @@ public static class ArtKit
         // 第一人称的枪：无托式脉冲卡宾枪。枪口在 (0, 0.01, 0.38)，瞄具框的中心在 (0, 0.066, -0.06)——都和灰盒枪一样（弹道、开镜对位不变）。
         // "body" 信号 = 枪身和枪管（拿着强力武器时发微光）；"barrel" 挂点 = 枪管（强力武器时被放粗）。
         // 两侧的发光条和弹药屏不进信号，所以一直是青色（青 = 己方，ART_BIBLE 的保留色）
-        var gunShell = Kit("Gun_Shell", "metal_plate_02", 0.5f, new Color(0.8f, 0.92f, 1f), 0.3f, 0.7f);
-        var gunGlow = Emissive("Gun_Glow", new Color(0.02f, 0.05f, 0.06f), new Color(0.15f, 0.85f, 1f) * 0.9f);
-        var mats = new Dictionary<string, Material> { { "M_gun_shell", gunShell }, { "M_gun_metal", gunMetal }, { "M_gun_polymer", polymer }, { "M_glow", gunGlow } };
+        var gunShell = Kit("Gun_Shell", "metal_plate_02", 0.5f, new Color(0.4f, 0.47f, 0.5f), 0.25f, 0.55f);   // 深的枪灰：浅色的外壳在手电底下是一大块亮斑，开镜时就在准星下面
+        var gunGlow = Emissive("Gun_Glow", new Color(0.02f, 0.05f, 0.06f), new Color(0.15f, 0.85f, 1f) * 0.5f);
+                var gunScreen = Emissive("Gun_Screen", new Color(0.003f, 0.005f, 0.006f), new Color(0.15f, 0.85f, 1f) * 0.6f);   // 顶面上的弹药屏
+        gunScreen.SetFloat("_Smoothness", 0.1f);
+        var mats = new Dictionary<string, Material> { { "M_gun_shell", gunShell }, { "M_gun_metal", gunMetal }, { "M_gun_polymer", polymer }, { "M_glow", gunGlow }, { "M_screen", gunScreen } };
         var view = new GameObject("View_Pulse");
         Piece(view.transform, $"{Gen}/pulse_rifle.fbx", "pulse_body", Vector3.zero, 180f, Vector3.one, mats, false);
         var barrel = Piece(view.transform, $"{Gen}/pulse_rifle.fbx", "pulse_barrel", Vector3.zero, 180f, Vector3.one, mats, false);
@@ -863,22 +880,48 @@ public static class ArtKit
         Add("dog", Save(dog, dog.name), Vector3.zero, ArtSet.Fit.Exact);
 
         // 枪兵：照用户给的图做的黄色梨形怪。"head" 信号 = 两只鼓出来的眼睛（没发现人是绿的，发现了变红，被瘫痪是青的）。
-        // 手里的枪是原来那把突击步枪（主角换了新枪之后它归敌人用）：枪口落在 GunnerAI.Muzzle 附近（右 0.2–0.3、高 1.3、前 0.7）
+        // 双手端着一把鼓式冲锋枪（和身子在同一个 fbx 里，姿势是照着它摆的）：枪口在右 0.2、高 1.3、前 0.7 = GunnerAI.Muzzle
         var skin = Soft("Creature_Skin_Yellow", new Color(0.95f, 0.74f, 0.1f), 0.5f);
         var hand = Soft("Creature_Hand", new Color(0.36f, 0.34f, 0.31f), 0.4f);
         var gunEye = Emissive("Creature_Eye_Gunner", new Color(0.05f, 0.3f, 0.08f), new Color(0.2f, 1f, 0.25f) * 0.6f);   // 运行时由 GunnerAI 按状态改
         var gmats = new Dictionary<string, Material> { { "M_skin_yellow", skin }, { "M_fur_cream", furCream }, { "M_hand", hand }, { "M_dark", dark },
-            { "M_eye", gunEye }, { "M_gun_metal", gunMetal }, { "M_gun_polymer", polymer } };
+            { "M_eye", gunEye }, { "M_gun_shell", gunMetal }, { "M_gun_metal", polymer }, { "M_gun_polymer", polymer } };
         var gunner = new GameObject("Enemy_Gunner");
         Piece(gunner.transform, $"{Gen}/creature_gunner.fbx", "gunc_body", Vector3.zero, 180f, Vector3.one, gmats, false);
         var gunEyes = Piece(gunner.transform, $"{Gen}/creature_gunner.fbx", "gunc_eyes", Vector3.zero, 180f, Vector3.one, gmats, false);
-        var held = new Vector3(0.30f, 1.29f, 0.32f);
-        Piece(gunner.transform, $"{Gen}/rifle.fbx", "rifle_body", held, 180f, Vector3.one, gmats, false);
-        Piece(gunner.transform, $"{Gen}/rifle.fbx", "rifle_barrel", held, 180f, Vector3.one, gmats, false);
+        Piece(gunner.transform, $"{Gen}/creature_gunner.fbx", "gunc_gun", Vector3.zero, 180f, Vector3.one, gmats, false);
         rig = gunner.AddComponent<VisualRig>();
         rig.isArt = true;
         rig.AddSignal(VisualIds.Head, gunEyes.GetComponentsInChildren<Renderer>(true));
         Add("gunner", Save(gunner, gunner.name), Vector3.zero, ArtSet.Fit.Exact);
+
+        // 队友：端着卡宾枪的人类士兵。突击位是橄榄绿迷彩 + 小背包；支援位是沙色迷彩 + 大背包和背上的白十字——隔着十几米看剪影和颜色就分得开。
+        // "body" 信号 = 衣服、装具和枪（打中闪白）。识别灯（头盔后、两肩、胸口、背包）不进信号，一直是青色（青 = 己方）
+        var mateGlow = Emissive("Mate_Glow", new Color(0.02f, 0.05f, 0.06f), new Color(0.15f, 0.85f, 1f) * 4f);
+        var mateGlove = Soft("Mate_Glove", new Color(0.06f, 0.06f, 0.055f), 0.35f);
+        var mateBoot = Soft("Mate_Boot", new Color(0.075f, 0.06f, 0.045f), 0.4f);
+        var mateMask = Soft("Mate_Mask", new Color(0.07f, 0.07f, 0.075f), 0.2f);
+        var mateLens = Soft("Mate_Lens", new Color(0.02f, 0.045f, 0.055f), 0.92f);
+        var mateMark = Soft("Mate_Mark", new Color(0.85f, 0.85f, 0.82f), 0.3f);
+        foreach (var (role, fbx, pre, camo, vest, helmet) in new[]
+        {
+            ("assault", "soldier_assault", "matea", "olive", new Color(0.2f, 0.215f, 0.15f), new Color(0.16f, 0.18f, 0.125f)),
+            ("support", "soldier_support", "mates", "tan", new Color(0.37f, 0.32f, 0.225f), new Color(0.33f, 0.29f, 0.2f)),
+        })
+        {
+            string tag = char.ToUpperInvariant(role[0]) + role.Substring(1);
+            var uniform = Cloth($"Mate_Uniform_{tag}", $"{Gen}/Textures/camo_{camo}_diff.png", 0.6f, new Color(0.85f, 0.85f, 0.85f), 0.22f);
+            var mmats = new Dictionary<string, Material> { { "M_uniform", uniform }, { "M_glove", mateGlove }, { "M_boot", mateBoot }, { "M_mask", mateMask },
+                { "M_vest", Soft($"Mate_Vest_{tag}", vest, 0.25f) }, { "M_helmet", Soft($"Mate_Helmet_{tag}", helmet, 0.35f) }, { "M_pad", polymer },
+                { "M_lens", mateLens }, { "M_mark", mateMark }, { "M_gun_metal", gunMetal }, { "M_gun_polymer", polymer }, { "M_glow", mateGlow } };
+            var mate = new GameObject($"Mate_{tag}");
+            var mateBody = Piece(mate.transform, $"{Gen}/{fbx}.fbx", $"{pre}_body", Vector3.zero, 180f, Vector3.one, mmats, false);
+            Piece(mate.transform, $"{Gen}/{fbx}.fbx", $"{pre}_glow", Vector3.zero, 180f, Vector3.one, mmats, false);
+            rig = mate.AddComponent<VisualRig>();
+            rig.isArt = true;
+            if (mateBody != null) rig.AddSignal(VisualIds.Body, mateBody.GetComponentsInChildren<Renderer>(true));
+            Add($"mate.{role}", Save(mate, mate.name), Vector3.zero, ArtSet.Fit.Exact);
+        }
 
         // 无人机：四旋翼。"eye" 信号 = 机腹的传感器球（俯冲前变红快闪）；"body" = 机身（打中闪白）
         var dmats = new Dictionary<string, Material> { { "M_gun_polymer", droneShell }, { "M_gun_metal", gunMetal }, { "M_lens", droneEye } };
