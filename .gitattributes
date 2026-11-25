@@ -2,6 +2,8 @@
 
 *.cs      text diff=csharp
 *.md      text
+# bash 脚本必须是 LF：本机 core.autocrlf=true，检出成 CRLF 的话一行都跑不了
+*.sh      text eol=lf
 
 # Unity 的 YAML 资产：按文本存，统一 LF，避免换行符造成整文件 diff
 *.unity   text eol=lf

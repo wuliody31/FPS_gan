@@ -41,6 +41,10 @@
 *.pdb
 *.mdb
 
+# python 的字节码缓存（跑 AgentScripts 下的 .py 时会生成）
+__pycache__/
+*.pyc
+
 # 系统文件
 .DS_Store
 Thumbs.db
