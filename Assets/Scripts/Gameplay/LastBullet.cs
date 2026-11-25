@@ -29,6 +29,8 @@ namespace FPSGan.Gameplay
         public static event System.Action<bool> Resolved;
         /// <summary>没打就结束了（精英因为 relay C 切断退场）。</summary>
         public static event System.Action Cancelled;
+        /// <summary>打空的那一发停在了什么上（碰撞体的名字和距离；什么都没碰到 = "nothing"）。只给日志用：bot 打空的时候要知道是被什么挡的。</summary>
+        public static string StoppedAt { get; set; } = "";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
@@ -47,6 +49,7 @@ namespace FPSGan.Gameplay
             Starts = 0;
             Hits = 0;
             Misses = 0;
+            StoppedAt = "";
         }
 
         public static void Begin(EliteAI elite)

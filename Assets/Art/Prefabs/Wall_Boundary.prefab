@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &2337512914851349812
+--- !u!1 &3471675758597903546
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -8,9 +8,9 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 7717445778351160330}
-  - component: {fileID: 5457639319556530605}
-  - component: {fileID: 4531346170428239279}
+  - component: {fileID: 2675849996709041692}
+  - component: {fileID: 5770299820339090017}
+  - component: {fileID: 1145993973980968676}
   m_Layer: 0
   m_Name: boundary_panel
   m_TagString: Untagged
@@ -18,13 +18,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &7717445778351160330
+--- !u!4 &2675849996709041692
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2337512914851349812}
+  m_GameObject: {fileID: 3471675758597903546}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: -0, y: 0, z: 0}
@@ -33,21 +33,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 169220917176687034}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &5457639319556530605
+--- !u!33 &5770299820339090017
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2337512914851349812}
+  m_GameObject: {fileID: 3471675758597903546}
   m_Mesh: {fileID: 1917308502781219981, guid: cc9e4b7b61ec2ab4fb90bebfff806d35, type: 3}
---- !u!23 &4531346170428239279
+--- !u!23 &1145993973980968676
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2337512914851349812}
+  m_GameObject: {fileID: 3471675758597903546}
   m_Enabled: 1
   m_CastShadows: 1
   m_ReceiveShadows: 1
@@ -151,6 +151,6 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 7717445778351160330}
+  - {fileID: 2675849996709041692}
   m_Father: {fileID: 8875013758393246260}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}

@@ -53,6 +53,7 @@ public static class ArtKit
         Buildings();
         MapStructures();
         DressingA();
+        DressingMap();
         Skyline();
         Characters();
 
@@ -740,6 +741,7 @@ public static class ArtKit
 
         var pylon = One("Building_Pylon", "pylon", new Dictionary<string, Material> { { "M_steel", steelGalv }, { "M_concrete", concreteWall } });
         Labels(pylon, new Vector3(1.2f, 13f, 1.2f), "Building", "ABR_Pylon", "SUB_Pylon", "IFPylon*");
+        Labels(pylon, new Vector3(1.2f, 13f, 1.2f), "Wall", "C_Mast");   // relay C 的通信塔：布局里它是一根 1 × 12 × 1 的"墙"，原来一直是灰盒（审查第 2 轮指出来的）
 
         // 龙门吊：腿和大梁是一个 fbx 里的两件
         var gantryMats = new Dictionary<string, Material> { { "M_paint", paints["Ochre"] }, { "M_steel", steelDark }, { "M_concrete", concreteWall } };
@@ -757,6 +759,34 @@ public static class ArtKit
 
         var shedMats = new Dictionary<string, Material> { { "M_paint", paints["Blue"] }, { "M_steel", steelDark }, { "M_glass", glass } };
         Labels(One("Building_Shed", "shed", shedMats), new Vector3(4f, 3f, 5f), "Building", "SP_ShedW", "SP_ShedE", "IFShed*");
+
+        // 第三批场景件（gen_props.py 的 truck / forklift / tower / silo / pipes / fuel）：infill_layout.py 第三遍摆的，标签都是 IF 开头。
+        // 都按"拉伸到盒子"配：名义尺寸就是碰撞盒，所以外形和碰撞一样大
+        var tire = Soft("Tire", new Color(0.035f, 0.035f, 0.035f), 0.25f);
+        var bore = Soft("Dark", new Color(0.01f, 0.01f, 0.012f), 0.1f);
+        GameObject OneOf(string name, string file, string child, Dictionary<string, Material> mats)
+        {
+            var root = new GameObject(name);
+            Piece(root.transform, $"{Gen}/{file}.fbx", child, Vector3.zero, 180f, Vector3.one, mats, false);
+            return Save(root, name);
+        }
+        Dictionary<string, Material> Truck(string cab, string cargo) => new Dictionary<string, Material> {
+            { "M_cab", paints[cab] }, { "M_paint", paints[cargo] }, { "M_steel", steelDark }, { "M_tire", tire }, { "M_glass", glass } };
+        var truckSize = new Vector3(2.6f, 3f, 7.4f);
+        Labels(OneOf("Vehicle_Truck_A", "truck", "truck_box", Truck("Blue", "Grey")), truckSize, "Building", "IFTruck*");
+        Labels(OneOf("Vehicle_Truck_B", "truck", "truck_box", Truck("Ochre", "Green_1")), truckSize, "Building", "IFTruck*");   // 同一个标签两份 = 两种配色轮着用
+        Labels(OneOf("Vehicle_Tanker", "truck", "truck_tank", Truck("Red", "Grey_1")), truckSize, "Building", "IFTanker*");
+        Labels(One("Vehicle_Forklift", "forklift", new Dictionary<string, Material> { { "M_paint", paints["Ochre_1"] }, { "M_steel", steelDark }, { "M_tire", tire } }),
+            new Vector3(1.4f, 2.2f, 3.3f), "Building", "IFFork*");
+        Labels(One("Building_GuardTower", "guard_tower", new Dictionary<string, Material> { { "M_concrete", concreteWall }, { "M_paint", paints["Green"] },
+            { "M_steel", steelDark }, { "M_glass", glass } }), new Vector3(2.6f, 6f, 2.6f), "Building", "IFTower*");
+        Labels(One("Building_Silo", "silo", new Dictionary<string, Material> { { "M_paint", paints["Grey_2"] }, { "M_steel", steelDark }, { "M_concrete", concreteWall } }),
+            new Vector3(2.6f, 7f, 3f), "Building", "IFSilo*");
+        Labels(One("Prop_PipeStack", "pipe_stack", new Dictionary<string, Material> { { "M_concrete", concreteWall }, { "M_dark", bore }, { "M_wood", wood } }),
+            new Vector3(2.3f, 2.2f, 3.2f), "Building", "IFPipe*");
+        var stationMats = new Dictionary<string, Material> { { "M_paint", paints["Ochre"] }, { "M_steel", steelDark }, { "M_concrete", concreteWall }, { "M_glass", glass } };
+        Labels(OneOf("Building_CanopyPost", "fuel_station", "canopy_post", stationMats), new Vector3(0.4f, 3.6f, 0.4f), "Building", "IFPost*");
+        Labels(OneOf("Prop_FuelPump", "fuel_station", "fuel_pump", stationMats), new Vector3(1f, 1.7f, 0.5f), "Building", "IFPump*");
 
         // 屋顶板：所有 Roof 种类（龙门吊的大梁上面单独点了名）
         var roof = One("Roof_Panel", "roof_panel", new Dictionary<string, Material> { { "M_roof", paints["Grey"] }, { "M_steel", steelDark } });
@@ -792,6 +822,51 @@ public static class ArtKit
         Add("obstacle.Wall:Boundary_*", boundary, new Vector3(1f, 4f, 5f), ArtSet.Fit.Tile);
     }
 
+    /// <summary>
+    /// 几条路的黄色中线："出生点 → A → B / C → 撤离点"，一段 3.2 m、隔 4.8 m 一段的虚线（全图零散的积水和油渍在 DressingA 末尾的 GroundWear 里）。
+    /// 都是贴花，不带碰撞。位置是照 LevelConfig 现算的：压在障碍物上的那一段不画——所以**改了布局之后要重跑 ArtKit.Build**。
+    /// </summary>
+    static void DressingMap()
+    {
+        var level = AssetDatabase.LoadAssetAtPath<LevelConfig>(AssetRefs.LevelConfigPath);
+        if (level == null) { notes.Add("DressingMap: LevelConfig missing"); return; }
+        var root = new GameObject("Dressing_Map");
+        var t = root.transform;
+
+        var rects = new List<Rect>();
+        foreach (var o in level.obstacles)
+        {
+            if (o.kind == LevelConfig.ObstacleKind.Roof) continue;
+            float a = o.yaw * Mathf.Deg2Rad, c = Mathf.Abs(Mathf.Cos(a)), s = Mathf.Abs(Mathf.Sin(a));
+            float hx = (o.size.x * c + o.size.z * s) * 0.5f, hz = (o.size.x * s + o.size.z * c) * 0.5f;
+            rects.Add(new Rect(o.position.x - hx, o.position.z - hz, hx * 2f, hz * 2f));
+        }
+        bool Blocked(float x, float z, float r) => rects.Any(q => x > q.xMin - r && x < q.xMax + r && z > q.yMin - r && z < q.yMax + r);
+
+        Vector3 Relay(int k) => k < level.relays.Length ? level.relays[k].position : level.playerSpawn;
+        var roads = new[] { (level.playerSpawn, Relay(0)), (Relay(0), Relay(1)), (Relay(0), Relay(2)), (Relay(1), Relay(2)), (Relay(2), level.exfilBeacon) };
+        int dashes = 0;
+        foreach (var (from, to) in roads)
+        {
+            Vector3 d = to - from;
+            d.y = 0f;
+            float len = d.magnitude;
+            if (len < 1f) continue;
+            d /= len;
+            float yaw = Mathf.Atan2(-d.z, d.x) * Mathf.Rad2Deg;
+            for (float at = 14f; at < len - 14f; at += 8f)          // 两头各留 14 m：relay 和出生点跟前不画
+            {
+                Vector3 p = from + d * at;
+                bool inYardA = Mathf.Abs(p.x) < 10.5f && p.z > -20.5f && p.z < 0.5f;   // A 的院子里是地坪，不画路中线
+                if (inYardA || Blocked(p.x, p.z, 0.4f)) continue;
+                GroundDecal(t, lineYellow, p.x, p.z, 3.2f, 0.16f, yaw);
+                dashes++;
+            }
+        }
+        Debug.Log($"[ArtKit] DressingMap: {dashes} road dashes");
+        Add("dressing.Map", Save(root, root.name), Vector3.zero, ArtSet.Fit.Exact);
+    }
+
     /// <summary>围墙外面的远景：厂房、烟囱、储罐、塔吊的剪影（在雾里只看得见轮廓）。离地图边界 15 m 以上，人到不了。</summary>
     static void Skyline()
     {
@@ -807,6 +882,8 @@ public static class ArtKit
         Put("sky_stack", -152f, 20f, 0f); Put("sky_stack", 152f, 72f, 0f, 1.15f); Put("sky_stack", 10f, 172f, 0f, 0.9f);
         Put("sky_stack", -92f, 178f, 0f, 1.1f); Put("sky_stack", 122f, -172f, 0f); Put("sky_stack", -168f, -62f, 0f, 0.85f);
         Put("sky_tank", 166f, 10f, 0f); Put("sky_tank", -162f, 122f, 0f, 1.1f); Put("sky_tank", 82f, -178f, 0f); Put("sky_tank", -22f, -172f, 0f, 0.8f);
+        Put("sky_cooling", -205f, 150f, 0f); Put("sky_cooling", -238f, 118f, 0f, 0.9f); Put("sky_cooling", 198f, 104f, 0f); Put("sky_cooling", 150f, -205f, 0f, 1.1f);
+        Put("sky_cooling", -128f, -212f, 0f, 0.85f);
         Put("sky_crane", -146f, -30f, 40f); Put("sky_crane", 142f, -112f, 200f, 1.1f); Put("sky_crane", 62f, 162f, 120f);
         Add("dressing.Skyline", Save(root, root.name), Vector3.zero, ArtSet.Fit.Exact);
     }

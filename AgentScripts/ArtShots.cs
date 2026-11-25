@@ -44,6 +44,13 @@ public static class ArtShots
         new Shot("14_warehouse",   new Vector3(-42f, 1.6f, 16f),   new Vector3(-24f, 1.5f, 30f)),
         new Shot("15_substation",  new Vector3(12f, 1.6f, 36f),    new Vector3(26f, 2f, 45f)),
         new Shot("16_map_high",    new Vector3(-70f, 34f, -95f),   new Vector3(15f, 0f, 20f), 55f),
+        // 第三遍布局（2026-11-25）加的东西：加油棚、筒仓和货车、岗楼和水泥管
+        new Shot("17_fuel",        new Vector3(13f, 1.6f, -3f),    new Vector3(22.5f, 1.8f, 5.5f)),
+        new Shot("18_silos",       new Vector3(-20f, 1.6f, -82f),  new Vector3(-25f, 3f, -60f)),
+        new Shot("19_tower",       new Vector3(-52f, 1.6f, 22f),   new Vector3(-41.6f, 3f, 32.5f)),
+        // 11_b 和 13_exfil 从一开始对着的就是配电室 / 撤离点院子的外墙（看不见 relay B 和信标）：旧的不删，各补一个看得见的（B 从南门往里看；撤离点从院子里看信标）
+        new Shot("20_b_door",      new Vector3(60f, 1.6f, -40f),   new Vector3(60f, 1.5f, -20f)),
+        new Shot("21_exfil_inside", new Vector3(13.9f, 1.6f, 82f), new Vector3(0f, 2f, 90f)),
     };
 
     public static string Run(string dir, string prefix)

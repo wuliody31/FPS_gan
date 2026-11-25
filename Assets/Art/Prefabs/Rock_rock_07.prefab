@@ -31,7 +31,7 @@ Transform:
   m_LocalScale: {x: 100, y: 100, z: 100}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 4114583629501741472}
+  m_Father: {fileID: 1600100541971148942}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &7333933861266646139
 MeshFilter:
@@ -90,7 +90,7 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!1 &2408496705043200363
+--- !u!1 &2430519639484184029
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -98,8 +98,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 4114583629501741472}
-  - component: {fileID: 1668894267103198929}
+  - component: {fileID: 1600100541971148942}
+  - component: {fileID: 8057111263521038971}
   m_Layer: 0
   m_Name: rock_07
   m_TagString: Untagged
@@ -107,13 +107,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &4114583629501741472
+--- !u!4 &1600100541971148942
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2408496705043200363}
+  m_GameObject: {fileID: 2430519639484184029}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: -0.0031391606, y: 0.0019071773, z: 0.017836511}
@@ -123,13 +123,13 @@ Transform:
   - {fileID: 7291481369206839621}
   m_Father: {fileID: 8208634063890892233}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!205 &1668894267103198929
+--- !u!205 &8057111263521038971
 LODGroup:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2408496705043200363}
+  m_GameObject: {fileID: 2430519639484184029}
   serializedVersion: 2
   m_LocalReferencePoint: {x: 0.0031563416, y: 0.06996875, z: -0.017859548}
   m_Size: 0.32055432
@@ -183,7 +183,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 4114583629501741472}
+  - {fileID: 1600100541971148942}
   m_Father: {fileID: 8104482051962039191}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &8504202636153040149

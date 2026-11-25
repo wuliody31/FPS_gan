@@ -569,7 +569,12 @@ def skyline():
     crane.box((1.6, 46, 1.2), (0, 9, 38.6))
     crane.box((2.2, 3, 2.2), (0, -11, 38.2))
     crane.cyl(0.05, 0.05, 14, (0, 26, 31.5), segs=4)
-    export("skyline.fbx", [hall.finish(sharp_deg=30), stack.finish(sharp_deg=40), tank.finish(sharp_deg=40), crane.finish(sharp_deg=50)])
+    cool = Part("sky_cooling", ["M_far"])                                              # 冷却塔：双曲线的筒
+    profile = [(17.0, 0), (15.4, 8), (13.0, 20), (11.4, 30), (10.8, 36), (11.2, 42), (12.4, 48)]
+    lathe(cool, profile, (0, 0, 0), segs=24)
+    lathe(cool, [(r - 0.6, z) for r, z in reversed(profile)], (0, 0, 0), segs=24)       # 里面一层（从高处往筒口里看的时候不是空的）
+    export("skyline.fbx", [hall.finish(sharp_deg=30), stack.finish(sharp_deg=40), tank.finish(sharp_deg=40), crane.finish(sharp_deg=50),
+                           cool.finish(sharp_deg=40)])
 
 
 # ---------------------------------------------------------------- 第一人称步枪、无人机
@@ -1362,8 +1367,209 @@ def elite():
     export("elite.fbx", [body, eye.finish(bevel=0.0, sharp_deg=80), vent.finish(bevel=0.0)])
 
 
+# ---------------------------------------------------------------- 第三批场景件（2026-11-25，用户："扩增地图建筑，丰富游戏场景"）
+# 载具和成套的场站设备。都是实心的碰撞盒，所以外形也做成"看不穿"的：车底有油箱和侧裙、岗楼是实心的塔身、水泥管的管口堵着。
+
+def wheel(p, x, y, r=0.5, w=0.32, mat_tire=0, mat_hub=1):
+    p.cyl(r, r, w, (x, y, r), mat=mat_tire, segs=16, axis="X")
+    p.cyl(r * 0.48, r * 0.48, w + 0.03, (x, y, r), mat=mat_hub, segs=10, axis="X")
+
+
+def truck_front(name):
+    """卡车的车头和底盘（两种车共用）。碰撞盒 2.6 × 3.0 × 7.4，车头朝 +Y。材质：M_cab 车头的漆、M_paint 货厢 / 罐体的漆、M_steel、M_tire、M_glass。"""
+    p = Part(name, ["M_cab", "M_paint", "M_steel", "M_tire", "M_glass"])
+    C, P, S, T, G = 0, 1, 2, 3, 4
+    p.box((0.95, 6.9, 0.24), (0, -0.15, 0.78), mat=S)                                   # 大梁
+    for sx in (-1, 1):
+        wheel(p, sx * 1.1, 2.5, mat_tire=T, mat_hub=S)                                  # 前轮
+        for y in (-1.75, -2.95):
+            wheel(p, sx * 1.02, y, w=0.5, mat_tire=T, mat_hub=S)                        # 后轮（双胎）
+        p.box((0.5, 1.5, 0.6), (sx * 1.0, 0.5, 0.6), mat=S)                             # 油箱 / 工具箱（把车底填上）
+        p.box((0.05, 2.5, 0.5), (sx * 1.255, 0.4, 0.55), mat=S)                         # 侧防护
+        p.box((0.56, 2.3, 0.05), (sx * 1.0, -2.35, 1.07), mat=S)                        # 后轮的挡泥板
+        p.box((0.5, 0.04, 0.5), (sx * 1.02, -3.62, 0.5), mat=T)                         # 挡泥皮
+    p.box((2.5, 0.22, 0.32), (0, 3.56, 0.62), mat=S)                                    # 前保险杠
+    p.box((2.4, 0.12, 0.2), (0, -3.62, 0.62), mat=S)                                    # 后防撞梁
+    p.box((2.0, 0.5, 0.5), (0, -3.2, 0.62), mat=S)                                      # 尾部的横梁箱（把车尾底下填上）
+    # 平头的驾驶室
+    solid(p, [(sx * x, y, z) for sx in (-1, 1) for x, y, z in ((1.22, 1.75, 0.95), (1.22, 3.66, 0.95), (1.22, 3.66, 1.9), (1.16, 3.5, 2.78), (1.16, 1.75, 2.78))], C)
+    p.box((2.1, 0.03, 0.78), (0, 3.588, 2.34), mat=G, rot=Matrix.Rotation(math.radians(10.3), 3, "X"))   # 风挡
+    p.box((1.7, 0.05, 0.55), (0, 3.67, 1.4), mat=S)                                     # 进气格栅
+    for k in range(4):
+        p.box((1.6, 0.07, 0.03), (0, 3.66, 1.2 + k * 0.13), mat=C)
+    for sx in (-1, 1):
+        p.box((0.32, 0.06, 0.2), (sx * 0.95, 3.665, 1.08), mat=G)                        # 大灯
+        p.box((0.03, 1.0, 0.62), (sx * 1.205, 2.75, 2.28), mat=G)                       # 侧窗
+        p.box((0.03, 1.2, 0.03), (sx * 1.23, 2.7, 1.9), mat=S)                          # 门缝
+        p.box((0.05, 0.1, 0.34), (sx * 1.25, 3.52, 2.25), mat=S)                        # 后视镜
+        p.box((0.3, 0.7, 0.06), (sx * 1.05, 2.55, 0.92), mat=S)                         # 踏板
+    solid(p, [(sx * 1.1, y, z) for sx in (-1, 1) for y, z in ((1.8, 2.78), (3.3, 2.78), (1.8, 2.97))], C)   # 导流罩
+    p.cyl(0.07, 0.07, 1.55, (1.02, 1.6, 2.15), mat=S, segs=10)                          # 排气管
+    p.box((2.3, 0.1, 1.7), (0, 1.62, 1.85), mat=S)                                      # 驾驶室后面的护架
+    return p, (C, P, S, T, G)
+
+
+def truck():
+    """两种卡车（一个 fbx 两个物体）：truck_box 厢式货车、truck_tank 油罐车。"""
+    p, (C, P, S, T, G) = truck_front("truck_box")
+    p.box((2.52, 4.95, 2.05), (0, -1.15, 1.93), mat=P)                                  # 货厢
+    for k in range(7):
+        for sx in (-1, 1):
+            p.box((0.03, 0.06, 1.95), (sx * 1.27, -3.45 + k * 0.78, 1.93), mat=P)       # 厢板的立筋
+    p.box((2.56, 4.99, 0.1), (0, -1.15, 0.94), mat=S)                                   # 下边梁
+    p.box((2.56, 4.99, 0.06), (0, -1.15, 2.94), mat=S)                                  # 上边梁
+    for sx in (-1, 1):
+        p.box((0.02, 0.03, 1.9), (sx * 0.3, -3.64, 1.93), mat=S)                        # 后门的锁杆
+        p.box((0.12, 0.04, 0.06), (sx * 0.3, -3.645, 1.4), mat=S)
+    p.box((0.02, 0.02, 1.95), (0, -3.635, 1.93), mat=S)                                 # 门缝
+    box = p.finish(bevel=0.012)
+
+    q, (C, P, S, T, G) = truck_front("truck_tank")
+    q.cyl(1.06, 1.06, 4.5, (0, -1.15, 1.9), mat=P, segs=24, axis="Y")                   # 罐体
+    for y in (-3.4, 1.1):
+        ball(q, (1.06, 0.22, 1.06), (0, y, 1.9), mat=P, u=24, v=8)                     # 两头的封头
+    for y in (-2.9, -1.2, 0.5):
+        q.cyl(1.085, 1.085, 0.08, (0, y, 1.9), mat=S, segs=24, axis="Y")               # 加强圈
+        q.box((2.0, 0.3, 0.2), (0, y, 0.98), mat=S)                                     # 鞍座
+    for y in (-2.1, -0.3):
+        q.cyl(0.26, 0.26, 0.08, (0, y, 2.955), mat=S, segs=12)                            # 人孔盖
+    q.box((0.5, 4.2, 0.03), (0, -1.15, 2.945), mat=S)                                     # 罐顶的走道
+    q.box((0.04, 0.04, 1.9), (0.5, -3.66, 1.9), mat=S)                                  # 尾部的爬梯
+    q.box((0.04, 0.04, 1.9), (0.1, -3.66, 1.9), mat=S)
+    for k in range(6):
+        q.box((0.4, 0.03, 0.03), (0.3, -3.66, 1.1 + k * 0.32), mat=S)
+    for sx in (-1, 1):
+        q.box((0.3, 3.6, 0.3), (sx * 1.1, -1.5, 1.2), mat=S)                            # 两侧的管箱
+    tank = q.finish(bevel=0.012, sharp_deg=50)
+    tank.location = (4.0, 0, 0)                                                         # 摊开摆：ArtKit 拿一件的时候会归到原点
+    export("truck.fbx", [box, tank])
+
+
+def forklift():
+    """叉车。碰撞盒 1.4 × 2.2 × 3.3，叉子朝 +Y。"""
+    p = Part("forklift", ["M_paint", "M_steel", "M_tire"])
+    for sx in (-1, 1):
+        p.cyl(0.3, 0.3, 0.24, (sx * 0.52, 0.55, 0.3), mat=2, segs=14, axis="X")         # 前轮
+        p.cyl(0.24, 0.24, 0.2, (sx * 0.5, -0.75, 0.24), mat=2, segs=14, axis="X")       # 后轮
+        p.box((0.05, 0.06, 1.25), (sx * 0.55, -0.62, 1.53), mat=1, rot=Matrix.Rotation(math.radians(8), 3, "X"))    # 护顶架的后柱
+        p.box((0.05, 0.06, 1.3), (sx * 0.55, 0.42, 1.5), mat=1, rot=Matrix.Rotation(math.radians(-6), 3, "X"))     # 前柱
+        p.box((0.07, 0.1, 2.0), (sx * 0.34, 0.93, 1.1), mat=1)                          # 门架
+        p.box((0.1, 0.9, 0.045), (sx * 0.26, 1.425, 0.07), mat=1)                       # 叉子
+        p.box((0.1, 0.05, 0.5), (sx * 0.26, 1.0, 0.3), mat=1)
+    solid(p, [(sx * x, y, z) for sx in (-1, 1) for x, y, z in ((0.62, -1.35, 0.35), (0.62, -1.35, 1.0), (0.62, -0.5, 1.12), (0.62, -0.5, 0.2), (0.5, -1.38, 0.5))])   # 配重
+    p.box((1.2, 1.25, 0.6), (0, 0.1, 0.55))                                             # 车身
+    p.box((0.9, 0.5, 0.3), (0, -0.25, 1.0))                                             # 座椅下的机罩
+    p.box((0.5, 0.5, 0.12), (0, -0.25, 1.2), mat=2)                                     # 座垫
+    p.box((0.5, 0.1, 0.5), (0, -0.52, 1.45), mat=2)                                     # 靠背
+    p.cyl(0.03, 0.03, 0.5, (0, 0.3, 1.1), mat=1, segs=8, rot=Matrix.Rotation(math.radians(-30), 3, "X"))    # 方向柱
+    p.cyl(0.17, 0.17, 0.03, (0, 0.42, 1.32), mat=2, segs=14, rot=Matrix.Rotation(math.radians(-30), 3, "X"))  # 方向盘
+    p.box((1.2, 1.2, 0.05), (0, -0.1, 2.14), mat=1)                                     # 护顶
+    for k in range(4):
+        p.box((1.1, 0.03, 0.03), (0, -0.5 + k * 0.3, 2.175), mat=1)
+    p.box((0.75, 0.06, 0.06), (0, 0.93, 2.1), mat=1)                                    # 门架的横梁
+    p.box((0.75, 0.06, 0.06), (0, 0.93, 0.6), mat=1)
+    p.box((0.9, 0.04, 0.7), (0, 1.0, 0.75), mat=1)                                      # 货叉架
+    p.cyl(0.04, 0.04, 1.5, (0, 0.9, 0.95), mat=1, segs=8)                               # 起升油缸
+    p.box((0.2, 0.08, 0.12), (0.4, -1.4, 0.75), mat=2)                                  # 尾灯
+    bmesh.ops.translate(p.bm, vec=Vector((0, -0.2475, 0)), verts=p.bm.verts[:])         # 前后居中
+    export("forklift.fbx", [p.finish(bevel=0.008)])
+
+
+def guard_tower():
+    """岗楼。碰撞盒 2.6 × 6.0 × 2.6：实心的混凝土塔身 + 顶上的岗亭（一圈窗）+ 探照灯和天线。门和梯子在 +Y 面。"""
+    p = Part("guard_tower", ["M_concrete", "M_paint", "M_steel", "M_glass"])
+    frustum(p, (0, 0, 0.0), (1.2, 1.2), (0, 0, 0.5), (1.1, 1.1))                        # 基座
+    frustum(p, (0, 0, 0.5), (1.05, 1.05), (0, 0, 3.3), (0.95, 0.95))                    # 塔身
+    p.box((0.9, 0.06, 1.95), (0, 1.03, 1.5), mat=2)                                     # 铁门
+    p.box((0.06, 0.04, 0.2), (0.3, 1.07, 1.45), mat=1)
+    for sx in (-1, 1):
+        p.box((0.04, 0.04, 2.6), (-0.75 + sx * 0.2, 1.06, 2.0), mat=2)                  # 爬梯
+    for k in range(8):
+        p.box((0.4, 0.03, 0.03), (-0.75, 1.06, 0.85 + k * 0.32), mat=2)
+    p.box((2.56, 2.56, 0.16), (0, 0, 3.38), mat=0)                                      # 岗亭的楼板
+    p.box((2.4, 2.4, 0.75), (0, 0, 3.83), mat=1)                                        # 窗下墙
+    p.box((2.3, 2.3, 0.8), (0, 0, 4.6), mat=3)                                          # 窗（一圈深色玻璃）
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            p.box((0.14, 0.14, 0.82), (sx * 1.13, sy * 1.13, 4.6), mat=1)               # 窗角的立柱
+    p.box((0.08, 2.4, 0.84), (0, 0, 4.6), mat=1)                                        # 中梃
+    p.box((2.4, 0.08, 0.84), (0, 0, 4.6), mat=1)
+    solid(p, [(sx * 1.29, sy * 1.29, 5.02) for sx in (-1, 1) for sy in (-1, 1)] + [(sx * 1.0, sy * 1.0, 5.3) for sx in (-1, 1) for sy in (-1, 1)], 2)   # 屋顶
+    p.cyl(0.2, 0.24, 0.3, (0.6, 0.8, 5.5), mat=2, segs=12, axis="Y")                    # 探照灯
+    p.box((0.08, 0.08, 0.2), (0.6, 0.8, 5.33), mat=2)
+    p.cyl(0.015, 0.01, 0.65, (-0.8, -0.8, 5.63), mat=2, segs=5)                         # 天线
+    for sx in (-1, 1):
+        p.box((0.05, 2.56, 0.05), (sx * 1.255, 0, 3.55), mat=2)                         # 楼板边的护栏
+    export("guard_tower.fbx", [p.finish(bevel=0.012)])
+
+
+def silo():
+    """筒仓。碰撞盒 2.6 × 7.0 × 3.0（筒身半径 1.22，梯子在 -Y 一侧，到 -1.5）：落地的波纹筒身、锥顶、爬梯（带护笼）、检修门、顶上的呼吸阀和栏杆。"""
+    p = Part("silo", ["M_paint", "M_steel", "M_concrete"])
+    p.cyl(1.28, 1.28, 0.25, (0, 0, 0.125), mat=2, segs=24)                                # 基础
+    p.cyl(1.22, 1.22, 5.85, (0, 0, 0.25 + 2.925), segs=28)                              # 筒身
+    for k in range(7):
+        p.cyl(1.245, 1.245, 0.07, (0, 0, 0.5 + k * 0.9), mat=1, segs=28)                # 箍
+    p.cyl(1.22, 0.25, 0.7, (0, 0, 6.45), segs=28)                                       # 锥顶
+    p.cyl(0.2, 0.2, 0.2, (0, 0, 6.88), mat=1, segs=10)                                  # 呼吸阀
+    p.box((0.8, 0.06, 1.5), (0, 1.235, 1.1), mat=1)                                      # 检修门
+    for sx in (-1, 1):
+        p.box((0.04, 0.04, 5.6), (sx * 0.2, -1.27, 3.2), mat=1)                   # 爬梯
+    for k in range(17):
+        p.box((0.4, 0.03, 0.03), (0, -1.27, 0.55 + k * 0.32), mat=1)
+    for k in range(5):
+        p.box((0.5, 0.2, 0.03), (0, -1.39, 2.4 + k * 0.8), mat=1)                      # 护笼的圈（简化成一块薄板）
+    p.cyl(0.07, 0.07, 5.0, (-1.05, 0.72, 3.0), mat=1, segs=8)                            # 进料管
+    for k in range(12):
+        a = k * math.pi / 6
+        p.box((0.03, 0.03, 0.5), (1.18 * math.cos(a), 1.18 * math.sin(a), 6.33), mat=1)   # 顶上的栏杆柱
+    p.cyl(1.2, 1.2, 0.03, (0, 0, 6.57), mat=1, segs=28)                               # 栏杆（一圈薄片）
+    export("silo.fbx", [p.finish(bevel=0.01, sharp_deg=45)])
+
+
+def pipe_stack():
+    """一垛水泥管（下面两根、上面一根）。碰撞盒 2.3 × 2.2 × 3.2。管口里面堵着深色的端板：碰撞是实心的，不能让人以为打得穿。"""
+    p = Part("pipe_stack", ["M_concrete", "M_dark", "M_wood"])
+    R, L = 0.55, 3.14
+    for x, z in ((-0.57, R + 0.1), (0.57, R + 0.1), (0.0, R + 1.04)):
+        p.cyl(R, R, L, (x, 0, z), segs=20, axis="Y")
+        for sy in (-1, 1):
+            p.cyl(R + 0.03, R + 0.03, 0.14, (x, sy * (L / 2 - 0.07), z), segs=20, axis="Y")     # 承口
+            p.cyl(R - 0.09, R - 0.09, 0.02, (x, sy * (L / 2 + 0.002), z), mat=1, segs=20, axis="Y")   # 管口（深色）
+    for y in (-0.9, 0.9):
+        p.box((2.2, 0.14, 0.1), (0, y, 0.05), mat=2)                                    # 垫木
+        for sx in (-1, 1):
+            solid(p, [(sx * x, y + dy, z) for dy in (-0.07, 0.07) for x, z in ((1.0, 0.1), (1.14, 0.1), (1.14, 0.34))], 2)   # 楔子
+    export("pipe_stack.fbx", [p.finish(bevel=0.01, sharp_deg=45)])
+
+
+def fuel_station():
+    """加油棚的两样（一个 fbx 两个物体）：canopy_post 棚柱（0.4 × 3.6 × 0.4）、fuel_pump 加油机（1.0 × 1.7 × 0.5，正面朝 ±Y）。"""
+    p = Part("canopy_post", ["M_paint", "M_steel", "M_concrete"])
+    p.box((0.4, 0.4, 0.45), (0, 0, 0.225), mat=2)                                       # 混凝土墩
+    p.box((0.24, 0.24, 3.0), (0, 0, 0.45 + 1.5))                                        # 方钢柱
+    p.box((0.38, 0.38, 0.14), (0, 0, 3.52), mat=1)                                      # 柱头
+    for sx in (-1, 1):
+        solid(p, [(sx * x, dy, z) for dy in (-0.03, 0.03) for x, z in ((0.12, 3.0), (0.19, 3.45), (0.12, 3.45))], 1)   # 牛腿
+    post = p.finish(bevel=0.008)
+    q = Part("fuel_pump", ["M_paint", "M_steel", "M_glass"])
+    q.box((0.88, 0.48, 0.12), (0, 0, 0.06), mat=1)                                      # 底座
+    q.box((0.8, 0.42, 1.15), (0, 0, 0.12 + 0.575))                                      # 机身
+    q.box((0.86, 0.46, 0.4), (0, 0, 1.47), mat=1)                                       # 机头
+    for sy in (-1, 1):
+        q.box((0.6, 0.02, 0.26), (0, sy * 0.235, 1.47), mat=2)                          # 显示屏
+        q.box((0.5, 0.02, 0.5), (0, sy * 0.215, 0.75), mat=1)                           # 面板
+    for sx in (-1, 1):
+        q.box((0.06, 0.12, 0.3), (sx * 0.45, 0, 1.0), mat=1)                            # 油枪座
+        strut(q, (sx * 0.45, 0, 1.2), (sx * 0.44, 0.1, 0.35), 0.02, 1, 6)               # 油管
+    pump = q.finish(bevel=0.008)
+    pump.location = (2.0, 0, 0)
+    export("fuel_station.fbx", [post, pump])
+
+
 JOBS = {"wall": wall_panels, "container": containers, "pole": lamp_pole, "pallet": pallet, "wire": wall_wire,
         "cdog": creature_dog, "cgunner": creature_gunner, "pulse": pulse_rifle, "camo": camo, "soldier": soldiers, "elite": elite,
+        "truck": truck, "forklift": forklift, "tower": guard_tower, "silo": silo, "pipes": pipe_stack, "fuel": fuel_station,
         "rifle": rifle, "drone": drone,
         "chimney": chimney, "pylon": pylon, "gantry": gantry, "machine": machine, "transformer": transformer,
         "shed": shed, "roof": roof_panel, "boundary": boundary, "skyline": skyline,

@@ -15,6 +15,7 @@
   - 所有东西顶面不超过 4 m（无人机最低飞 4 m，不避障），只有细烟囱例外；能进人的屋子门洞 3 m 宽。
 分两遍：第一遍 26 组小的（带敌人），第二遍在剩下的空地上再摆一批大的（车间、营地、变电站、罐区、车库、废墟；只加建筑）。
 改第二遍不会动第一遍的结果。
+第三遍（2026-11-25）：停着的货车 / 油罐车、加油棚、岗楼、筒仓、水泥管堆场——占地小，塞进前两遍剩下的空当；也只加建筑。
 """
 import io
 import math
@@ -259,6 +260,82 @@ while len(placed) - first < TARGET2 and tries2 < 90000:
         counts[prefix] = counts.get(prefix, 0) + 1
         defs.append((f"{prefix}_{counts[prefix]}", kind, cx + dx, y, cz + dz, w, h, l, yaw))
 print(f"pass 2: clusters +{len(placed) - first} (tries {tries2})")
+
+# ---------------------------------------------------------------- 第三遍（用户 2026-11-25："扩增地图建筑，丰富游戏场景"）
+# 前两遍摆的都是房子和设备；这一遍是"有人在这儿干过活"的东西：停着的货车和油罐车、加油棚、岗楼、筒仓、水泥管堆场、叉车。
+# 占地都比第二遍的小，塞得进剩下的空当。规矩还是 free()；前两遍的结果不动（随机数接着往下用）；只加建筑，不加敌人。
+# 一组里面的东西要么挨着、要么隔 1.6 m 以上：留一条半米宽的缝，人钻得进去而狗进不来。
+# 新的标签前缀 IFTruck / IFTanker / IFFork / IFTower / IFSilo / IFPipe / IFPost / IFPump 在 ArtKit.cs 里配了模型（gen_props.py 第三批）。
+
+def fuel_stop():
+    # 加油棚：四根柱子撑着 6.4 × 5 的棚顶（顶面 3.9 m，无人机从上面过），棚下两台加油机。
+    # 做得小是因为前两遍之后剩下的空当只放得下这么大（带一辆油罐车的大号版本一处都摆不进去）；油罐车单独停在别处
+    return (3.4, 2.7), [("Roof", "IFRoof", 0, 0, 6.4, 0.3, 5.0, 0, 3.6),
+                        ("Building", "IFPost", -2.9, -2.2, 0.4, 3.6, 0.4, 0, 0), ("Building", "IFPost", 2.9, -2.2, 0.4, 3.6, 0.4, 0, 0),
+                        ("Building", "IFPost", -2.9, 2.2, 0.4, 3.6, 0.4, 0, 0), ("Building", "IFPost", 2.9, 2.2, 0.4, 3.6, 0.4, 0, 0),
+                        ("Building", "IFPump", -1.4, 0, 1.0, 1.7, 0.5, 0, 0), ("Building", "IFPump", 1.4, 0, 1.0, 1.7, 0.5, 0, 0)]
+
+
+def truck_park():
+    # 两辆货车并排（隔 2 m）+ 一台叉车 + 一只箱子
+    return (5.8, 4.2), [("Building", "IFTruck", -3.3, 0, 2.6, 3, 7.4, 0, 0), ("Building", "IFTruck", 1.3, 0.4, 2.6, 3, 7.4, 0, 0),
+                        ("Building", "IFFork", 5.0, -1.6, 1.4, 2.2, 3.3, 0, 0), ("Crate", "IFCrate", 5.0, 2.4, 1.3, 1.3, 1.3, 0, 0)]
+
+
+def silo_yard():
+    # 两座筒仓（7 m 高）+ 一垛水泥管 + 一台机器
+    return (4.0, 3.7), [("Building", "IFSilo", -2.4, 2.075, 2.6, 7, 3, 0, 0), ("Building", "IFSilo", 2.4, 2.075, 2.6, 7, 3, 0, 0),
+                        ("Building", "IFPipe", -2.3, -2.225, 2.3, 2.2, 3.2, 90, 0), ("Building", "IFMach", 2.6, -2.325, 2.5, 2, 2.5, 0, 0)]
+
+
+def tower_post():
+    # 岗楼（6 m 高）+ 两段矮墙 + 一只箱子
+    return (3.9, 3.2), [("Building", "IFTower", 0, 0.6, 2.6, 6, 2.6, 0, 0), ("LowCover", "IFLow", -1.5, -2.8, 0.6, 1.1, 3, 90, 0),
+                        ("LowCover", "IFLow", 3.2, -0.6, 0.6, 1.1, 3, 0, 0), ("Crate", "IFCrate", 3.2, 1.6, 1.3, 1.3, 1.3, 0, 0)]
+
+
+def pipe_yard():
+    # 两垛水泥管挨着 + 一台叉车 + 两只箱子
+    return (4.0, 3.1), [("Building", "IFPipe", -2.6, 1.4, 2.3, 2.2, 3.2, 0, 0), ("Building", "IFPipe", -0.3, 1.4, 2.3, 2.2, 3.2, 0, 0),
+                        ("Building", "IFFork", 3.2, 0.7, 1.4, 2.2, 3.3, 0, 0), ("Crate", "IFCrate", -2.0, -2.4, 1.3, 1.3, 1.3, 0, 0),
+                        ("Crate", "IFCrate", -0.7, -2.4, 1.3, 1.3, 1.3, 0, 0)]
+
+
+def lone_truck():
+    return (1.4, 3.8), [("Building", "IFTruck", 0, 0, 2.6, 3, 7.4, 0, 0)]
+
+
+def lone_tanker():
+    return (1.4, 3.8), [("Building", "IFTanker", 0, 0, 2.6, 3, 7.4, 0, 0)]
+
+
+MAKERS3 = [fuel_stop, truck_park, silo_yard, tower_post, pipe_yard, lone_truck, fuel_stop, lone_tanker]
+TARGET3 = 30
+LIMIT3 = {"fuel_stop": 3, "tower_post": 6, "silo_yard": 5, "lone_tanker": 5, "lone_truck": 9}
+made = {}
+second, tries3 = len(placed), 0
+while len(placed) - second < TARGET3 and tries3 < 120000:
+    tries3 += 1
+    pick = (len(placed) - second + tries3 // 5000) % len(MAKERS3)
+    while made.get(MAKERS3[pick].__name__, 0) >= LIMIT3.get(MAKERS3[pick].__name__, 99):   # 加油棚、岗楼这类"一张图上不该有十个"的，到数了就换下一种
+        pick = (pick + 1) % len(MAKERS3)
+    maker = MAKERS3[pick]
+    (hx, hz), parts = maker()
+    turn = rng.random() < 0.5
+    if turn:
+        hx, hz = hz, hx
+    cx, cz = round(rng.uniform(-HALF, HALF) * 2) / 2, round(rng.uniform(-HALF, HALF) * 2) / 2
+    rect = (cx, cz, hx, hz)
+    if not free(rect, placed):
+        continue
+    placed.append(rect)
+    made[maker.__name__] = made.get(maker.__name__, 0) + 1
+    for kind, prefix, dx, dz, w, h, l, yaw, y in parts:
+        if turn:
+            dx, dz, yaw = -dz, dx, (yaw + 90) % 180
+        counts[prefix] = counts.get(prefix, 0) + 1
+        defs.append((f"{prefix}_{counts[prefix]}", kind, cx + dx, y, cz + dz, w, h, l, yaw))
+print(f"pass 3: clusters +{len(placed) - second} (tries {tries3}) {made}")
 
 
 def f(x):

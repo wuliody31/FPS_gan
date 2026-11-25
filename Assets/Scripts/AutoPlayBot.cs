@@ -267,7 +267,7 @@ namespace FPSGan
             AirDrop.Called += d => Log($"[AIRDROP] falling: {d.Payload.id}, {FlatDistance(player.transform.position, d.GroundPoint):F0} m from the bot");
             AirDrop.Taken += d => Log($"[AIRDROP] taken: {d.Payload.id} x{d.Payload.ammo}");
             LastBullet.Started += e => Log($"[LASTBULLET] started: {e.name} hp={e.Health.currentHP:F0}, {FlatDistance(player.transform.position, e.transform.position):F0} m from the bot");
-            LastBullet.Resolved += hit => Log($"[LASTBULLET] {(hit ? "hit" : "missed")}");
+            LastBullet.Resolved += hit => Log($"[LASTBULLET] {(hit ? "hit" : "missed")}" + (hit ? "" : $" (the shot stopped at: {LastBullet.StoppedAt})"));
             LastBullet.Cancelled += () => Log("[LASTBULLET] cancelled (the elite is leaving)");
             ExfilController.StageChanged += stage =>
             {

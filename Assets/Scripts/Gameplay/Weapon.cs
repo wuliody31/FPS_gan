@@ -365,6 +365,7 @@ namespace FPSGan.Gameplay
             System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
             Vector3 end = origin + dir * T.range;
             bool hitElite = false;
+            LastBullet.StoppedAt = "nothing";
             foreach (var hit in hits)
             {
                 if (elite != null && hit.collider.GetComponentInParent<AI.EliteAI>() == elite)
@@ -376,6 +377,7 @@ namespace FPSGan.Gameplay
                 }
                 if (hit.collider.GetComponentInParent<IDamageable>() != null) continue;
                 end = hit.point;
+                LastBullet.StoppedAt = $"{hit.collider.transform.root.name}/{hit.collider.name} at {hit.distance:F1} m";
                 Impact?.Invoke(hit.point, hit.normal, false);
                 break;
             }
