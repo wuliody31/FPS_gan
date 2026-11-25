@@ -468,6 +468,11 @@ MonoBehaviour:
     nominalSize: {x: 0, y: 0, z: 0}
     fit: 0
     keepGreybox: 0
+  - key: elite
+    prefab: {fileID: 7579449977668655161, guid: 0fb8fe1252b77eb44a3c15746a76862a, type: 3}
+    nominalSize: {x: 0, y: 0, z: 0}
+    fit: 0
+    keepGreybox: 0
   - key: drone
     prefab: {fileID: 3896699475947058681, guid: 07b4bb2924976bd498fa0f1f40066c14, type: 3}
     nominalSize: {x: 0, y: 0, z: 0}

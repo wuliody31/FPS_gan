@@ -857,6 +857,11 @@ public static class ArtKit
         rig.AddSignal(VisualIds.Body, view.GetComponentsInChildren<Renderer>(true));
         rig.AddSocket(VisualIds.Barrel, barrel);
         Piece(view.transform, $"{Gen}/pulse_rifle.fbx", "pulse_glow", Vector3.zero, 180f, Vector3.one, mats, false);
+        // 主角的手：手套 + 作战服的袖子（和突击位队友同一身衣服，材质同名，后面队友那一段用的是同一份）。也不进"整把枪发光"的信号
+        var handMats = new Dictionary<string, Material> {
+            { "M_sleeve", Cloth("Mate_Uniform_Assault", $"{Gen}/Textures/camo_olive_diff.png", 0.6f, new Color(0.85f, 0.85f, 0.85f), 0.22f) },
+            { "M_glove", Soft("Mate_Glove", new Color(0.06f, 0.06f, 0.055f), 0.35f) } };
+        Piece(view.transform, $"{Gen}/pulse_rifle.fbx", "pulse_hands", Vector3.zero, 180f, Vector3.one, handMats, false);
         Add("viewmodel", Save(view, view.name), Vector3.zero, ArtSet.Fit.Exact);
 
         // 狗：照用户给的图做的"盾刀柴犬"。"head" 信号 = 眼睛和嘴里（平时暗红，起跳前变橙，弹反窗口闪白）；"body" = 身子（打中闪白）
@@ -922,6 +927,27 @@ public static class ArtKit
             if (mateBody != null) rig.AddSignal(VisualIds.Body, mateBody.GetComponentsInChildren<Renderer>(true));
             Add($"mate.{role}", Save(mate, mate.name), Vector3.zero, ArtSet.Fit.Exact);
         }
+
+        // 精英「破城者」：两条腿的重型攻城机甲（gen_props.py elite）。"eye" 信号 = 观察窗里的镜头（休眠暗橙 / 启动红 / 瘫痪青 / 冲撞前白）；
+        // "vent" 信号 = 背后百叶后面的散热芯（暴露时发橙光 = "打这里"，位置和命中体一样）。平时两样都由 EliteAI 写，这里给的是休眠时的样子。
+        // 装甲用集装箱那套旧漆贴图（一张盖 4 m，竖向是高度：锈在脚底一圈、锈水往下淌），压成深的军灰绿
+        var eliteArmor = Lit("Elite_Armor", $"{Gen}/Textures/container_grey_diff_2k.jpg", $"{Gen}/Textures/container_nor_gl_2k.jpg",
+            $"{Gen}/Textures/container_mask_2k.png", 4f, new Color(0.5f, 0.56f, 0.5f), 0.25f, 0.8f);
+        var eliteFrame = Kit("Elite_Frame", "metal_plate_02", 1f, new Color(0.3f, 0.3f, 0.32f), 0.3f, 0.75f);
+        var eliteEye = Emissive("Elite_Eye", new Color(0.02f, 0.01f, 0.01f), new Color(0.9f, 0.3f, 0.1f) * 0.4f);
+        var eliteVent = Emissive("Elite_Vent", new Color(0.05f, 0.03f, 0.02f), Color.black);
+        eliteVent.SetFloat("_Smoothness", 0.3f);
+        var emats = new Dictionary<string, Material> { { "M_armor", eliteArmor }, { "M_frame", eliteFrame }, { "M_joint", gunMetal }, { "M_hazard", paints["Ochre"] },
+            { "M_dark", polymer }, { "M_eye", eliteEye }, { "M_vent", eliteVent } };
+        var elite = new GameObject("Enemy_Elite");
+        Piece(elite.transform, $"{Gen}/elite.fbx", "elite_body", Vector3.zero, 180f, Vector3.one, emats, false);
+        var eliteEyes = Piece(elite.transform, $"{Gen}/elite.fbx", "elite_eye", Vector3.zero, 180f, Vector3.one, emats, false);
+        var eliteCore = Piece(elite.transform, $"{Gen}/elite.fbx", "elite_vent", Vector3.zero, 180f, Vector3.one, emats, false);
+        rig = elite.AddComponent<VisualRig>();
+        rig.isArt = true;
+        if (eliteEyes != null) rig.AddSignal(VisualIds.Eye, eliteEyes.GetComponentsInChildren<Renderer>(true));
+        if (eliteCore != null) rig.AddSignal(VisualIds.Vent, eliteCore.GetComponentsInChildren<Renderer>(true));
+        Add("elite", Save(elite, elite.name), Vector3.zero, ArtSet.Fit.Exact);
 
         // 无人机：四旋翼。"eye" 信号 = 机腹的传感器球（俯冲前变红快闪）；"body" = 机身（打中闪白）
         var dmats = new Dictionary<string, Material> { { "M_gun_polymer", droneShell }, { "M_gun_metal", gunMetal }, { "M_lens", droneEye } };

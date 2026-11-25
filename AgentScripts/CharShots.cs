@@ -63,7 +63,7 @@ public static class CharShots
             }
             First<FPSGan.AI.DogAI>("dog", 0.5f, 2.6f);
             First<FPSGan.AI.GunnerAI>("gunner", 0.95f, 3.6f);
-            First<FPSGan.AI.EliteAI>("elite", 1.2f, 5f);
+            First<FPSGan.AI.EliteAI>("elite", 1.6f, 8.5f);   // 3.2 m 高：退远一点才拍得全
             First<FPSGan.AI.DroneAI>("drone", 0f, 2.2f);
             First<FPSGan.Squad.SquadMate>("mate", 0.95f, 3.6f);
 
