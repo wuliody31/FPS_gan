@@ -29,10 +29,10 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 5261260064538885141}
+  - {fileID: 3394703565145381647}
   m_Father: {fileID: 1367612763246591178}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &3402499108946160877
+--- !u!1 &2899242692389591485
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -40,9 +40,9 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 5261260064538885141}
-  - component: {fileID: 3335277912778849911}
-  - component: {fileID: 7293090195389362947}
+  - component: {fileID: 3394703565145381647}
+  - component: {fileID: 6856051807579825699}
+  - component: {fileID: 355534697183283485}
   m_Layer: 0
   m_Name: forklift
   m_TagString: Untagged
@@ -50,13 +50,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &5261260064538885141
+--- !u!4 &3394703565145381647
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3402499108946160877}
+  m_GameObject: {fileID: 2899242692389591485}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: -0, y: 0, z: 0}
@@ -65,21 +65,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1016261906007735796}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &3335277912778849911
+--- !u!33 &6856051807579825699
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3402499108946160877}
+  m_GameObject: {fileID: 2899242692389591485}
   m_Mesh: {fileID: 7926028300931620294, guid: c69f461748b5baf4b914fb9ba86d2609, type: 3}
---- !u!23 &7293090195389362947
+--- !u!23 &355534697183283485
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3402499108946160877}
+  m_GameObject: {fileID: 2899242692389591485}
   m_Enabled: 1
   m_CastShadows: 1
   m_ReceiveShadows: 1

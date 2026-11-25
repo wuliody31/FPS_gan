@@ -193,6 +193,16 @@ MonoBehaviour:
     nominalSize: {x: 1.3, y: 1.3, z: 1.3}
     fit: 0
     keepGreybox: 0
+  - key: obstacle.Crate:B_Crate
+    prefab: {fileID: 1060317306442943861, guid: d9bedd6a5a7d2b842a5a28cb18efae4a, type: 3}
+    nominalSize: {x: 1.3, y: 1.3, z: 1.3}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Crate:WH_Crate1
+    prefab: {fileID: 1060317306442943861, guid: d9bedd6a5a7d2b842a5a28cb18efae4a, type: 3}
+    nominalSize: {x: 1.3, y: 1.3, z: 1.3}
+    fit: 1
+    keepGreybox: 0
   - key: obstacle.Crate
     prefab: {fileID: 9003184705640954678, guid: 8feccb94788528c4d9f0337dfb9eacc5, type: 3}
     nominalSize: {x: 1.3, y: 1.3, z: 1.3}
@@ -448,6 +458,41 @@ MonoBehaviour:
     nominalSize: {x: 1, y: 1.7, z: 0.5}
     fit: 1
     keepGreybox: 0
+  - key: obstacle.Building:IFWater*
+    prefab: {fileID: 9180649551170864482, guid: 6be63f9ad1225254e9ba2176ac7e69fc, type: 3}
+    nominalSize: {x: 3.2, y: 9, z: 3.2}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:IFKiosk*
+    prefab: {fileID: 4145575957075834572, guid: 0b017b082d614cd4494b3b5f17bdd462, type: 3}
+    nominalSize: {x: 2.4, y: 2.7, z: 2.4}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:IFDump*
+    prefab: {fileID: 3157820362711060034, guid: 6860e3a28ec3b29478fe71459f0972ae, type: 3}
+    nominalSize: {x: 1.1, y: 1.35, z: 1.9}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:IFReel*
+    prefab: {fileID: 2452612231352215430, guid: 5d72f230908fa3c4cb27c57d8f3540db, type: 3}
+    nominalSize: {x: 1.1, y: 1.8, z: 1.8}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Roof:IFRack*
+    prefab: {fileID: 2842050102342834869, guid: 766c240ff7653f94fa8ef7803e04a833, type: 3}
+    nominalSize: {x: 1.4, y: 0.6, z: 6}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:IFStack*
+    prefab: {fileID: 7210841842764820011, guid: addcf707653900248be554de366a8bea, type: 3}
+    nominalSize: {x: 2.5, y: 5.2, z: 12}
+    fit: 1
+    keepGreybox: 0
+  - key: obstacle.Building:IFStack*
+    prefab: {fileID: 8565120673413868813, guid: 6d807790879cbac41b4aebf0ebbd5267, type: 3}
+    nominalSize: {x: 2.5, y: 5.2, z: 12}
+    fit: 1
+    keepGreybox: 0
   - key: obstacle.Roof
     prefab: {fileID: 1291551577020981006, guid: 10e92ddf30db5144b95a4943ed642da8, type: 3}
     nominalSize: {x: 10, y: 0.3, z: 10}
@@ -490,6 +535,11 @@ MonoBehaviour:
     keepGreybox: 0
   - key: dressing.Map
     prefab: {fileID: 5050162758597525590, guid: 8463abbc4b9c5584fb7f57f76cc4ba25, type: 3}
+    nominalSize: {x: 0, y: 0, z: 0}
+    fit: 0
+    keepGreybox: 0
+  - key: dressing.Buildings
+    prefab: {fileID: 1540890082726323420, guid: 3ce7b21365d447b48a5e2e6e81654d8d, type: 3}
     nominalSize: {x: 0, y: 0, z: 0}
     fit: 0
     keepGreybox: 0

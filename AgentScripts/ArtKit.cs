@@ -54,6 +54,7 @@ public static class ArtKit
         MapStructures();
         DressingA();
         DressingMap();
+        DressingBuildings();
         Skyline();
         Characters();
 
@@ -267,7 +268,11 @@ public static class ArtKit
             Piece(spin, mil, null, new Vector3(0.01f, 0.564f, -0.27f), 3f);
             Piece(spin, mil, null, new Vector3(-0.01f, 0.564f, 0.27f), 178f);
             Piece(spin, $"{PH}/old_military_crate/old_military_crate.fbx", "old_military_crate_a", new Vector3(0.1f, 0.984f, 0.05f), 12f);
-            Add("obstacle.Crate", Save(b, b.name), new Vector3(1.3f, 1.3f, 1.3f), ArtSet.Fit.Exact);
+            var stackB = Save(b, b.name);
+            Add("obstacle.Crate", stackB, new Vector3(1.3f, 1.3f, 1.3f), ArtSet.Fit.Exact);
+            if (yaw == 0f)                        // 尺寸差一点的两只箱子：点名、拉伸着用（CheckArtCoverage 查出来的）
+                foreach (var label in new[] { "B_Crate", "WH_Crate1" })
+                    Add($"obstacle.Crate:{label}", stackB, new Vector3(1.3f, 1.3f, 1.3f), ArtSet.Fit.Stretch);
         }
     }
 
@@ -474,6 +479,9 @@ public static class ArtKit
         var ground = new GameObject("Dressing_GroundWear");
         var rng = new System.Random(20261123);
         Material[] puddles = { puddleA, puddleB, puddleC }, stains = { stainA, stainB };
+        var level = AssetDatabase.LoadAssetAtPath<LevelConfig>(AssetRefs.LevelConfigPath);
+        var footprints = level != null ? Footprints(level) : new List<Rect>();
+        int skipped = 0;
         for (int i = 0; i < 300; i++)
         {
             float x = -85f + (float)rng.NextDouble() * 185f, z = -105f + (float)rng.NextDouble() * 215f;
@@ -482,8 +490,12 @@ public static class ArtKit
             float yaw = (float)rng.NextDouble() * 360f;
             bool puddle = i % 3 != 0;
             if (inA) continue;
-            GroundDecal(ground.transform, puddle ? puddles[i % 3] : stains[i % 2], x, z, size, size * (0.6f + (float)rng.NextDouble() * 0.5f), yaw);
+            float aspect = 0.6f + (float)rng.NextDouble() * 0.5f;       // 随机数照原来的顺序取完再判断要不要画：留下来的那些位置和以前一样
+            bool testZone = (x > 68f && z > -112f && z < -28f) || (x > -92f && x < -48f && z > -107f && z < -68f);
+            if (testZone || footprints.Any(q => q.Contains(new Vector2(x, z)))) { skipped++; continue; }   // 中心压在障碍物底下的 / 测试区里的：不画
+            GroundDecal(ground.transform, puddle ? puddles[i % 3] : stains[i % 2], x, z, size, size * aspect, yaw);
         }
+        Debug.Log($"[ArtKit] GroundWear: skipped {skipped} decals under obstacles / in the test zones");
         Add("dressing.GroundWear", Save(ground, ground.name), Vector3.zero, ArtSet.Fit.Exact);
     }
 
@@ -788,6 +800,29 @@ public static class ArtKit
         Labels(OneOf("Building_CanopyPost", "fuel_station", "canopy_post", stationMats), new Vector3(0.4f, 3.6f, 0.4f), "Building", "IFPost*");
         Labels(OneOf("Prop_FuelPump", "fuel_station", "fuel_pump", stationMats), new Vector3(1f, 1.7f, 0.5f), "Building", "IFPump*");
 
+        // 第四批（gen_props.py 的 water / kiosk / rack / dumpster / reel）：infill_layout.py 第四遍摆的
+        Labels(One("Building_WaterTower", "water_tower", new Dictionary<string, Material> { { "M_concrete", concreteWall }, { "M_paint", paints["Grey_1"] }, { "M_steel", steelDark } }),
+            new Vector3(3.2f, 9f, 3.2f), "Building", "IFWater*");
+        Labels(One("Building_Kiosk", "kiosk", new Dictionary<string, Material> { { "M_paint", paints["Blue_1"] }, { "M_steel", steelDark }, { "M_glass", glass }, { "M_concrete", concreteWall } }),
+            new Vector3(2.4f, 2.7f, 2.4f), "Building", "IFKiosk*");
+        Labels(One("Prop_Dumpster", "dumpster", new Dictionary<string, Material> { { "M_paint", paints["Green"] }, { "M_steel", steelDark }, { "M_dark", bore } }),
+            new Vector3(1.1f, 1.35f, 1.9f), "Building", "IFDump*");
+        Labels(One("Prop_CableReel", "cable_reel", new Dictionary<string, Material> { { "M_wood", wood }, { "M_dark", bore }, { "M_steel", steelDark } }),
+            new Vector3(1.1f, 1.8f, 1.8f), "Building", "IFReel*");
+        // 管廊的一跨是"屋顶"种类（人从底下过）：点了名的标签排在通用的屋顶板前面
+        Labels(One("Roof_PipeRack", "pipe_rack", new Dictionary<string, Material> { { "M_steel", steelDark }, { "M_paint", paints["Ochre_2"] } }),
+            new Vector3(1.4f, 0.6f, 6f), "Roof", "IFRack*");
+        // 两层摞着的 40 尺集装箱：下面一只、上面一只（错开 4 cm、掉个头），两种配色轮着用
+        foreach (var (lower, upper) in new[] { ("Red_1", "Blue"), ("Green", "Ochre_1") })
+        {
+            var stack = new GameObject($"Building_Stack_{lower}_{upper}");
+            Piece(stack.transform, $"{Gen}/container_40.fbx", null, Vector3.zero, 180f, Vector3.one,
+                new Dictionary<string, Material> { { "M_paint", paints[lower] }, { "M_steel", steelDark } }, false);
+            Piece(stack.transform, $"{Gen}/container_40.fbx", null, new Vector3(0.04f, 2.6f, -0.06f), 0f, Vector3.one,
+                new Dictionary<string, Material> { { "M_paint", paints[upper] }, { "M_steel", steelDark } }, false);
+            Labels(Save(stack, stack.name), new Vector3(2.5f, 5.2f, 12f), "Building", "IFStack*");
+        }
+
         // 屋顶板：所有 Roof 种类（龙门吊的大梁上面单独点了名）
         var roof = One("Roof_Panel", "roof_panel", new Dictionary<string, Material> { { "M_roof", paints["Grey"] }, { "M_steel", steelDark } });
         Add("obstacle.Roof", roof, new Vector3(10f, 0.3f, 10f), ArtSet.Fit.Stretch);
@@ -822,6 +857,34 @@ public static class ArtKit
         Add("obstacle.Wall:Boundary_*", boundary, new Vector3(1f, 4f, 5f), ArtSet.Fit.Tile);
     }
 
+    /// <summary>布局里每个障碍物（屋顶除外）在地面上占的矩形（按朝向取外接的正矩形）。</summary>
+    static List<Rect> Footprints(LevelConfig level)
+    {
+        var rects = new List<Rect>();
+        foreach (var o in level.obstacles)
+        {
+            if (o.kind == LevelConfig.ObstacleKind.Roof) continue;
+            float a = o.yaw * Mathf.Deg2Rad, c = Mathf.Abs(Mathf.Cos(a)), s = Mathf.Abs(Mathf.Sin(a));
+            float hx = (o.size.x * c + o.size.z * s) * 0.5f, hz = (o.size.x * s + o.size.z * c) * 0.5f;
+            rects.Add(new Rect(o.position.x - hx, o.position.z - hz, hx * 2f, hz * 2f));
+        }
+        return rects;
+    }
+
+    /// <summary>
+    /// 现有建筑的墙和屋顶上挂的东西：卷帘门、落水管、配电箱、通风口、空调外机、壁灯、牌子、电缆桥架、屋顶机组。
+    /// 几何体是 `gen_props.py dressing` 照 LevelConfig 生成的**一个**网格（世界坐标），所以整张图只多一个渲染器；不带碰撞，都不超过 0.3 m 厚。
+    /// **改了布局之后先重跑 `gen_props.py … dressing` 再跑这里**，不然挂件还留在原来的墙的位置上。
+    /// </summary>
+    static void DressingBuildings()
+    {
+        var mats = new Dictionary<string, Material> { { "M_steel", steelDark }, { "M_paint", paints["Grey_2"] },
+            { "M_dark", Soft("Dark", new Color(0.01f, 0.01f, 0.012f), 0.1f) }, { "M_shutter", paints["Green_2"] }, { "M_sign", paints["Ochre_2"] } };
+        var root = new GameObject("Dressing_Buildings");
+        if (Piece(root.transform, $"{Gen}/dressing_buildings.fbx", null, Vector3.zero, 180f, Vector3.one, mats, false) == null) { Object.DestroyImmediate(root); return; }
+        Add("dressing.Buildings", Save(root, root.name), Vector3.zero, ArtSet.Fit.Exact);
+    }
+
     /// <summary>
     /// 几条路的黄色中线："出生点 → A → B / C → 撤离点"，一段 3.2 m、隔 4.8 m 一段的虚线（全图零散的积水和油渍在 DressingA 末尾的 GroundWear 里）。
     /// 都是贴花，不带碰撞。位置是照 LevelConfig 现算的：压在障碍物上的那一段不画——所以**改了布局之后要重跑 ArtKit.Build**。
@@ -833,14 +896,7 @@ public static class ArtKit
         var root = new GameObject("Dressing_Map");
         var t = root.transform;
 
-        var rects = new List<Rect>();
-        foreach (var o in level.obstacles)
-        {
-            if (o.kind == LevelConfig.ObstacleKind.Roof) continue;
-            float a = o.yaw * Mathf.Deg2Rad, c = Mathf.Abs(Mathf.Cos(a)), s = Mathf.Abs(Mathf.Sin(a));
-            float hx = (o.size.x * c + o.size.z * s) * 0.5f, hz = (o.size.x * s + o.size.z * c) * 0.5f;
-            rects.Add(new Rect(o.position.x - hx, o.position.z - hz, hx * 2f, hz * 2f));
-        }
+        var rects = Footprints(level);
         bool Blocked(float x, float z, float r) => rects.Any(q => x > q.xMin - r && x < q.xMax + r && z > q.yMin - r && z < q.yMax + r);
 
         Vector3 Relay(int k) => k < level.relays.Length ? level.relays[k].position : level.playerSpawn;

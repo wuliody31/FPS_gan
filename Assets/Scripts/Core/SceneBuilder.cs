@@ -696,9 +696,9 @@ namespace FPSGan.Core
             weapon.config = combat;
             weapon.cam = cam;
             weapon.viewModel = view;
-            // 开镜时枪模离相机 0.52 m（原来是 0.42）：换上美术的枪之后枪尾在 -0.30，0.42 时它离镜头只有 12 cm，
+            // 开镜时枪模离相机 0.56 m（灰盒时是 0.42，v0.9.6 是 0.52）：换上美术的枪之后枪尾在 -0.30，0.42 时它离镜头只有 12 cm，
             // 透视把枪托放大到盖住下半个屏幕（试玩反馈"开镜视野完全被遮挡"）。和腰射一样守"零件离相机 ≥ 0.2 m"
-            weapon.viewAdsPosition = new Vector3(0f, -sightY, 0.52f);
+            weapon.viewAdsPosition = new Vector3(0f, -sightY, 0.56f);
             weapon.muzzle = muzzle;
 
             playerRoot.AddComponent<MeleeSlam>().config = combat;

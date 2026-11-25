@@ -20,6 +20,9 @@ MonoBehaviour:
     aimMoveSpeed: 3
     jumpHeight: 0.7
     mouseSensitivity: 0.12
+    sensitivityMin: 0.3
+    sensitivityMax: 3
+    sensitivityStep: 0.1
     rifleDamage: 20
     roundsPerMinute: 600
     magSize: 30
@@ -169,7 +172,7 @@ MonoBehaviour:
     crashDamage: 20
     crashRadius: 3
   elite:
-    maxHP: 1800
+    maxHP: 2400
     moveSpeed: 3
     turnRate: 40
     wakeRadius: 30
@@ -184,11 +187,11 @@ MonoBehaviour:
     mortarDamage: 40
     mortarRadius: 4
     mortarWarning: 1.5
-    mortarInterval: 5
-    mortarIntervalEnraged: 3.5
+    mortarInterval: 4.25
+    mortarIntervalEnraged: 3
     mortarFirstDelay: 2.5
-    summonCount: 2
-    summonCountEnraged: 3
+    summonCount: 3
+    summonCountEnraged: 4
     summonCooldown: 20
     summonCooldownEnraged: 12
     summonFirstDelay: 8
@@ -206,8 +209,8 @@ MonoBehaviour:
     chargeDamage: 35
     chargeOverheat: 1.6
     chargeCrashStun: 2.5
-    chargeCooldown: 9
-    chargeCooldownEnraged: 6
+    chargeCooldown: 7.5
+    chargeCooldownEnraged: 5
     chargeFirstDelay: 6
     chargeRetryDelay: 3
     cannonRange: 40
@@ -219,8 +222,8 @@ MonoBehaviour:
     cannonBulletSpeed: 55
     cannonErrorDeg: 0.6
     cannonTrackSpeed: 3.5
-    cannonCooldown: 6.5
-    cannonCooldownEnraged: 4.5
+    cannonCooldown: 5.5
+    cannonCooldownEnraged: 3.8
     cannonFirstDelay: 4
     stompTriggerRadius: 5
     stompLinger: 0.8
@@ -362,7 +365,7 @@ MonoBehaviour:
     dogThreat: 2
     droneThreat: 3
     gunnerThreat: 3
-    maxAwareThreat: 24
+    maxAwareThreat: 30
     eliteCapMultiplier: 0.3
     spawnMinDistance: 15
     spawnMaxDistanceFromRelay: 60
@@ -385,7 +388,7 @@ MonoBehaviour:
     relaxMin: 20
     relaxExitBelowP: 0.5
     relaxMax: 40
-    capBase: 060000000a0000000c0000000e000000
+    capBase: 080000000c0000000f00000012000000
     buildUpStart: 1
     buildUpEnd: 1.2
     peakFactor: 0.4
@@ -508,6 +511,15 @@ MonoBehaviour:
     muzzleLightRange: 10
     viewKickPerShot: 0.06
     viewKickMax: 0.12
+    viewSwayPerDegPerSec: 0.00012
+    viewSwayMax: 0.025
+    viewSwaySharpness: 12
+    viewBobAmount: 0.006
+    viewBobHz: 1.9
+    viewBobSprintHz: 2.7
+    viewBobSprintScale: 1.7
+    viewLandDip: 0.035
+    viewInertiaWhenAiming: 0.15
     impactSparks: 5
     hitFlashTime: 0.09
   airdrop:

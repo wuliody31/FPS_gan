@@ -1,0 +1,48 @@
+证据包：ArtReview/2026-11-25_map（2026-11-25）。分支 m3-art-pipeline，基于提交 cd6ea50 之后的工作区（第三遍布局 + 新场景件）。
+机器：AMD Radeon 780M 核显；画质档 HDRP Performant；固定曝光。
+
+== 截图 ==
+m5_01 .. m5_19：固定机位（AgentScripts/ArtShots.cs 里的表），1920x1080，编辑模式渲染（没有 HUD、没有手电、敌人的状态灯是休眠时的样子）。每个机位视锥里的物体数 / 面数 / 灯数在 metrics_m5.txt。
+char_<谁>_<机位>_lit.png：每种角色的近景，另加了一盏临时的平行光（2.5 lux）看清模型；char_<谁>_front34_scene.png：只有场景自己的光。谁 = dog / gunner / elite / drone / mate（突击位）。
+char_view_scene / char_view_lit：第一人称腰射（玩家相机，60 度）；char_ads_scene / char_ads_lit：开镜（33 度）。
+没有的：Play Mode 里的画面（HUD、手电、断电后、敌人读招信号亮起来的样子）、支援位队友的场景内截图、任何动画。
+
+== 帧率（打包后的程序，1920x1080 窗口，bot 自动打一局，每 5 s 采一次）==
+这三局是在同一套几何 + 另多 110 个地面贴花的包上量的（贴花后来去掉了）：
+  局 1：最低 84.9 / p10 91.1 / 中位数 107.0（30 个采样）
+  局 2：最低 84.5 / p10 91.5 / 中位数 112.6（44 个采样）
+  局 3：最低 85.7 / p10 91.1 / 中位数 101.4（35 个采样）
+垂直同步上限 120。预算：本机 >= 30。
+
+== 绘制统计（编辑器 Game 视图，出生点的玩家相机，1920x1080，UnityStats，所有渲染通道合计）==
+batches=3558 drawCalls=3604 setPass=56 tris=8561473 shadowCasters=518 screen=1920x1080 decals=382
+预算（CLAUDE.md / SPEC §12）：draw call < 1500；实时灯同屏 <= 8。
+
+== 场景合计 ==
+renderers=1871 三角面(LOD0)=10549912 材质=89 开着的灯=17（投影 4）贴花=382
+面数最多的网格（LOD0 合计；lod = Unity Mesh LOD 的级数，1 = 没有 LOD）：
+  concrete_road_barrier_02 x147 = 3501k (lod 10)
+  wooden_military_crate x110 = 1600k (lod 10)
+  wooden_military_crate_lid x110 = 769k (lod 9)
+  plastic_crate_03 x24 = 521k (lod 11)
+  metal_jerrycan x24 = 480k (lod 11)
+  wooden_crate_02 x88 = 395k (lod 8)
+  dogc_body（狗）x18 = 315k (lod 1)
+  panel_tank x39 = 212k (lod 1)
+  container_40 x22 = 199k (lod 1)
+  gunc_body（枪兵）x10 = 136k (lod 1)
+  transformer x21 = 124k (lod 1)
+
+== 检查脚本的输出 ==
+VerifyScene: scene=Bootstrap missingScripts=0 [none] components: AIDirector=1 BlackoutController=1 BlinkThrower=1 CommandWheel=1 CoverPoints=1 DogAI=18 Downable=3 DroneAI=8 EliteAI=2 EliteVent=2 EmpPickup=1 ExfilController=1 ExplosiveBarrel=9 Flashlight=1 GameState=1 Grena
+CheckLayout: points=131 roofs=22 platforms=2 obstacles=537 | offMesh=0 [] | unreachable=0 [] | navMeshVertsOnTerrain=143 navMeshVertsOnOtherObstacles=0 []
+CheckArt: entries=103 withPrefab=103 errors=0 warns=58
+  58 条告警，脚本的输出只列前 30 条，列出来的都是同一类：<面数> tris and no LOD（生成的模型没有 LOD）
+打包后的整套自检：101 行跑完，0 异常（同一套几何的包）。
+
+== 补充（2026-11-25，审查第 2 轮之后）==
+审查之后改了两处：relay C 的通信塔（标签 C_Mast）换成了格构铁塔；加了机位 m5_20_b_door、m5_21_exfil_inside。目录里的 m5_* 是改完之后重拍的 21 张。
+在最终的包上（去掉了那 110 个重复的地面贴花）重新量的：
+  整套自检：101 行跑完，0 异常，跑了两遍（改通信塔之前、之后各一遍）。
+  bot 第 4 局：胜 S，243 s；帧率最低 83.9 / p10 91.1 / 中位数 110.6（47 个采样）
+  bot 第 5 局：胜 S，299 s；帧率最低 83.2 / p10 91.3 / 中位数 109.0（58 个采样）

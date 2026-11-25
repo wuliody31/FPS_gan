@@ -111,6 +111,7 @@ namespace FPSGan.Dev
             if (Want("stealth")) yield return StealthProbe();
             if (Want("sense")) yield return SenseProbe();
             if (Want("weapon")) yield return WeaponProbe();
+            if (Want("look")) yield return LookSettingsProbe();
             if (Want("feel")) yield return FeelProbe();
             if (Want("airdrop")) yield return AirdropProbe();
             if (Want("dog")) yield return DogProbe();
@@ -442,6 +443,40 @@ namespace FPSGan.Dev
                 $"C 35 m away unaware={c.IsUnaware} (expect True footsteps; True pack; True)");
             ClearEnemies();
             playerHP.ResetHP();
+        }
+
+        // ---------- 鼠标灵敏度：玩家能选的范围（v0.9.7）----------
+
+        /// <summary>
+        /// LookSettings：往下调到头 = 下限，往上调到头 = 上限，出不了范围；调一格 = sensitivityStep；回到 1；存进了 PlayerPrefs。
+        /// 只测这个设置本身——真实的鼠标和 [ ] \ 按键自检不碰（自检开着时游戏不读真实键鼠）。测完把玩家原来选的值放回去。
+        /// </summary>
+        IEnumerator LookSettingsProbe()
+        {
+            float original = LookSettings.Multiplier(P);
+            float changedBefore = LookSettings.ChangedAt;
+
+            LookSettings.Set(P, 1f);
+            float oneUp = LookSettings.Step(P, 1);
+            float low = 0f, high = 0f;
+            for (int i = 0; i < 200; i++) low = LookSettings.Step(P, -1);   // 有上限的循环：到头了每一步都停在头上
+            for (int i = 0; i < 200; i++) high = LookSettings.Step(P, 1);
+            float beyond = LookSettings.Set(P, P.sensitivityMax * 10f);
+            float reset = LookSettings.Set(P, 1f);
+            float saved = PlayerPrefs.GetFloat("FPSGan.LookSensitivity", -1f);
+            bool stamped = LookSettings.ChangedAt > changedBefore;
+
+            // 给人看的：调到 1.6× 时 HUD 上的调节条长什么样
+            LookSettings.Set(P, 1.6f);
+            yield return null;
+            yield return null;
+            Shot("selftest_sensitivity.png");
+            yield return null;
+
+            LookSettings.Set(P, original);
+            Log($"look: range {P.sensitivityMin:F2}..{P.sensitivityMax:F2} step {P.sensitivityStep:F2}; from 1.00 one step up={oneUp:F2}; all the way down={low:F2} up={high:F2}; " +
+                $"set to {P.sensitivityMax * 10f:F0} -> {beyond:F2}; reset={reset:F2} savedInPrefs={saved:F2} changeStamped={stamped}; restored to {LookSettings.Multiplier(P):F2} " +
+                $"(expect {1f + P.sensitivityStep:F2}; {P.sensitivityMin:F2} {P.sensitivityMax:F2}; -> {P.sensitivityMax:F2}; 1.00 1.00 True; the player's own setting {original:F2})");
         }
 
         // ---------- 3. 步枪：伤害 / 换弹 / 移动 / 开镜 / 扩散 / 后坐力 ----------

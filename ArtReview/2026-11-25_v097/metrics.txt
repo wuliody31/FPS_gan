@@ -1,0 +1,32 @@
+证据包：ArtReview/2026-11-25_v097（2026-11-25 晚，v0.9.7）。机器：AMD Radeon 780M；HDRP Performant；1080p。
+
+== 截图（编辑模式渲染，没有 HUD）==
+m6_01 .. m6_24：固定机位（AgentScripts/ArtShots.cs）；22_rack / 23_water / 24_stack 是这一版新加的东西。每个机位的物体数 / 面数 / 灯数在 metrics_m6.txt。
+char_*：角色近景和第一人称（腰射 / 开镜）。
+selftest_ads.png / selftest_hip.png / selftest_sensitivity.png：打包后的程序里自检截的，带 HUD（真的游戏画面）。
+
+== 检查脚本 ==
+VerifyScene: scene=Bootstrap missingScripts=0 [none] components: AIDirector=1 BlackoutController=1 BlinkThrower=1 CommandWheel=1 CoverPoints=1 DogAI=23 Downable=3 DroneAI=10 EliteAI=2 EliteVent=2 EmpPickup=1 ExfilController=1 ExplosiveBarrel=9 Flashlight=1 GameState=1 GrenadeThrower=1 GunnerAI=14 Health=61 Light
+CheckLayout: points=154 roofs=29 platforms=2 obstacles=632 | offMesh=0 [] | unreachable=0 [] | navMeshVertsOnTerrain=143 navMeshVertsOnOtherObstacles=0 []
+CheckArtCoverage: obstacles=632 greybox=0 [] | Cover_Barrier x81, Building_PanelTank x53, Wall_Panel_C x37, Wall_Panel_B x36, Wall_Panel_D x33, Wall_Panel_A x32, Building_CanopyPost x30, Building_Machine x26, Roof_Pane
+CheckArt: entries=114 withPrefab=114 errors=0 warns=62
+
+== 绘制统计（编辑器 Game 视图，出生点的玩家相机；AgentScripts/DrawStats.cs）==
+frame: batches=3991 drawCalls=4083 setPass=52 tris=9879519 shadowCasters=567 screen=1920x1080
+scene: renderers=2116 tris=12444k meshes=88 decals=327 lightsOn=17
+concrete_road_barrier_02_LOD0 x179 = 4264k (lod 10) | wooden_military_crate x126 = 1833k (lod 10) | wooden_military_crate_lid x126 = 881k (lod 9) | plastic_crate_03 x29 = 630k (lod 11) | metal_jerrycan x29 = 580k (lod 11) | wooden_crate_02_crate x108 = 485k (lod 8) | dogc_body x23 = 403k (lod 1) | panel_tank x53 = 288k (lod 1) | container_40 x24 = 217k (lod 1) | wooden_military_crate_latch x126 = 181k (lod 7) | gunc_body x13 = 177k (lod 1) | rock_09_LOD0 x14 = 173k (lod 9)
+预算：draw call < 1500；实时灯同屏 <= 8。
+
+== 打包后的整套自检 ==
+102 行跑完，0 异常。和上一版（4774553）的日志逐行比过：探针和顺序一样（多一行 look），数字的变化都对得上这次改的数值或者随机抽到的卡。
+
+== bot（打包后的程序，1920x1080 窗口）==
+狂暴线 0.6 的那一档（build_v0971_1..3）：
+  LOSE 186 s  帧率最低 81.9 / p10 86.5 / 中位数 104.8
+  LOSE 240 s  帧率最低 83.3 / p10 84.3 / 中位数 101.6
+  LOSE 212 s  帧率最低 82.1 / p10 89.5 / 中位数 102.2
+狂暴线拨回 0.5 之后（build_v0972_1..3，提交的就是这一档）：
+  LOSE 155 s（精英 143.6 s 被打掉，之后倒地无人救）  帧率最低 84.1 / p10 86.5 / 中位数 100.2
+  WIN A 331 s  帧率最低 81.7 / p10 86.5 / 中位数 100.3
+  WIN S 257 s  帧率最低 81.9 / p10 87.9 / 中位数 106.2
+垂直同步上限 120。预算：本机 >= 30。

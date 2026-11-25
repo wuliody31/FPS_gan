@@ -16,6 +16,7 @@
 分两遍：第一遍 26 组小的（带敌人），第二遍在剩下的空地上再摆一批大的（车间、营地、变电站、罐区、车库、废墟；只加建筑）。
 改第二遍不会动第一遍的结果。
 第三遍（2026-11-25）：停着的货车 / 油罐车、加油棚、岗楼、筒仓、水泥管堆场——占地小，塞进前两遍剩下的空当；也只加建筑。
+第四遍（2026-11-25 晚）：间距收紧到 4 / 4.5 m、用上边界内侧那一圈，摆水塔、门卫亭、摞着的集装箱、管廊、垃圾箱、电缆盘；另给第二到第四遍的建筑群配第二批守卫（狗 +5、枪兵 +3、无人机 +2）。
 """
 import io
 import math
@@ -58,12 +59,15 @@ def routes(name):
 
 
 obstacles = []  # (cx, cz, half_x, half_z)
+tall_existing = []  # ((cx, cz, half_x, half_z), 顶面高度)：原有障碍物里高过 7.5 m 的（烟囱、铁塔），给无人机的巡逻线避开用
 for m in re.finditer(r"- label: ?(\S*)\n\s+kind: (\d)\n\s+position: (\{[^}]*\})\n\s+size: \{x: ([-\d.e]+), y: ([-\d.e]+), z: ([-\d.e]+)\}\n\s+yaw: ([-\d.e]+)", section("obstacles")):
     if m.group(1).startswith("IF"):
         continue
     (cx, cz), sx, sz, yaw = v3(m.group(3)), float(m.group(4)), float(m.group(6)), float(m.group(7))
     c, s = abs(math.cos(math.radians(yaw))), abs(math.sin(math.radians(yaw)))
     obstacles.append((cx, cz, (sx * c + sz * s) / 2, (sx * s + sz * c) / 2))
+    if int(m.group(2)) != 5 and v3(m.group(3)) and float(m.group(5)) > 7.5:
+        tall_existing.append((obstacles[-1], float(m.group(5))))
 
 spawn, beacon, pad = single("playerSpawn"), single("exfilBeacon"), single("landingPad")
 relays = points("relays")
@@ -101,13 +105,13 @@ def rect_gap(r, q):
     return max(abs(r[0] - q[0]) - r[2] - q[2], abs(r[1] - q[1]) - r[3] - q[3])
 
 
-def free(r, placed):
-    if abs(r[0]) + r[2] > HALF or abs(r[1]) + r[3] > HALF:
+def free(r, placed, gap_obstacle=5.0, gap_cluster=6.0, half=HALF):
+    if abs(r[0]) + r[2] > half or abs(r[1]) + r[3] > half:
         return False
     for x0, x1, z0, z1 in ZONES:
         if r[0] + r[2] > x0 - 4 and r[0] - r[2] < x1 + 4 and r[1] + r[3] > z0 - 4 and r[1] - r[3] < z1 + 4:
             return False
-    if any(rect_gap(r, o) < 5.0 for o in obstacles) or any(rect_gap(r, o) < 6.0 for o in placed):
+    if any(rect_gap(r, o) < gap_obstacle for o in obstacles) or any(rect_gap(r, o) < gap_cluster for o in placed):
         return False
     if any(rect_point_dist(r, p) < d for p, d in keep):
         return False
@@ -336,6 +340,131 @@ while len(placed) - second < TARGET3 and tries3 < 120000:
         counts[prefix] = counts.get(prefix, 0) + 1
         defs.append((f"{prefix}_{counts[prefix]}", kind, cx + dx, y, cz + dz, w, h, l, yaw))
 print(f"pass 3: clusters +{len(placed) - second} (tries {tries3}) {made}")
+
+# ---------------------------------------------------------------- 第四遍（用户 2026-11-25 晚："增加环境建筑……增加怪物数量"）
+# 前三遍把"互相隔 5–6 m"的规矩用满了。这一遍把间距收紧（和原有障碍物隔 4 m、建筑群之间隔 4.5 m——狗、枪兵、队友的身体直径不到 1.2 m，照样过得去），
+# 并且用上离边界 8–12 m 的那一圈。功能点的禁区、几条直线通道两侧的 7 m、两个测试区都**不放宽**。
+# 新东西：水塔、门卫亭、两层摞着的集装箱、管廊、垃圾箱、电缆盘（gen_props.py 第四批，标签 IFWater / IFKiosk / IFStack / IFRack / IFDump / IFReel）。
+
+def water_works():
+    # 水塔（9 m 高）+ 门卫亭 + 一垛水泥管
+    return (3.7, 3.3), [("Building", "IFWater", -2.0, 1.175, 3.2, 9, 3.2, 0, 0), ("Building", "IFKiosk", 2.4, 1.975, 2.4, 2.7, 2.4, 0, 0),
+                        ("Building", "IFPipe", 1.8, -2.025, 2.3, 2.2, 3.2, 90, 0)]
+
+
+def stack_yard():
+    # 两层摞着的 40 尺集装箱（5.2 m 高）+ 旁边一只单层的 + 一只箱子
+    return (3.4, 6.1), [("Building", "IFStack", -2.05, 0, 2.5, 5.2, 12, 0, 0), ("Container", "IFCont", 2.05, 2.6, 2.5, 2.6, 6, 0, 0),
+                        ("Crate", "IFCrate", 2.05, -2.9, 1.3, 1.3, 1.3, 0, 0)]
+
+
+def gatehouse():
+    # 门卫亭 + 两段矮墙 + 一只电缆盘
+    return (3.5, 2.7), [("Building", "IFKiosk", 0, 1.35, 2.4, 2.7, 2.4, 0, 0), ("LowCover", "IFLow", -3.1, 0.55, 0.6, 1.1, 3, 0, 0),
+                        ("LowCover", "IFLow", 3.1, 0.55, 0.6, 1.1, 3, 0, 0), ("Building", "IFReel", 0.4, -2.0, 1.1, 1.8, 1.8, 90, 0)]
+
+
+def rack_line():
+    # 一段管廊：三对柱子撑着两跨 6 m 的管架（底面 3.3 m、顶面 3.9 m，人从底下过，无人机从上面过），一头接一个储罐
+    parts = [("Roof", "IFRack", 0, -4.6, 1.4, 0.6, 6, 0, 3.3), ("Roof", "IFRack", 0, 1.4, 1.4, 0.6, 6, 0, 3.3),
+             ("Building", "IFTank", 0, 6.2, 3.2, 2.6, 3.2, 0, 0)]
+    for dz in (-7.6, -1.6, 4.4):
+        for dx in (-0.5, 0.5):
+            parts.append(("Building", "IFPost", dx, dz, 0.4, 3.3, 0.4, 0, 0))
+    return (1.8, 7.9), parts
+
+
+def dump_corner():
+    # 两只垃圾箱并排 + 一段矮墙 + 一只箱子
+    return (3.1, 2.2), [("Building", "IFDump", -0.9, 1.55, 1.1, 1.35, 1.9, 90, 0), ("Building", "IFDump", 1.05, 1.55, 1.1, 1.35, 1.9, 90, 0),
+                        ("LowCover", "IFLow", -1.525, -1.35, 0.6, 1.1, 3, 90, 0), ("Crate", "IFCrate", 2.375, -1.45, 1.3, 1.3, 1.3, 0, 0)]
+
+
+MAKERS4 = [water_works, stack_yard, gatehouse, rack_line, dump_corner, garage, shed_pair, machine_yard, lone_truck, ruin, tank_row, lone_tanker]
+TARGET4 = 36
+LIMIT4 = {"water_works": 3, "stack_yard": 5, "gatehouse": 4, "rack_line": 3, "dump_corner": 5, "lone_truck": 3, "lone_tanker": 2, "garage": 4, "ruin": 4}
+made4 = {}
+third, tries4 = len(placed), 0
+half4 = 125 - 8
+while len(placed) - third < TARGET4 and tries4 < 150000:
+    tries4 += 1
+    pick = (len(placed) - third + tries4 // 5000) % len(MAKERS4)
+    while made4.get(MAKERS4[pick].__name__, 0) >= LIMIT4.get(MAKERS4[pick].__name__, 99):
+        pick = (pick + 1) % len(MAKERS4)
+    maker = MAKERS4[pick]
+    (hx, hz), parts = maker()
+    turn = rng.random() < 0.5
+    if turn:
+        hx, hz = hz, hx
+    cx, cz = round(rng.uniform(-half4, half4) * 2) / 2, round(rng.uniform(-half4, half4) * 2) / 2
+    rect = (cx, cz, hx, hz)
+    if not free(rect, placed, gap_obstacle=4.0, gap_cluster=4.5, half=half4):
+        continue
+    placed.append(rect)
+    made4[maker.__name__] = made4.get(maker.__name__, 0) + 1
+    for kind, prefix, dx, dz, w, h, l, yaw, y in parts:
+        if turn:
+            dx, dz, yaw = -dz, dx, (yaw + 90) % 180
+        counts[prefix] = counts.get(prefix, 0) + 1
+        defs.append((f"{prefix}_{counts[prefix]}", kind, cx + dx, y, cz + dz, w, h, l, yaw))
+print(f"pass 4: clusters +{len(placed) - third} (tries {tries4}) {made4}")
+
+# ---- 第二批守卫（"增加怪物数量"）：给第二到第四遍的建筑群里离出生点 60 m 以上的配巡逻——狗 +5、枪兵 +3、无人机 +2。
+# 接在第一遍那 10 条后面，前面的不动。巡逻线在建筑群外面 2.5 m；两头和中点四周 1.2 m 得是空的；互相隔 30 m 以上，别扎堆。
+def_rects = []
+for label, kind, x, y, z, w, h, l, yaw in defs:
+    c, s = abs(math.cos(math.radians(yaw))), abs(math.sin(math.radians(yaw)))
+    def_rects.append((x, z, (w * c + l * s) / 2, (w * s + l * c) / 2, y + h, kind))
+
+
+def clear(p, r):
+    return (all(rect_point_dist(o, p) >= r for o in obstacles) and
+            all(k == "Roof" or rect_point_dist((x, z, hx, hz), p) >= r for x, z, hx, hz, top, k in def_rects) and
+            abs(p[0]) < 118 and abs(p[1]) < 118 and
+            not any(x0 - 4 < p[0] < x1 + 4 and z0 - 4 < p[1] < z1 + 4 for x0, x1, z0, z1 in ZONES))
+
+
+def tall_near(a, b, r):
+    return (any(top > 7.5 and rect_seg_dist((x, z, hx, hz), a, b) < r for x, z, hx, hz, top, k in def_rects) or
+            any(rect_seg_dist(o, a, b) < r for o, top in tall_existing))
+
+
+def ground_line(cx, cz, hx, hz):
+    if hx >= hz:
+        return (cx - hx, cz - hz - 2.5), (cx + hx, cz - hz - 2.5)
+    return (cx - hx - 2.5, cz - hz), (cx - hx - 2.5, cz + hz)
+
+
+PATTERN = ["dog", "dog", "gunner", "dog", "drone", "dog", "gunner", "dog", "drone", "gunner"]
+quota = {"dog": 5, "gunner": 3, "drone": 2}
+chosen = []
+for cx, cz, hx, hz in placed[first:]:
+    if not any(quota.values()):
+        break
+    if math.hypot(cx - spawn[0], cz - spawn[1]) < 60 or any(math.hypot(cx - px, cz - pz) < 30 for px, pz in chosen):
+        continue
+    a, b = ground_line(cx, cz, hx, hz)
+    if not all(clear(p, 1.2) for p in (a, b, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2))):
+        continue
+    order = PATTERN[len(chosen) % len(PATTERN):] + PATTERN
+    kind = next((k for k in order if quota[k] > 0), None)
+    if kind == "drone":
+        air = ((cx - 10, cz - 6), (cx + 10, cz + 6))
+        if tall_near(air[0], air[1], 6.0):          # 无人机巡逻在 8 m 高：线上 6 m 内有高过 7.5 m 的东西（烟囱、铁塔、水塔）就改配地面的
+            kind = next((k for k in ("dog", "gunner") if quota[k] > 0), None)
+        else:
+            a, b = air
+    if kind is None:
+        continue
+    quota[kind] -= 1
+    chosen.append((cx, cz))
+    if kind == "dog":
+        dog_routes.append((f"IFG{len(chosen)}", a, b))
+    elif kind == "gunner":
+        gunner_routes.append((f"IFG{len(chosen)}", a, b))
+    else:
+        drone_routes.append((f"IFAirG{len(chosen)}", a, b))
+print(f"guards 2: +{len(chosen)} left={quota}")
 
 
 def f(x):

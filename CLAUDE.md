@@ -42,7 +42,8 @@ Assets/
   Art/                             ← 美术素材（原件 / 材质 / 生成的网格 / 包装 prefab / 许可台账），结构见 `ART.md` §5
   Scripts/Core/                    ← SceneBuilder、LevelConfig、CombatConfig、GameState（阶段 / flags / 失败与重开）、
                                      BlackoutController、DevFlags（开发开关）、AssetRefs、HdLight（代码里建灯的唯一入口）、
-                                     VisualRig（外观接口：玩法代码按 id 用信号灯 / 挂点 / 动画状态，不按名字找方块）、ArtSet
+                                     VisualRig（外观接口：玩法代码按 id 用信号灯 / 挂点 / 动画状态，不按名字找方块）、ArtSet、
+                                     LookSettings（静态：玩家自己选的鼠标灵敏度倍率，存 PlayerPrefs；范围在 `player.sensitivityMin / Max / Step`，按键 `[` `]` `\` 在 PlayerMotor，提示在 GameHud）
   Scripts/Gameplay/                ← PlayerMotor、Weapon、MeleeSlam、StimPack、SupplyCrate、Health（含 SquadRegistry）、
                                      ExplosiveBarrel、SquadNoise、Ballistics、CombatFeedback（曳光 / 枪口闪光 / 火花 / 弹孔 / 闪白 / 镜头震动——震动只滚转和挪动相机，不改准星方向）、
                                      AirDrop / AirDropService（空投：每切断一个 relay 投一个箱子，里面是 `airdrop.weapons` 里的强力武器；在 Weapon 里每把各占一个槽，1 = 步枪、2 / 3… = 各个槽）、
@@ -85,13 +86,15 @@ ArtReview/<日期>_<名字>/           ← 美术审查的证据包（固定机�
      **`gen_props.py` 用 Blender 生成其余所有模型**（墙板、集装箱、建筑、载具、狗、枪兵、无人机、精英、队友、第一人称的枪和手），导出到 `Assets/Art/Generated/`：
      `"C:/Users/Lenovo/FPS_gan_tools/blender-4.2.23-windows-x64/blender.exe" -b --python AgentScripts/art/gen_props.py -- "C:/Users/Lenovo/FPS_gan/Assets/Art/Generated" <任务名…>`
      （任务名在文件末尾的 `JOBS` 里；不写任务名 = 全部重生成）。接进 Unity 之前先看形：输出目录换成 `Temp/art/gen`，再跑 `preview_fbx.py` 渲几张预览。
-  2. `ArtIntake.Run`（下载来的贴图 → 材质）→ **`ArtKit.Build`**（把素材拼成 `Assets/Art/Prefabs/` 下的包装 prefab，重写 `ArtSet.asset`）→ `BakeNav.Run`（重建场景，把 prefab 实例化进去）→ `CheckArt.Run`。
-  3. 看结果：`ArtShots.Run '["ArtReview/<目录>", "<前缀>"]'`（21 个固定机位，环境）、`CharShots.Run`（每种角色的近景 + 第一人称）、`CharShots.Ads`（开镜的画面）。都在编辑模式下跑，不进 Play。
+  2. （布局变过的话）**重新生成建筑的挂件**：`… gen_props.py -- "…/Assets/Art/Generated" dressing`——它读 `LevelConfig.asset`，照每一面墙和每一块屋顶的位置生成一个网格 `dressing_buildings.fbx`（卷帘门、落水管、配电箱、壁灯、空调、牌子、通风口、电缆桥架、屋顶机组；不带碰撞、不超过 0.3 m 厚）。**所以顺序是 `ApplyToAsset` → `gen_props.py dressing` → `ArtKit.Build` → `BakeNav.Run`**；漏了这一步，挂件会留在原来的墙的位置上。
+  3. `ArtIntake.Run`（下载来的贴图 → 材质）→ **`ArtKit.Build`**（把素材拼成 `Assets/Art/Prefabs/` 下的包装 prefab，重写 `ArtSet.asset`）→ `BakeNav.Run`（重建场景，把 prefab 实例化进去）→ `CheckArt.Run`。
+  4. 看结果：`ArtShots.Run '["ArtReview/<目录>", "<前缀>"]'`（24 个固定机位，环境）、`CharShots.Run`（每种角色的近景 + 第一人称）、`CharShots.Ads`（开镜的画面）。都在编辑模式下跑，不进 Play。
   - 生物（狗 / 枪兵 / 士兵 / 手）的做法：椭球拼体块 → 体素重构 → 平滑 → 减面 → 沿区域边界切开再上色（`organic()`）；硬表面的用 `Part.box / cyl / solid / frustum` + 倒角。材质在模型里只起名字（`M_xxx`），真正的材质在 `ArtKit.cs` 里按名字配。
   - Blender 导出的东西进 Unity 之后"前"朝 −Z：`ArtKit` 里摆的时候都转 180°。`Assets/Art/Generated/` 下的模型关掉了 Unity 的自动 Mesh LOD（会把薄板减坏），所以**生成的模型现在都没有 LOD**。
   - 审查：`art-supervisor` 子代理（`.claude/agents/art-supervisor.md`，只评不做），给它一个证据包目录，它对照 `ART_BIBLE.md` 打分。
 - **第一人称的枪（`gen_props.py` 的 `pulse_rifle`）有三条对位不能动**：枪口在 (0, 0.38, 0.01)（Blender 坐标，= 灰盒的枪口挂点）；瞄具框的中心在 (0, −0.06, 0.066)；
   开镜时 `Weapon.viewAdsPosition` 把框心移到屏幕正中，**框里和框周围不能有东西挡着**——枪身顶面要在瞄准线下面至少 3.5 cm、不要前准星、离眼睛近的枪托段更低、任何零件离相机 ≥ 0.2 m。
+  枪模还有一层惯性（`Weapon.ViewInertia`，数值在 `feel.view*`：转视角落后、走路晃、落地下沉），开镜时只留一成半——调大了瞄具框会晃出准星。
   改了这把枪或者 `viewAdsPosition`，跑 `CharShots.Ads` 看一眼（2026-11-25 试玩反馈"开镜视野完全被遮挡"就是这么出的）。手和小臂是同一个 fbx 里的 `pulse_hands`，开镜时在画面下沿以外。
 - **敌人和队友的模型里，弹道起点是写死在玩法代码里的**（`GunnerAI.Muzzle` = 右 0.2 / 高 1.3 / 前 0.7；`EliteAI.CannonMuzzle` = 右 0.55 / 高 2.85 / 前 1.2；精英的散热口命中体在背后 (0, 1.5, −0.8)）：模型的枪口 / 炮口 / 散热口照这些位置摆，不要反过来改代码。
 - **根不缩放之后，NavMeshAgent 的 radius / height / baseOffset 都要显式写**（`DogAI.CenterHeight` 0.25、`SquadMate.CenterHeight` 0.81）：v0.9.4 里这三个数是被根的缩放悄悄乘过的。
@@ -99,7 +102,7 @@ ArtReview/<日期>_<名字>/           ← 美术审查的证据包（固定机�
 - 障碍物种类（`LevelConfig.ObstacleKind`，**新种类只能加在末尾**，资产里存的是序号）：集装箱 / 墙 / 矮掩体 / 箱子 / `Building`（实心的设备、小屋、烟囱）/ `Roof`（屋顶板，`position.y` 填墙的高度）/ `Platform`（高台：顶面能走，四面直壁）/ `Ramp`（坡道：`size` = 宽、升高、水平长度，yaw 0 朝 +z 往上）/ `Rock`（歪着的实心岩石，高度别低于 1.8 m）。**高台和坡道是唯一不标"不可行走"的障碍物**（顶面烘进 NavMesh，狗 / 枪兵 / 队友都上得来）；摆它们有三条规矩：高度别超过 1.5 m（无人机最低飞 4 m）、离精英的岗位 60 m 以上（迫击炮的预警圈画在地面上，人在台上看不见）、离 relay 20 m 以上（空投落点在 relay 周围 18 m 内现找）。高台上的巡逻路点要写 y（= 台面高度）。**能进人的屋子顶面不要超过 4 m**（`drone.minAltitude`）：无人机不避障，只靠"飞得比掩体高"，屋子再高它就会穿墙。门洞至少 2.5 m 宽。**不带坡道的、能站人的顶面（矮掩体、箱子、窗台）不要低于 0.9 m**：玩家跳 0.7 m（`player.jumpHeight`），再低就会被跳上去，而狗只走地面的 NavMesh，够不着站在上面的人。
 - 改完布局、重建之后跑 `CheckLayout.Run`：所有功能点（relay / 刷怪点 / 巡逻点 / 掩护位 / 补给 / 入口 / 着陆台…）还在 NavMesh 上、从出生点走得到，屋顶下面有路；高台的台面从出生点走得上去（= 坡道接上了）；除了高台和坡道，别的障碍物顶上没有烘出 NavMesh（`navMeshVertsOnOtherObstacles` 要是 0）。新障碍物压住了点、堵死了路，都在这里报。
 - 布局数据的"作者脚本"是 `AgentScripts/Scaffold.cs` 里的 `LevelData`：改布局 = 改那里的数据 → `LevelData.ApplyToAsset` → **`ArtKit.Build`**（路中线的贴花是照布局现算的）→ `BakeNav.Run`。
-  文件末尾 `// <infill> … // </infill>` 之间的 `Infill` 类是 **`python AgentScripts/art/infill_layout.py` 生成的，不要手改**：它在原有布局的空地上按规矩（不压功能点、不挡几条直线通道、不进测试区、互相隔 5–6 m）摆成套的建筑群，分三遍——第一遍 26 组（离出生点 60 m 以上的配了守卫，一共 +10 个敌人），第二遍 24 组大的（车间、营地、变电站…），第三遍 23 组小的（货车、加油棚、岗楼、筒仓、水泥管）。结果是确定的；往后加东西就加第四遍，前面几遍的结果不会变。新摆的东西标签都是 `IF` 开头，按前缀在 `ArtKit.cs` 里配模型（`IFTruck*`、`IFSilo*`…）：**加了新前缀要同时在 ArtKit 里配，不然是灰盒**（`CheckArt` 不报这个，看截图）。现在的规矩下地图已经摆满了（第三遍 12 万次尝试只放进 23 组）。**`ApplyToAsset` 会覆盖用户在 Inspector 里对 LevelConfig 的手改**，用户手改过的话先把改动搬进脚本。
+  文件末尾 `// <infill> … // </infill>` 之间的 `Infill` 类是 **`python AgentScripts/art/infill_layout.py` 生成的，不要手改**：它在原有布局的空地上按规矩（不压功能点、不挡几条直线通道、不进测试区、互相隔 5–6 m）摆成套的建筑群，分四遍——第一遍 26 组（离出生点 60 m 以上的配了守卫，+10 个敌人），第二遍 24 组大的（车间、营地、变电站…），第三遍 23 组小的（货车、加油棚、岗楼、筒仓、水泥管），第四遍 24 组（水塔、门卫亭、管廊、垃圾箱、电缆盘、摞着的集装箱；**这一遍把间距从 5 / 6 m 收到了 4 / 4.5 m、离边界 8 m**）；文件末尾还有"第二批守卫"（给第二到第四遍的建筑群再配 10 个巡逻的敌人）。结果是确定的；往后加东西就加第五遍，前面几遍的结果不会变（改完用 `git show HEAD:AgentScripts/Scaffold.cs` 里的 `Infill` 块逐行比一下）。新摆的东西标签都是 `IF` 开头，按前缀在 `ArtKit.cs` 里配模型（`IFTruck*`、`IFSilo*`…）：**加了新前缀要同时在 ArtKit 里配，不然是灰盒——跑 `CheckArtCoverage.Run`，`greybox` 要是 0**。功能点的禁区和几条直线通道两侧的 7 m 从来没放宽过；地图现在很满了（第四遍 15 万次尝试放进 24 组），再要更密只能动这两样，那会碰到路线和潜行，得用户定。**`ApplyToAsset` 会覆盖用户在 Inspector 里对 LevelConfig 的手改**，用户手改过的话先把改动搬进脚本。
 - 地图东南角（x 70..125, z −110..−30）和西南角（x −90..−50, z −105..−70）是自检的测试区，不要放障碍物。
 - `[Runtime]` 物体（HUD / 反馈 / 音效）和场景同生共死，重开一局（R / F5）时一起重建，不留上一局的引用。新增全局运行时服务加在 `RuntimeServices` 里，不要再用 `DontDestroyOnLoad` 单例。静态事件 / 静态列表都要有 `[RuntimeInitializeOnLoadMethod(SubsystemRegistration)]` 的清理。
 
@@ -129,14 +132,15 @@ ArtReview/<日期>_<名字>/           ← 美术审查的证据包（固定机�
   - `Tune.cs`：`Tune.Get '["dog.chaseSpeed"]'` / `Tune.Set '["dog.chaseSpeed", 9.5]'` / `Tune.SetCapBase '[4, 6, 8, 10]'`（散兵预算的基数）/ `Tune.Cards`（列出遭遇卡牌组；改牌组在 Inspector 里改 `director.cards`）/ `Tune.AddMissingCards`（代码默认牌组里新加的卡不会自己进已有的资产，用它按 id 追加，已有的卡不动）/ `Tune.Weapons`（列出空投武器表）/ `Tune.SetWeapon '["lmg", "ammo", 100]'`（改某一把空投武器的某一个数）/ `Tune.ResetGroup '["dog"]'`，读改 `CombatConfig.asset` 的单个数值。组名：player / dog / drone / gunner / elite / mate / support / squad / relay / exfil / alarm / director / feel / airdrop。
   - `DevSwitch.cs`：`Set '[自检, bot]'`、`Mute '[true]'`（静音）、`Order '["BC"]'`（bot 切 B、C 的顺序）、`Only '["relay,command"]'`（自检只跑点名的探针，名字见 `DevSelfTest.Start`；**用完改回 `'[""]'`**）、`Get`。`VerifyScene.cs`：`Run` 列出当前场景里脚本丢失的组件和各玩法组件的数量，重建场景后跑。`CheckArt.cs`：`Run` 检查美术替换表（信号灯齐不齐、prefab 带没带碰撞体、外形出没出盒子、着色器、LOD），改了 `ArtSet` 之后跑。`SetQuality.cs`：按名字切画质档。`FrameView.cs`：`Run` 斜俯视 / `Top` 正俯视，对准 Scene 视图后截图。`CheckSpread.cs`：散布数值检查。
   - `ArtKit.cs`（`ArtKit.Build`）：重拼所有包装 prefab、重写 `ArtSet.asset`（**会覆盖 Inspector 里对 ArtSet 的手改**）；画面上的取舍（颜色、湿度、贴图盖多少米）都在这个文件里。`ArtIntake.cs`：下载来的贴图 / 模型入库。
-    `ArtShots.cs` / `CharShots.cs`：固定机位截图（见"美术是怎么接进来的"）。
+    `ArtShots.cs` / `CharShots.cs`：固定机位截图（见"美术是怎么接进来的"）。`CheckArtCoverage.cs`（`Run`）：布局里哪些障碍物在 `ArtSet` 里一项都对不上（= 运行时是灰盒方块），加了新的障碍物标签之后跑。
+    `DrawStats.cs`（`Run`）：绘制统计——先 `unity command "capture game_view" --output-path Temp/gameview.png` 再跑它，前半是那一帧的批次 / 绘制调用 / 面数，后半是场景合计和面数最多的网格。
   - `runcheck.py`（不走编辑器，直接 `python AgentScripts/runcheck.py Autoplay/run_a.log Autoplay/run_b.log …`，文件名写全）：bot 日志体检——结果、P 的最大值和"连续 ≥ 0.8 最长多久"、三态循环、卡的种类、威胁点有没有超上限、倒地 / 扶起次数、撤离段时间线，最后一行是几局的合计。**`Autoplay/` 里最新的日志可能是用户自己试玩留下的**（游戏开着就在写；没有 `[BOT]` / `[RESULT]` 行），别当成 bot 的。
 - **写文件**：C# 文件用 Write / Edit 工具写。一条 Bash 命令太长（比如塞了多个大 heredoc）会被截断，整条命令解析失败，一个文件都不会写出来。小范围批量改用 `python - <<'EOF'` 做带 `assert s.count(old)==1` 的字符串替换，一条命令别超过约 60 行。
 - **输入**：工程只启用新 Input System（`activeInputHandler=1`），legacy `Input.GetKeyDown` 运行时会抛异常，一律用 `Keyboard.current`。
 - **Play Mode 测试纪律**：
   - 游戏内自检写在 `Assets/Scripts/Dev/DevSelfTest.cs`（`[RuntimeInitializeOnLoadMethod]` 自动挂载，菜单 `FPSGan/Dev/Enable Self Test` 开关），结果打到 Console 搜 `[SELFTEST]`，**不要在 Play Mode 里用 `script run` 驱动运行中对象**——它引起的编译重载会把 Play Mode 踢掉。
-  - **自检平时保持关闭**（EditorPrefs `FPSGan.DevSelfTest`）：它会传送玩家、造狗、切断 relay、最后杀死玩家并重开一局，开着的话手动试玩会被打乱。agent 跑自检前打开，跑完关掉。整套约 6 分半（101 行；`selftest.sh` 等 380 s），跑完打印 `[SELFTEST] DONE`；每行都写了期望值。只调一个探针时用 `DevSwitch.Only`（比如 `'["relay,command"]'` 约 1 分半：`command` 的后两段要 relay C 已解锁，所以带上 `relay`），提交前再整套跑一遍。
-  - 自检走的是 `FireAt` / `DebugSlamNow` / `DebugExecuteNow` / `DebugHold` / `ExternalHold` / `ExternalAim` / `TryUse` / `TryOpen` 这些代码入口，**不覆盖真实按键路径**（左键 / 右键 / 空格跳 / F 猛击和处决 / H / 按住 E / R / F5 / 按住 Q 的轮盘 / Z X C V B 下指令），按键手感要人工试。
+  - **自检平时保持关闭**（EditorPrefs `FPSGan.DevSelfTest`）：它会传送玩家、造狗、切断 relay、最后杀死玩家并重开一局，开着的话手动试玩会被打乱。agent 跑自检前打开，跑完关掉。整套约 6 分半（102 行；`selftest.sh` 等 380 s），跑完打印 `[SELFTEST] DONE`；每行都写了期望值。只调一个探针时用 `DevSwitch.Only`（比如 `'["relay,command"]'` 约 1 分半：`command` 的后两段要 relay C 已解锁，所以带上 `relay`），提交前再整套跑一遍。
+  - 自检走的是 `FireAt` / `DebugSlamNow` / `DebugExecuteNow` / `DebugHold` / `ExternalHold` / `ExternalAim` / `TryUse` / `TryOpen` 这些代码入口，**不覆盖真实按键路径**（左键 / 右键 / 空格跳 / F 猛击和处决 / H / 按住 E / R / F5 / 按住 Q 的轮盘 / Z X C V B 下指令 / `[` `]` `\` 调灵敏度），按键手感要人工试。
   - 探针之间要互相隔离：除了"出生点"探针，其余都不用场景里的巡逻狗 / 无人机 / 精英（开头就整体禁用），而是用 `AIDirector.Instance` 上的 `dogTemplate` / `droneTemplate` / `gunnerTemplate` / `eliteTemplate` 在测试区现造、用完 `ClearEnemies()`；测狗时禁用队友（否则狗没扑到就被打死）。**支援位在自检开头就被禁用，只在 `CommandProbe` 里出场**——原有的探针都按"只有突击位一名队友"写的期望值；`MateActive()` 只开关突击位。用 `SetActive(false)` 整体禁用，只关脚本的话 NavMeshAgent 还会走。**`SpawnElite` 造出来的精英默认关掉"最后一颗子弹"**（`DebugLastBullet(false)`：原有的探针都按"血打光才死"写的），只有 `LastBulletProbe` 打开；它的"打空"那一段会让任务失败，同一帧里用 `GameState.DebugReopen` 拨回去。敌人自己带定时行为的（精英启动 8 s 后召唤），探针要先把它推迟掉，不然会落进后面的步骤里。**Director 在自检开头就被冻住**（`DebugFreeze(true)`：不采样、不发卡、不补散兵），否则潜行一被打破它就开始刷怪；要看它的探针（`AlarmProbe` / `DirectorProbe`）自己解冻、用完再冻上。
   - 改了玩家姿态（蹲 / 跑）之后要 `yield` 两帧再做依赖它的事：姿态要等 `PlayerMotor` 下一次 Update 才写进 `SquadNoise`。
   - 采样"峰值"类的量（扩散、后坐力、是否进入过某状态）要逐帧采，不能只在某一刻看一眼。
@@ -152,8 +156,8 @@ ArtReview/<日期>_<名字>/           ← 美术审查的证据包（固定机�
 
 ## 性能预算
 本机 Low 档 1080p ≥ 30 fps；draw call < 1500；实时灯同屏 ≤ 8；同屏敌人由 Director 的 Cap 约束。Mid / High 档的 60 fps 在独显机器上验收。
-- **实测（v0.9.6，2026-11-25）**：包里 bot 打一局，帧率最低 83–86、中位数 101–113（垂直同步上限 120）——在预算里；**绘制调用不在**：编辑器里出生点的视角，所有渲染通道合计 3558 个批次、一帧 856 万个三角面（场景一共 1055 万面、382 个贴花）。往场景里再加东西之前先看 `HANDOFF.md` §3 第 29 条 B 组。
-- 量法：帧率 = 包里跑 bot，读日志的 `[FPS]` 行；批次 / 面数 = `unity command "capture game_view"` 之后在 `script run` 里读 `UnityEditor.UnityStats`（编辑模式下就能读）；场景合计 = `ArtShots.Run` 返回的那一行。
+- **实测（v0.9.7，2026-11-25 晚：障碍物 632、巡逻的敌人 45）**：包里 bot 打一局，帧率最低 82–84、中位数 100–106（垂直同步上限 120）——在预算里；**绘制调用不在，而且越加越多**：编辑器里出生点的视角，所有渲染通道合计 3991 个批次、一帧 988 万个三角面（场景一共 1244 万面、327 个贴花；v0.9.6 是 3558 / 856 万）。**往场景里再加东西之前先做 `HANDOFF.md` §3 第 29 条 B 组**（扫描件的 LOD 生没生效、GPU Instancing、生成的模型补 LOD、遮挡剔除）。
+- 量法：帧率 = 包里跑 bot，读日志的 `[FPS]` 行；批次 / 面数 / 场景合计 = `unity command "capture game_view"` 之后跑 `DrawStats.Run`。
 
 ## 验收规则（每条任务）
 每个任务 = 单一目标 + 可验证产出（编译 0 error / 截图 / Autoplay log）。完成后自己报告：**改了什么 + 验收物在哪**。禁止写"应该可以了""差不多完成"这类无产出结论。

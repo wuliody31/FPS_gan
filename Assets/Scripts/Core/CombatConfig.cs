@@ -43,7 +43,14 @@ namespace FPSGan.Core
         [Tooltip("跳多高（米），空格键。0.7 是有意压在矮掩体（1.1 m）和箱子（1.2–1.3 m）以下的：跳不上掩体顶和箱顶，\n" +
                  "和瞬移信标「上不了箱顶」是同一条规矩——人站到狗够不着的地方，狗就废了。狗的扑咬、迫击炮红圈、震地都只看水平距离，跳起来躲不掉")]
         public float jumpHeight = 0.7f;
+        [Tooltip("鼠标灵敏度的基准（度 / 鼠标计数）。玩家在游戏里选的是它的倍率，见下面三个数和 LookSettings")]
         public float mouseSensitivity = 0.12f;
+        [Tooltip("玩家能选的灵敏度倍率下限（[ 键往下调）。0.3 = 基准的三成：高 DPI 鼠标、喜欢大臂甩的人用")]
+        public float sensitivityMin = 0.3f;
+        [Tooltip("倍率上限（] 键往上调）。3 = 基准的三倍：低 DPI 鼠标、小桌面用。再高转一圈只要挪两三厘米，瞄不住")]
+        public float sensitivityMax = 3f;
+        [Tooltip("每按一下改多少倍率。0.1：从下限到上限 27 格，相邻两格的差别刚好感觉得出来")]
+        public float sensitivityStep = 0.1f;
 
         [Header("步枪")]
         public float rifleDamage = 20f;
@@ -340,7 +347,7 @@ namespace FPSGan.Core
         [Header("基础")]
         [Tooltip("试玩反馈（2026-11-17）：精英强度不足。1200 -> 1400。v0.9.3 试玩反馈（2026-11-20）\"boss再增强一些，现在有点简单了\"：1400 -> 1800。\n" +
                  "到斩杀线（lastBulletBelow = 1/6，300 血）要打掉 1500：步枪打暴露的散热口每发 40，要 38 发")]
-        public float maxHP = 1800f;
+        public float maxHP = 2400f; // v0.9.7：1800 → 2400（用户："提高boss难度"）
         public float moveSpeed = 3f;
         [Tooltip("转身速度（度 / 秒）。很慢：贴到 5 m 内绕着跑就能绕到背后")]
         public float turnRate = 40f;
@@ -369,15 +376,15 @@ namespace FPSGan.Core
         public float mortarRadius = 4f;
         [Tooltip("预警圈出现到落地的秒数。走着的人 1.5 s 能走出 7.5 m，所以只有站着不动（读条）的人会挨炸")]
         public float mortarWarning = 1.5f;
-        public float mortarInterval = 5f;
-        public float mortarIntervalEnraged = 3.5f;
+        public float mortarInterval = 4.25f; // v0.9.7：5 → 4.25
+        public float mortarIntervalEnraged = 3f; // v0.9.7：3.5 → 3
         [Tooltip("启动后多久打第一炮")]
         public float mortarFirstDelay = 2.5f;
 
         [Header("召唤")]
-        public int summonCount = 2;
+        public int summonCount = 3; // v0.9.7：2 → 3
         [Tooltip("狂暴之后一次召几只（v0.9.3：3）。第三只刷在它身后")]
-        public int summonCountEnraged = 3;
+        public int summonCountEnraged = 4; // v0.9.7：3 → 4
         public float summonCooldown = 20f;
         public float summonCooldownEnraged = 12f;
         [Tooltip("启动后多久第一次召唤")]
@@ -410,8 +417,8 @@ namespace FPSGan.Core
         public float chargeOverheat = 1.6f;
         [Tooltip("撞上墙 / 掩体 / relay 的塔身 / 油桶之后眩晕多久，散热口暴露")]
         public float chargeCrashStun = 2.5f;
-        public float chargeCooldown = 9f;
-        public float chargeCooldownEnraged = 6f;
+        public float chargeCooldown = 7.5f; // v0.9.7：9 → 7.5
+        public float chargeCooldownEnraged = 5f; // v0.9.7：6 → 5
         [Tooltip("启动后多久才会第一次冲")]
         public float chargeFirstDelay = 6f;
         [Tooltip("蓄力途中目标躲到掩体后面，冲撞取消；过这么久再找机会")]
@@ -430,8 +437,8 @@ namespace FPSGan.Core
         public float cannonErrorDeg = 0.6f;
         [Tooltip("瞄准点追人的速度（m/s）。要低于玩家走路的速度（5），否则横移躲不掉")]
         public float cannonTrackSpeed = 3.5f;
-        public float cannonCooldown = 6.5f;
-        public float cannonCooldownEnraged = 4.5f;
+        public float cannonCooldown = 5.5f; // v0.9.7：6.5 → 5.5
+        public float cannonCooldownEnraged = 3.8f; // v0.9.7：4.5 → 3.8
         [Tooltip("启动后多久才会第一次开机炮")]
         public float cannonFirstDelay = 4f;
 
@@ -454,7 +461,7 @@ namespace FPSGan.Core
 
         [Header("狂暴与退场")]
         [Tooltip("血量低于这个比例进入狂暴：开炮和召唤更频繁，散热口暴露更久")]
-        [Range(0f, 1f)] public float enrageBelow = 0.5f;
+        [Range(0f, 1f)] public float enrageBelow = 0.5f; // v0.9.7 试过 0.6（狂暴来得更早）：加上血量 +1/3、冷却缩短、多召一只狗，bot 3 局都没把它打到六成以下——拨回 0.5
         [Tooltip("relay C 切断后多久退场（SPEC §4.1）")]
         public float retreatDelay = 5f;
 
@@ -737,7 +744,7 @@ namespace FPSGan.Core
         [Tooltip("一名枪兵占几点。远程敌人和无人机同价")]
         public int gunnerThreat = 3;
         [Tooltip("已察觉的敌人合计威胁点的硬上限（SPEC §6.3）：散兵的 Cap 与它取小，遭遇卡要整张放得下才发。v0.6 是 14，试过 18，定在 16；v0.9.4 试玩反馈（\"怪物增加\"）：16 -> 20")]
-        public int maxAwareThreat = 24; // v0.9.6：20 → 24（用户："怪物更多"）
+        public int maxAwareThreat = 30; // v0.9.6：20 → 24（用户："怪物更多"）；v0.9.7：24 → 30（"增加怪物数量"）
         [Tooltip("精英在场（已启动、还没退场）时，上限乘以这个倍率（SPEC §6.2）：20 × 0.3 = 6 点，同时最多三只狗，或两个远程")]
         [Range(0f, 1f)] public float eliteCapMultiplier = 0.3f;
         [Tooltip("不在任何小队成员这个距离内刷怪（SPEC §6.4）")]
@@ -819,7 +826,7 @@ namespace FPSGan.Core
 
         [Header("散兵预算（SPEC §6.3）：Cap = capBase[已切 relay 数] × 状态系数 × 压力系数，再和硬上限取小")]
         [Tooltip("SPEC v0.4 写的是 6 / 8 / 10 / 12（当时硬上限 14、没有枪兵）。按用户的「数量适中」取小一档：两次遭遇之间身边大约常驻 2 / 3 / 4 只狗的量。v0.9.4 试玩反馈（\"怪物增加\"）：4 / 6 / 8 / 10 -> 5 / 8 / 10 / 12")]
-        public int[] capBase = { 6, 10, 12, 14 }; // v0.9.6：原来是 5 / 8 / 10 / 12（用户："怪物更多"）
+        public int[] capBase = { 8, 12, 15, 18 }; // v0.9.6：5 / 8 / 10 / 12 → 6 / 10 / 12 / 14（用户："怪物更多"）；v0.9.7：→ 8 / 12 / 15 / 18（"增加怪物数量"）
         [Tooltip("build-up 的状态系数从这个值线性涨到下一个值")]
         public float buildUpStart = 1.0f;
         public float buildUpEnd = 1.2f;
@@ -914,6 +921,26 @@ namespace FPSGan.Core
         public float viewKickPerShot = 0.06f;
         [Tooltip("连射时最多累积多少米（之前 0.09）")]
         public float viewKickMax = 0.12f;
+
+        [Header("枪模的惯性（v0.9.7）：只挪枪模，不动相机和准星。都设成 0 = 关掉")]
+        [Tooltip("转视角时枪落后多少：每 1°/s 的转速落后几米。0.00012 = 一秒转半圈（180°/s）时落后 2 cm 左右，看得出、不抢眼")]
+        public float viewSwayPerDegPerSec = 0.00012f;
+        [Tooltip("落后最多几米（甩鼠标、自检瞬间拨视角时的上限）。枪模离眼睛 0.55 m，2.5 cm 约等于 2.6° 的视角")]
+        public float viewSwayMax = 0.025f;
+        [Tooltip("跟上来有多快（越大越跟手）。12 = 大约 0.1 s 追上八成")]
+        public float viewSwaySharpness = 12f;
+        [Tooltip("走路时枪上下晃几米。6 mm：站着不动和走着的区别看得出来，但瞄的时候不碍事")]
+        public float viewBobAmount = 0.006f;
+        [Tooltip("走路每秒几步")]
+        public float viewBobHz = 1.9f;
+        [Tooltip("冲刺每秒几步")]
+        public float viewBobSprintHz = 2.7f;
+        [Tooltip("冲刺时晃动放大几倍")]
+        public float viewBobSprintScale = 1.7f;
+        [Tooltip("落地那一下枪往下沉几米（跳 0.7 m 落下来），之后约 0.25 s 回正")]
+        public float viewLandDip = 0.035f;
+        [Tooltip("开镜时上面这些留几成。0.15：瞄具框里面净宽 7.2 cm，晃动剩下不到 4 mm，准星不会出框")]
+        [Range(0f, 1f)] public float viewInertiaWhenAiming = 0.15f;
 
         [Header("命中")]
         [Tooltip("子弹打在东西上溅出几颗火花（打在敌人身上多 2 颗、颜色更白）")]

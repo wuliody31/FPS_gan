@@ -207,9 +207,52 @@ namespace FPSGan.Gameplay
             pos.z -= viewKick;
             // 换弹：枪往下沉再抬起来
             if (IsReloading) pos.y -= 0.18f * Mathf.Sin(Mathf.PI * ReloadProgress);
+            pos += ViewInertia(dt, k);
             viewModel.localPosition = pos;
             // 开火：枪口上抬。开镜时幅度小一些，免得准镜框跳出视野
             viewModel.localRotation = Quaternion.Euler(-viewKick * Mathf.Lerp(110f, 40f, k), 0f, 0f);
+        }
+
+        Vector3 swayOffset;
+        float bobPhase, bobWeight, landDip;
+        Quaternion lastCamRotation;
+        bool hasLastCamRotation, wasGrounded = true;
+
+        /// <summary>
+        /// 枪模的惯性（v0.9.7，试玩反馈"手感可以再优化一些"）：转视角时枪慢半拍跟上、走路时轻轻晃、落地时往下一沉。
+        /// 全是表现——只挪枪模，不动相机、准星和弹道；数值在 feel.view*，都设成 0 就是关掉。开镜时只留一成半，瞄具框不会晃出准星。
+        /// </summary>
+        Vector3 ViewInertia(float dt, float aim)
+        {
+            if (cam == null || dt <= 0f) return Vector3.zero;
+            var F = Feel;
+
+            Quaternion rotation = cam.transform.rotation;
+            Vector3 lag = Vector3.zero;
+            if (hasLastCamRotation)
+            {
+                Vector3 turned = (Quaternion.Inverse(lastCamRotation) * rotation).eulerAngles;
+                float yawRate = Mathf.DeltaAngle(0f, turned.y) / dt, pitchRate = Mathf.DeltaAngle(0f, turned.x) / dt;
+                // 往右转 → 枪落在左边；往上抬 → 枪落在下面。自检和 bot 会瞬间把视角拨过去：有上限，不会甩飞
+                lag = Vector3.ClampMagnitude(new Vector3(-yawRate, pitchRate, 0f) * F.viewSwayPerDegPerSec, F.viewSwayMax);
+            }
+            lastCamRotation = rotation;
+            hasLastCamRotation = true;
+            swayOffset = Vector3.Lerp(swayOffset, lag, 1f - Mathf.Exp(-F.viewSwaySharpness * dt));
+
+            bool grounded = motor == null || motor.IsGrounded;
+            bool walking = motor != null && motor.IsMoving && grounded && !motor.IsDowned;
+            bool sprinting = walking && motor.IsSprinting;
+            bobWeight = Mathf.MoveTowards(bobWeight, walking ? (sprinting ? F.viewBobSprintScale : 1f) : 0f, dt * 6f);
+            if (walking) bobPhase = Mathf.Repeat(bobPhase + dt * (sprinting ? F.viewBobSprintHz : F.viewBobHz) * Mathf.PI, Mathf.PI * 2f);
+            // 一步一个半周期：左右摆一个来回 = 两步；每一步脚落地时枪到最低点
+            Vector3 bob = new Vector3(Mathf.Cos(bobPhase) * 0.5f, -Mathf.Abs(Mathf.Sin(bobPhase)), 0f) * (F.viewBobAmount * bobWeight);
+
+            if (grounded && !wasGrounded) landDip = F.viewLandDip;
+            wasGrounded = grounded;
+            landDip *= Mathf.Exp(-9f * dt);
+
+            return (swayOffset + bob + Vector3.down * landDip) * Mathf.Lerp(1f, F.viewInertiaWhenAiming, aim);
         }
 
         public void StartReload()

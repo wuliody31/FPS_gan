@@ -163,6 +163,26 @@ MonoBehaviour:
     waypoints:
     - {x: -81, y: 0, z: -26.2}
     - {x: -67, y: 0, z: -26.2}
+  - label: IFG1
+    waypoints:
+    - {x: -112.4, y: 0, z: -57.4}
+    - {x: -95.6, y: 0, z: -57.4}
+  - label: IFG2
+    waypoints:
+    - {x: -68.6, y: 0, z: 22.7}
+    - {x: -50.4, y: 0, z: 22.7}
+  - label: IFG4
+    waypoints:
+    - {x: 96.5, y: 0, z: 86.9}
+    - {x: 96.5, y: 0, z: 99.1}
+  - label: IFG6
+    waypoints:
+    - {x: -110.9, y: 0, z: -108.9}
+    - {x: -110.9, y: 0, z: -92.1}
+  - label: IFG8
+    waypoints:
+    - {x: -109.3, y: 0, z: -6.1}
+    - {x: -109.3, y: 0, z: 12.1}
   dronePatrols:
   - label: YardEastAir
     waypoints:
@@ -192,6 +212,14 @@ MonoBehaviour:
     waypoints:
     - {x: -66.5, y: 0, z: -59}
     - {x: -46.5, y: 0, z: -47}
+  - label: IFAirG5
+    waypoints:
+    - {x: 98, y: 0, z: 26.5}
+    - {x: 118, y: 0, z: 38.5}
+  - label: IFAirG9
+    waypoints:
+    - {x: 96, y: 0, z: -18}
+    - {x: 116, y: 0, z: -6}
   gunnerPatrols:
   - label: AYardNorth
     waypoints:
@@ -233,6 +261,18 @@ MonoBehaviour:
     waypoints:
     - {x: -89.1, y: 0, z: 93.1}
     - {x: -75.9, y: 0, z: 93.1}
+  - label: IFG3
+    waypoints:
+    - {x: -76.2, y: 0, z: 61.6}
+    - {x: -76.2, y: 0, z: 74.4}
+  - label: IFG7
+    waypoints:
+    - {x: 63.1, y: 0, z: 29.6}
+    - {x: 63.1, y: 0, z: 46.4}
+  - label: IFG10
+    waypoints:
+    - {x: -72.2, y: 0, z: 95.1}
+    - {x: -72.2, y: 0, z: 107.9}
   elitePosts:
   - label: C
     position: {x: 0, y: 0, z: 72}
@@ -2962,6 +3002,481 @@ MonoBehaviour:
     position: {x: -47.2, y: 0, z: 13.6}
     size: {x: 1.3, y: 1.3, z: 1.3}
     yaw: 0
+  - label: IFWater_1
+    kind: 4
+    position: {x: 42.325, y: 0, z: -104.5}
+    size: {x: 3.2, y: 9, z: 3.2}
+    yaw: 90
+  - label: IFKiosk_1
+    kind: 4
+    position: {x: 41.525, y: 0, z: -100.1}
+    size: {x: 2.4, y: 2.7, z: 2.4}
+    yaw: 90
+  - label: IFPipe_12
+    kind: 4
+    position: {x: 45.525, y: 0, z: -100.7}
+    size: {x: 2.3, y: 2.2, z: 3.2}
+    yaw: 0
+  - label: IFStack_1
+    kind: 4
+    position: {x: -113.05, y: 0, z: 45}
+    size: {x: 2.5, y: 5.2, z: 12}
+    yaw: 0
+  - label: IFCont_17
+    kind: 0
+    position: {x: -108.95, y: 0, z: 47.6}
+    size: {x: 2.5, y: 2.6, z: 6}
+    yaw: 0
+  - label: IFCrate_39
+    kind: 3
+    position: {x: -108.95, y: 0, z: 42.1}
+    size: {x: 1.3, y: 1.3, z: 1.3}
+    yaw: 0
+  - label: IFKiosk_2
+    kind: 4
+    position: {x: -84.5, y: 0, z: -112.65}
+    size: {x: 2.4, y: 2.7, z: 2.4}
+    yaw: 0
+  - label: IFLow_41
+    kind: 2
+    position: {x: -87.6, y: 0, z: -113.45}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: IFLow_42
+    kind: 2
+    position: {x: -81.4, y: 0, z: -113.45}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: IFReel_1
+    kind: 4
+    position: {x: -84.1, y: 0, z: -116}
+    size: {x: 1.1, y: 1.8, z: 1.8}
+    yaw: 90
+  - label: IFRack_1
+    kind: 5
+    position: {x: 58.6, y: 3.3, z: -113}
+    size: {x: 1.4, y: 0.6, z: 6}
+    yaw: 90
+  - label: IFRack_2
+    kind: 5
+    position: {x: 52.6, y: 3.3, z: -113}
+    size: {x: 1.4, y: 0.6, z: 6}
+    yaw: 90
+  - label: IFTank_32
+    kind: 4
+    position: {x: 47.8, y: 0, z: -113}
+    size: {x: 3.2, y: 2.6, z: 3.2}
+    yaw: 90
+  - label: IFPost_13
+    kind: 4
+    position: {x: 61.6, y: 0, z: -113.5}
+    size: {x: 0.4, y: 3.3, z: 0.4}
+    yaw: 90
+  - label: IFPost_14
+    kind: 4
+    position: {x: 61.6, y: 0, z: -112.5}
+    size: {x: 0.4, y: 3.3, z: 0.4}
+    yaw: 90
+  - label: IFPost_15
+    kind: 4
+    position: {x: 55.6, y: 0, z: -113.5}
+    size: {x: 0.4, y: 3.3, z: 0.4}
+    yaw: 90
+  - label: IFPost_16
+    kind: 4
+    position: {x: 55.6, y: 0, z: -112.5}
+    size: {x: 0.4, y: 3.3, z: 0.4}
+    yaw: 90
+  - label: IFPost_17
+    kind: 4
+    position: {x: 49.6, y: 0, z: -113.5}
+    size: {x: 0.4, y: 3.3, z: 0.4}
+    yaw: 90
+  - label: IFPost_18
+    kind: 4
+    position: {x: 49.6, y: 0, z: -112.5}
+    size: {x: 0.4, y: 3.3, z: 0.4}
+    yaw: 90
+  - label: IFDump_1
+    kind: 4
+    position: {x: -115.55, y: 0, z: 84.6}
+    size: {x: 1.1, y: 1.35, z: 1.9}
+    yaw: 0
+  - label: IFDump_2
+    kind: 4
+    position: {x: -115.55, y: 0, z: 86.55}
+    size: {x: 1.1, y: 1.35, z: 1.9}
+    yaw: 0
+  - label: IFLow_43
+    kind: 2
+    position: {x: -112.65, y: 0, z: 83.975}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: IFCrate_40
+    kind: 3
+    position: {x: -112.55, y: 0, z: 87.875}
+    size: {x: 1.3, y: 1.3, z: 1.3}
+    yaw: 90
+  - label: IFW_88
+    kind: 1
+    position: {x: -78.5, y: 0, z: -9.5}
+    size: {x: 0.5, y: 3, z: 7.5}
+    yaw: 0
+  - label: IFW_89
+    kind: 1
+    position: {x: -69.5, y: 0, z: -9.5}
+    size: {x: 0.5, y: 3, z: 7.5}
+    yaw: 0
+  - label: IFW_90
+    kind: 1
+    position: {x: -74, y: 0, z: -6}
+    size: {x: 0.5, y: 3, z: 9.5}
+    yaw: 90
+  - label: IFRoof_16
+    kind: 5
+    position: {x: -74, y: 3, z: -9.5}
+    size: {x: 9.5, y: 0.3, z: 7.5}
+    yaw: 0
+  - label: IFCont_18
+    kind: 0
+    position: {x: -75.9, y: 0, z: -9.4}
+    size: {x: 2.5, y: 2.6, z: 6}
+    yaw: 0
+  - label: IFCrate_41
+    kind: 3
+    position: {x: -71.8, y: 0, z: -7.7}
+    size: {x: 1.3, y: 1.3, z: 1.3}
+    yaw: 0
+  - label: IFTruck_6
+    kind: 4
+    position: {x: -54, y: 0, z: 4.5}
+    size: {x: 2.6, y: 3, z: 7.4}
+    yaw: 0
+  - label: IFTank_33
+    kind: 4
+    position: {x: -97, y: 0, z: -83.1}
+    size: {x: 3.2, y: 2.6, z: 3.2}
+    yaw: 90
+  - label: IFTank_34
+    kind: 4
+    position: {x: -97, y: 0, z: -78.5}
+    size: {x: 3.2, y: 2.6, z: 3.2}
+    yaw: 90
+  - label: IFTank_35
+    kind: 4
+    position: {x: -97, y: 0, z: -73.9}
+    size: {x: 3.2, y: 2.6, z: 3.2}
+    yaw: 90
+  - label: IFLow_44
+    kind: 2
+    position: {x: -95, y: 0, z: -80.8}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: IFTanker_6
+    kind: 4
+    position: {x: -24.5, y: 0, z: 15}
+    size: {x: 2.6, y: 3, z: 7.4}
+    yaw: 0
+  - label: IFWater_2
+    kind: 4
+    position: {x: -82, y: 0, z: 114.175}
+    size: {x: 3.2, y: 9, z: 3.2}
+    yaw: 0
+  - label: IFKiosk_3
+    kind: 4
+    position: {x: -77.6, y: 0, z: 114.975}
+    size: {x: 2.4, y: 2.7, z: 2.4}
+    yaw: 0
+  - label: IFPipe_13
+    kind: 4
+    position: {x: -78.2, y: 0, z: 110.975}
+    size: {x: 2.3, y: 2.2, z: 3.2}
+    yaw: 90
+  - label: IFKiosk_4
+    kind: 4
+    position: {x: -30, y: 0, z: -85.15}
+    size: {x: 2.4, y: 2.7, z: 2.4}
+    yaw: 0
+  - label: IFLow_45
+    kind: 2
+    position: {x: -33.1, y: 0, z: -85.95}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: IFLow_46
+    kind: 2
+    position: {x: -26.9, y: 0, z: -85.95}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: IFReel_2
+    kind: 4
+    position: {x: -29.6, y: 0, z: -88.5}
+    size: {x: 1.1, y: 1.8, z: 1.8}
+    yaw: 90
+  - label: IFRack_3
+    kind: 5
+    position: {x: -93.4, y: 3.3, z: 114.5}
+    size: {x: 1.4, y: 0.6, z: 6}
+    yaw: 90
+  - label: IFRack_4
+    kind: 5
+    position: {x: -99.4, y: 3.3, z: 114.5}
+    size: {x: 1.4, y: 0.6, z: 6}
+    yaw: 90
+  - label: IFTank_36
+    kind: 4
+    position: {x: -104.2, y: 0, z: 114.5}
+    size: {x: 3.2, y: 2.6, z: 3.2}
+    yaw: 90
+  - label: IFPost_19
+    kind: 4
+    position: {x: -90.4, y: 0, z: 114}
+    size: {x: 0.4, y: 3.3, z: 0.4}
+    yaw: 90
+  - label: IFPost_20
+    kind: 4
+    position: {x: -90.4, y: 0, z: 115}
+    size: {x: 0.4, y: 3.3, z: 0.4}
+    yaw: 90
+  - label: IFPost_21
+    kind: 4
+    position: {x: -96.4, y: 0, z: 114}
+    size: {x: 0.4, y: 3.3, z: 0.4}
+    yaw: 90
+  - label: IFPost_22
+    kind: 4
+    position: {x: -96.4, y: 0, z: 115}
+    size: {x: 0.4, y: 3.3, z: 0.4}
+    yaw: 90
+  - label: IFPost_23
+    kind: 4
+    position: {x: -102.4, y: 0, z: 114}
+    size: {x: 0.4, y: 3.3, z: 0.4}
+    yaw: 90
+  - label: IFPost_24
+    kind: 4
+    position: {x: -102.4, y: 0, z: 115}
+    size: {x: 0.4, y: 3.3, z: 0.4}
+    yaw: 90
+  - label: IFDump_3
+    kind: 4
+    position: {x: -65.05, y: 0, z: 4.6}
+    size: {x: 1.1, y: 1.35, z: 1.9}
+    yaw: 0
+  - label: IFDump_4
+    kind: 4
+    position: {x: -65.05, y: 0, z: 6.55}
+    size: {x: 1.1, y: 1.35, z: 1.9}
+    yaw: 0
+  - label: IFLow_47
+    kind: 2
+    position: {x: -62.15, y: 0, z: 3.975}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: IFCrate_42
+    kind: 3
+    position: {x: -62.05, y: 0, z: 7.875}
+    size: {x: 1.3, y: 1.3, z: 1.3}
+    yaw: 90
+  - label: IFTruck_7
+    kind: 4
+    position: {x: -53, y: 0, z: 115}
+    size: {x: 2.6, y: 3, z: 7.4}
+    yaw: 90
+  - label: IFTank_37
+    kind: 4
+    position: {x: 103.9, y: 0, z: 21}
+    size: {x: 3.2, y: 2.6, z: 3.2}
+    yaw: 0
+  - label: IFTank_38
+    kind: 4
+    position: {x: 108.5, y: 0, z: 21}
+    size: {x: 3.2, y: 2.6, z: 3.2}
+    yaw: 0
+  - label: IFTank_39
+    kind: 4
+    position: {x: 113.1, y: 0, z: 21}
+    size: {x: 3.2, y: 2.6, z: 3.2}
+    yaw: 0
+  - label: IFLow_48
+    kind: 2
+    position: {x: 106.2, y: 0, z: 19}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 90
+  - label: IFTanker_7
+    kind: 4
+    position: {x: -115.5, y: 0, z: -30}
+    size: {x: 2.6, y: 3, z: 7.4}
+    yaw: 0
+  - label: IFKiosk_5
+    kind: 4
+    position: {x: 25.15, y: 0, z: -92}
+    size: {x: 2.4, y: 2.7, z: 2.4}
+    yaw: 90
+  - label: IFLow_49
+    kind: 2
+    position: {x: 25.95, y: 0, z: -95.1}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 90
+  - label: IFLow_50
+    kind: 2
+    position: {x: 25.95, y: 0, z: -88.9}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 90
+  - label: IFReel_3
+    kind: 4
+    position: {x: 28.5, y: 0, z: -91.6}
+    size: {x: 1.1, y: 1.8, z: 1.8}
+    yaw: 0
+  - label: IFRack_5
+    kind: 5
+    position: {x: 29.5, y: 3.3, z: -64.6}
+    size: {x: 1.4, y: 0.6, z: 6}
+    yaw: 0
+  - label: IFRack_6
+    kind: 5
+    position: {x: 29.5, y: 3.3, z: -58.6}
+    size: {x: 1.4, y: 0.6, z: 6}
+    yaw: 0
+  - label: IFTank_40
+    kind: 4
+    position: {x: 29.5, y: 0, z: -53.8}
+    size: {x: 3.2, y: 2.6, z: 3.2}
+    yaw: 0
+  - label: IFPost_25
+    kind: 4
+    position: {x: 29, y: 0, z: -67.6}
+    size: {x: 0.4, y: 3.3, z: 0.4}
+    yaw: 0
+  - label: IFPost_26
+    kind: 4
+    position: {x: 30, y: 0, z: -67.6}
+    size: {x: 0.4, y: 3.3, z: 0.4}
+    yaw: 0
+  - label: IFPost_27
+    kind: 4
+    position: {x: 29, y: 0, z: -61.6}
+    size: {x: 0.4, y: 3.3, z: 0.4}
+    yaw: 0
+  - label: IFPost_28
+    kind: 4
+    position: {x: 30, y: 0, z: -61.6}
+    size: {x: 0.4, y: 3.3, z: 0.4}
+    yaw: 0
+  - label: IFPost_29
+    kind: 4
+    position: {x: 29, y: 0, z: -55.6}
+    size: {x: 0.4, y: 3.3, z: 0.4}
+    yaw: 0
+  - label: IFPost_30
+    kind: 4
+    position: {x: 30, y: 0, z: -55.6}
+    size: {x: 0.4, y: 3.3, z: 0.4}
+    yaw: 0
+  - label: IFDump_5
+    kind: 4
+    position: {x: -100.55, y: 0, z: -63.4}
+    size: {x: 1.1, y: 1.35, z: 1.9}
+    yaw: 0
+  - label: IFDump_6
+    kind: 4
+    position: {x: -100.55, y: 0, z: -61.45}
+    size: {x: 1.1, y: 1.35, z: 1.9}
+    yaw: 0
+  - label: IFLow_51
+    kind: 2
+    position: {x: -97.65, y: 0, z: -64.025}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: IFCrate_43
+    kind: 3
+    position: {x: -97.55, y: 0, z: -60.125}
+    size: {x: 1.3, y: 1.3, z: 1.3}
+    yaw: 90
+  - label: IFTruck_8
+    kind: 4
+    position: {x: -29.5, y: 0, z: -112.5}
+    size: {x: 2.6, y: 3, z: 7.4}
+    yaw: 90
+  - label: IFTank_41
+    kind: 4
+    position: {x: -113.5, y: 0, z: -5.1}
+    size: {x: 3.2, y: 2.6, z: 3.2}
+    yaw: 90
+  - label: IFTank_42
+    kind: 4
+    position: {x: -113.5, y: 0, z: -0.5}
+    size: {x: 3.2, y: 2.6, z: 3.2}
+    yaw: 90
+  - label: IFTank_43
+    kind: 4
+    position: {x: -113.5, y: 0, z: 4.1}
+    size: {x: 3.2, y: 2.6, z: 3.2}
+    yaw: 90
+  - label: IFLow_52
+    kind: 2
+    position: {x: -111.5, y: 0, z: -2.8}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: IFKiosk_6
+    kind: 4
+    position: {x: -24.5, y: 0, z: 65.85}
+    size: {x: 2.4, y: 2.7, z: 2.4}
+    yaw: 0
+  - label: IFLow_53
+    kind: 2
+    position: {x: -27.6, y: 0, z: 65.05}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: IFLow_54
+    kind: 2
+    position: {x: -21.4, y: 0, z: 65.05}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: IFReel_4
+    kind: 4
+    position: {x: -24.1, y: 0, z: 62.5}
+    size: {x: 1.1, y: 1.8, z: 1.8}
+    yaw: 90
+  - label: IFDump_7
+    kind: 4
+    position: {x: 63.6, y: 0, z: 98.55}
+    size: {x: 1.1, y: 1.35, z: 1.9}
+    yaw: 90
+  - label: IFDump_8
+    kind: 4
+    position: {x: 65.55, y: 0, z: 98.55}
+    size: {x: 1.1, y: 1.35, z: 1.9}
+    yaw: 90
+  - label: IFLow_55
+    kind: 2
+    position: {x: 62.975, y: 0, z: 95.65}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 90
+  - label: IFCrate_44
+    kind: 3
+    position: {x: 66.875, y: 0, z: 95.55}
+    size: {x: 1.3, y: 1.3, z: 1.3}
+    yaw: 0
+  - label: IFDump_9
+    kind: 4
+    position: {x: -4.05, y: 0, z: -113.4}
+    size: {x: 1.1, y: 1.35, z: 1.9}
+    yaw: 0
+  - label: IFDump_10
+    kind: 4
+    position: {x: -4.05, y: 0, z: -111.45}
+    size: {x: 1.1, y: 1.35, z: 1.9}
+    yaw: 0
+  - label: IFLow_56
+    kind: 2
+    position: {x: -1.15, y: 0, z: -114.025}
+    size: {x: 0.6, y: 1.1, z: 3}
+    yaw: 0
+  - label: IFCrate_45
+    kind: 3
+    position: {x: -1.05, y: 0, z: -110.125}
+    size: {x: 1.3, y: 1.3, z: 1.3}
+    yaw: 90
   lights:
   - label: SpawnWarm
     position: {x: 0, y: 0, z: -80}

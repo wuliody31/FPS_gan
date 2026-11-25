@@ -1,0 +1,11 @@
+scene=Bootstrap renderers=289 lights=16 (shadowed=1) sceneTris=48488 materials=40
+shot | objects in frustum | tris in frustum (upper bound, LOD0) | lights within range of the eye
+01_spawn | 279 | 46728 | 2
+02_yard | 194 | 31312 | 6
+03_a_south | 152 | 22860 | 7
+04_a_inside | 136 | 19576 | 7
+05_a_cover | 76 | 14732 | 9
+06_a_west | 174 | 27368 | 3
+07_a_north | 91 | 19024 | 10
+08_a_east_road | 73 | 14636 | 9
+09_overview | 196 | 31608 | 4

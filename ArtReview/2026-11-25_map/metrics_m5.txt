@@ -1,0 +1,23 @@
+scene=Bootstrap renderers=1871 lights=17 (shadowed=4) sceneTris=10551088 materials=88
+shot | objects in frustum | tris in frustum (upper bound, LOD0) | lights within range of the eye
+01_spawn | 1193 | 7193410 | 2
+02_yard | 906 | 5308446 | 8
+03_a_south | 757 | 4414936 | 9
+04_a_inside | 634 | 3737066 | 9
+05_a_cover | 604 | 3306514 | 11
+06_a_west | 740 | 4170175 | 5
+07_a_north | 630 | 3613275 | 12
+08_a_east_road | 793 | 4291939 | 11
+09_overview | 768 | 4382553 | 6
+10_yard_cont | 289 | 1572772 | 8
+11_b | 353 | 2124396 | 9
+12_c | 255 | 1490648 | 8
+13_exfil | 75 | 238193 | 5
+14_warehouse | 584 | 3471410 | 5
+15_substation | 346 | 2081579 | 10
+16_map_high | 1408 | 8355084 | 0
+17_fuel | 437 | 2590728 | 12
+18_silos | 1149 | 6652228 | 2
+19_tower | 541 | 3267342 | 3
+20_b_door | 618 | 3527192 | 4
+21_exfil_inside | 184 | 865111 | 5

@@ -32,6 +32,7 @@
 /ArtRef/
 /ArtReview/**/*.png
 /ArtReview/**/*.jpg
+/ArtReview/**/*.jpeg
 
 # 构建产物
 *.apk

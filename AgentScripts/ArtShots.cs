@@ -51,6 +51,10 @@ public static class ArtShots
         // 11_b 和 13_exfil 从一开始对着的就是配电室 / 撤离点院子的外墙（看不见 relay B 和信标）：旧的不删，各补一个看得见的（B 从南门往里看；撤离点从院子里看信标）
         new Shot("20_b_door",      new Vector3(60f, 1.6f, -40f),   new Vector3(60f, 1.5f, -20f)),
         new Shot("21_exfil_inside", new Vector3(13.9f, 1.6f, 82f), new Vector3(0f, 2f, 90f)),
+        // 第四遍布局（2026-11-25 晚）加的东西：管廊、水塔和门卫亭、摞着的集装箱
+        new Shot("22_rack",        new Vector3(21f, 1.6f, -72f),   new Vector3(29.5f, 2.6f, -61f)),
+        new Shot("23_water",       new Vector3(33f, 1.6f, -95f),   new Vector3(42f, 4f, -104f)),
+        new Shot("24_stack",       new Vector3(-103f, 1.6f, 37f),  new Vector3(-113f, 2.6f, 45f)),
     };
 
     public static string Run(string dir, string prefix)

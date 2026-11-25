@@ -264,9 +264,40 @@ namespace FPSGan.UI
             DrawEndScreens(gs);
 
             Label(new Rect(vw - 170f, 14f, 150f, 26f), $"{fps:F0} fps", 18, new Color(1f, 1f, 1f, 0.45f), TextAnchor.UpperRight);
+            DrawSensitivity();
 
             GUI.matrix = saved;
             GUI.color = Color.white;
+        }
+
+        /// <summary>
+        /// 鼠标灵敏度（v0.9.7）：右上角常驻一行小字（现在是多少、按什么键调）；刚调过的 2.5 秒里在右下角（弹药数的上面）亮出调节条——
+        /// 一条从下限到上限的刻度、当前的位置、两头的数，玩家看得见自己在范围里的哪儿。
+        /// </summary>
+        void DrawSensitivity()
+        {
+            var pt = weapon != null && weapon.config != null ? weapon.config.player : PlayerTuning.Default;
+            float value = LookSettings.Multiplier(pt);
+            Label(new Rect(vw - 330f, 72f, 310f, 22f), $"灵敏度 {value:F1}×   [ [ ] 降   [ ] ] 升", 15, new Color(1f, 1f, 1f, 0.38f), TextAnchor.UpperRight);
+
+            float age = Time.unscaledTime - LookSettings.ChangedAt;
+            if (age > 2.5f) return;
+            float alpha = Mathf.Clamp01((2.5f - age) / 0.5f);
+            const float w = 420f, h = 10f;
+            float x = vw - 60f - w, y = VH - 250f;   // 右下角、弹药数的上面：屏幕上方和正下方那几行是预警横幅、指令回执和血条那一排的位置
+            float t = Mathf.InverseLerp(pt.sensitivityMin, pt.sensitivityMax, value);
+            Box(new Rect(x - 16f, y - 44f, w + 32f, 92f), new Color(0f, 0f, 0f, 0.55f * alpha));
+            Label(new Rect(x, y - 38f, w, 28f), $"鼠标灵敏度  {value:F1}×", 22, new Color(1f, 1f, 1f, alpha), TextAnchor.UpperCenter);
+            Box(new Rect(x, y, w, h), new Color(1f, 1f, 1f, 0.18f * alpha));
+            Box(new Rect(x, y, w * t, h), new Color(0.35f, 0.85f, 1f, 0.9f * alpha));
+            Box(new Rect(x + w * t - 3f, y - 5f, 6f, h + 10f), new Color(1f, 1f, 1f, alpha));
+            // 基准值（1×）的位置：一道细线
+            float one = Mathf.InverseLerp(pt.sensitivityMin, pt.sensitivityMax, 1f);
+            Box(new Rect(x + w * one - 1f, y - 3f, 2f, h + 6f), new Color(1f, 1f, 1f, 0.5f * alpha));
+            var dim = new Color(1f, 1f, 1f, 0.7f * alpha);
+            Label(new Rect(x, y + 16f, 120f, 22f), $"{pt.sensitivityMin:F1}×  [ [ ]", 16, dim, TextAnchor.UpperLeft);
+            Label(new Rect(x + w - 120f, y + 16f, 120f, 22f), $"[ ] ]  {pt.sensitivityMax:F1}×", 16, dim, TextAnchor.UpperRight);
+            Label(new Rect(x, y + 16f, w, 22f), "[ \\ ] 回到 1.0×", 16, dim, TextAnchor.UpperCenter);
         }
 
         /// <summary>开镜时压暗画面四周，把注意力收到中间。</summary>

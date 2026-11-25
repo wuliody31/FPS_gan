@@ -29,7 +29,7 @@ Transform:
   m_LocalScale: {x: 0.955414, y: 0.990991, z: 1.2727273}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 6220817595482799377}
+  - {fileID: 4943088914964467105}
   m_Father: {fileID: 1122527357381879667}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &3189331658287158032
@@ -64,7 +64,7 @@ Transform:
   - {fileID: 972289602959976157}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &4128227667212733038
+--- !u!1 &8900996406458969843
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -72,9 +72,9 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 6220817595482799377}
-  - component: {fileID: 2713856522601432065}
-  - component: {fileID: 137609845079326389}
+  - component: {fileID: 4943088914964467105}
+  - component: {fileID: 8926402908160911839}
+  - component: {fileID: 1256050357219391852}
   m_Layer: 0
   m_Name: concrete_road_barrier_02_LOD0
   m_TagString: Untagged
@@ -82,13 +82,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &6220817595482799377
+--- !u!4 &4943088914964467105
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4128227667212733038}
+  m_GameObject: {fileID: 8900996406458969843}
   serializedVersion: 2
   m_LocalRotation: {x: -0.7071068, y: 0, z: -0, w: 0.7071068}
   m_LocalPosition: {x: 0.0065276623, y: 0.0027944446, z: 0.032978058}
@@ -97,21 +97,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 972289602959976157}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &2713856522601432065
+--- !u!33 &8926402908160911839
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4128227667212733038}
+  m_GameObject: {fileID: 8900996406458969843}
   m_Mesh: {fileID: 6330797222378923016, guid: 85f4edeaf806ed34889654e6e6f3ad2b, type: 3}
---- !u!23 &137609845079326389
+--- !u!23 &1256050357219391852
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4128227667212733038}
+  m_GameObject: {fileID: 8900996406458969843}
   m_Enabled: 1
   m_CastShadows: 1
   m_ReceiveShadows: 1

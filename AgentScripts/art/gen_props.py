@@ -928,16 +928,16 @@ def pulse_rifle():
     p = Part("pulse_body", ["M_gun_shell", "M_gun_metal", "M_gun_polymer"])
     body = lambda size, c, **kw: p.box(size, (c[0], c[1], c[2] + dz), **kw)
     body((0.054, 0.45, 0.078), (0, 0.025, 0.0))                                         # 整体护罩：从枪托前面一直到护木
-    body((0.058, 0.115, 0.079), (0, -0.2425, -0.0225))                                  # 枪托段：顶面比护罩低 2 cm（它离眼睛最近，开镜时齐平的话是屏幕底下一大块）
-    body((0.060, 0.012, 0.085), (0, -0.303, -0.0225), mat=2)                            # 托底板
+    body((0.058, 0.115, 0.066), (0, -0.2425, -0.029))                                  # 枪托段：顶面比护罩低 3.5 cm（它离眼睛最近，开镜时齐平的话是屏幕底下一大块）
+    body((0.060, 0.012, 0.072), (0, -0.303, -0.029), mat=2)                            # 托底板
     body((0.050, 0.11, 0.05), (0, 0.285, 0.0), rot=rx(-13))                             # 前端往下收的斜面
     body((0.046, 0.09, 0.03), (0, 0.275, -0.026), rot=rx(16))                           # 前端往上收的斜面
     p.box((0.03, 0.26, 0.006), (0, 0.02, TOP + 0.003), mat=1)                           # 顶上一条矮脊（到 y = 0.15 为止：再往前就进瞄具框了）
     p.box((0.04, 0.075, 0.004), (0, -0.06, TOP + 0.002), mat=1)                         # 瞄具的底板
     p.box((0.03, 0.04, 0.008), (0, -0.06, TOP + 0.005), mat=1)                          # 瞄具的立柱
     for sz in (-1, 1):                                                                  # 空心的瞄具框：里面净宽 7.2 cm、净高 5.4 cm（开镜时离眼睛 0.46 m）
-        p.box((0.078, 0.03, 0.003), (0, -0.06, 0.066 + sz * 0.0285), mat=1)
-        p.box((0.003, 0.03, 0.06), (sz * 0.0375, -0.06, 0.066), mat=1)
+        p.box((0.078, 0.012, 0.0025), (0, -0.06, 0.066 + sz * 0.0285), mat=1)             # 框做得又薄又浅：进深 3 cm 的时候透视里是一圈粗黑边
+        p.box((0.0025, 0.012, 0.06), (sz * 0.0375, -0.06, 0.066), mat=1)
     for sx in (-1, 1):
         body((0.004, 0.24, 0.036), (sx * 0.0275, -0.07, -0.004), mat=1)                 # 侧面的深色嵌板（发光条嵌在上面）
         for k in range(7):
@@ -1567,9 +1567,258 @@ def fuel_station():
     export("fuel_station.fbx", [post, pump])
 
 
+# ---------------------------------------------------------------- 第四批（2026-11-25，用户："增加环境建筑，加一些类似的asset美化建筑"）
+# 新的地标（水塔、门卫亭、管廊、垃圾箱、电缆盘）+ 给现有建筑的墙和屋顶挂上东西（卷帘门、落水管、配电箱、通风口、空调、灯、牌子、电缆桥架、屋顶机组）。
+
+def water_tower():
+    """水塔。碰撞盒 3.2 × 9 × 3.2：往上收的混凝土筒身 + 顶上的钢水柜 + 锥顶；铁门和爬梯在 +Y 面。"""
+    p = Part("water_tower", ["M_concrete", "M_paint", "M_steel"])
+    p.cyl(1.3, 1.3, 0.3, (0, 0, 0.15), segs=20)                                         # 基础
+    p.cyl(1.02, 0.86, 5.3, (0, 0, 2.95), segs=20)                                       # 筒身
+    p.box((0.8, 0.1, 1.9), (0, 0.97, 1.25), mat=2)                                      # 铁门
+    for sx in (-1, 1):
+        p.box((0.04, 0.04, 3.4), (0.7 + sx * 0.2, 0.74, 3.9), mat=2)                    # 爬梯
+    for k in range(10):
+        p.box((0.4, 0.03, 0.03), (0.7, 0.74, 2.4 + k * 0.33), mat=2)
+    p.cyl(1.6, 1.6, 0.06, (0, 0, 5.63), mat=2, segs=24)                                 # 检修平台
+    p.cyl(1.15, 1.55, 0.7, (0, 0, 6.0), mat=1, segs=24)                                 # 水柜的锥底
+    p.cyl(1.55, 1.55, 2.0, (0, 0, 7.35), mat=1, segs=24)                                # 水柜
+    for z in (6.45, 7.35, 8.25):
+        p.cyl(1.575, 1.575, 0.07, (0, 0, z), mat=2, segs=24)                            # 箍
+    p.cyl(1.55, 0.2, 0.5, (0, 0, 8.6), mat=1, segs=24)                                  # 锥顶
+    p.cyl(0.12, 0.12, 0.12, (0, 0, 8.9), mat=2, segs=8)
+    for k in range(12):
+        a = k * math.pi / 6
+        p.box((0.03, 0.03, 0.55), (1.56 * math.cos(a), 1.56 * math.sin(a), 5.93), mat=2)   # 平台的栏杆
+    export("water_tower.fbx", [p.finish(bevel=0.01, sharp_deg=45)])
+
+
+def kiosk():
+    """门卫亭。碰撞盒 2.4 × 2.7 × 2.4：墩座、一圈窗、出檐的平顶；门在 +Y 面。"""
+    p = Part("kiosk", ["M_paint", "M_steel", "M_glass", "M_concrete"])
+    p.box((2.36, 2.36, 0.2), (0, 0, 0.1), mat=3)                                        # 墩座
+    p.box((2.1, 2.1, 0.9), (0, 0, 0.65))                                                # 窗下墙
+    p.box((2.0, 2.0, 1.0), (0, 0, 1.6), mat=2)                                          # 一圈窗
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            p.box((0.14, 0.14, 1.0), (sx * 0.98, sy * 0.98, 1.6))                       # 角柱
+    p.box((0.06, 2.04, 1.0), (0, 0, 1.6))                                               # 中梃
+    p.box((2.04, 0.06, 1.0), (0, 0, 1.6))
+    p.box((2.1, 2.1, 0.3), (0, 0, 2.25))                                                # 窗上墙
+    p.box((2.38, 2.38, 0.1), (0, 0, 2.45), mat=1)                                       # 屋顶
+    p.box((0.8, 0.06, 1.9), (0.45, 1.06, 1.15), mat=1)                                  # 门
+    p.box((0.06, 0.04, 0.14), (0.15, 1.1, 1.15), mat=3)                                 # 门把手
+    p.box((0.5, 0.32, 0.18), (-0.6, 0.2, 2.59), mat=1)                                  # 屋顶上的空调
+    p.box((2.36, 0.12, 0.06), (0, -1.12, 0.95), mat=1)                                  # 窗台
+    export("kiosk.fbx", [p.finish(bevel=0.01)])
+
+
+def pipe_rack():
+    """管廊的一跨（架在柱子上，底面离地 3.3 m）。碰撞盒 1.4 × 0.6 × 6：两根纵梁 + 横撑 + 三根管子。原点在底面中心。"""
+    p = Part("pipe_rack", ["M_steel", "M_paint"])
+    for sx in (-1, 1):
+        p.box((0.12, 5.96, 0.2), (sx * 0.62, 0, 0.1))                                   # 纵梁
+    for k in range(5):
+        p.box((1.3, 0.1, 0.08), (0, -2.6 + k * 1.3, 0.24))                              # 横撑
+    p.cyl(0.14, 0.14, 5.96, (-0.36, 0, 0.43), mat=1, segs=12, axis="Y")                 # 三根管子
+    p.cyl(0.11, 0.11, 5.96, (0.0, 0, 0.4), mat=1, segs=12, axis="Y")
+    p.cyl(0.08, 0.08, 5.96, (0.32, 0, 0.37), segs=10, axis="Y")
+    for y in (-2.0, 0.0, 2.0):
+        p.cyl(0.158, 0.158, 0.05, (-0.36, y, 0.43), segs=12, axis="Y")                  # 法兰
+        p.cyl(0.128, 0.128, 0.05, (0.0, y + 0.6, 0.4), segs=12, axis="Y")
+    export("pipe_rack.fbx", [p.finish(bevel=0.006, sharp_deg=45)])
+
+
+def dumpster():
+    """垃圾箱。碰撞盒 1.1 × 1.35 × 1.9（长边沿 +Y）：下窄上宽的斗、两片盖、叉车口、四只小轮。"""
+    p = Part("dumpster", ["M_paint", "M_steel", "M_dark"])
+    solid(p, [(sx * x, sy * y, z) for sx in (-1, 1) for sy in (-1, 1) for x, y, z in ((0.44, 0.84, 0.18), (0.53, 0.9, 1.12))])   # 斗
+    p.box((1.1, 1.86, 0.05), (0, 0, 1.145), mat=1)                                      # 口沿
+    p.box((1.06, 0.92, 0.04), (0, -0.465, 1.2), mat=2, rot=Matrix.Rotation(math.radians(5), 3, "X"))    # 盖
+    p.box((1.06, 0.92, 0.04), (0, 0.465, 1.2), mat=2, rot=Matrix.Rotation(math.radians(-5), 3, "X"))
+    p.cyl(0.03, 0.03, 1.08, (0, 0, 1.25), mat=1, segs=6, axis="X")                      # 盖的铰轴
+    for sy in (-1, 1):
+        p.box((0.9, 0.06, 0.12), (0, sy * 0.915, 0.75), mat=1)                          # 叉车口
+        for sx in (-1, 1):
+            p.cyl(0.09, 0.09, 0.06, (sx * 0.4, sy * 0.68, 0.09), mat=2, segs=10, axis="X")   # 小轮
+            p.box((0.06, 0.1, 0.1), (sx * 0.4, sy * 0.68, 0.16), mat=1)
+    for sx in (-1, 1):
+        p.box((0.03, 1.5, 0.06), (sx * 0.535, 0, 0.7), mat=1)                           # 侧面的加强筋
+    export("dumpster.fbx", [p.finish(bevel=0.012)])
+
+
+def cable_reel():
+    """电缆盘（立着）。碰撞盒 1.1 × 1.8 × 1.8：两片木盘 + 缠着黑电缆的筒 + 垫的楔子。"""
+    p = Part("cable_reel", ["M_wood", "M_dark", "M_steel"])
+    for sx in (-1, 1):
+        p.cyl(0.9, 0.9, 0.08, (sx * 0.5, 0, 0.9), segs=24, axis="X")                    # 木盘
+        p.cyl(0.15, 0.15, 0.1, (sx * 0.5, 0, 0.9), mat=2, segs=10, axis="X")            # 轴套
+        for k in range(6):
+            a = k * math.pi / 3
+            p.cyl(0.03, 0.03, 0.1, (sx * 0.5, 0.55 * math.cos(a), 0.9 + 0.55 * math.sin(a)), mat=2, segs=6, axis="X")   # 螺栓
+        for sy in (-1, 1):
+            solid(p, [(sx * 0.5 + dx, sy * y, z) for dx in (-0.1, 0.04) for y, z in ((0.3, 0.0), (0.62, 0.0), (0.62, 0.2))])   # 楔子
+    p.cyl(0.62, 0.62, 0.92, (0, 0, 0.9), mat=1, segs=24, axis="X")                      # 电缆
+    export("cable_reel.fbx", [p.finish(bevel=0.008, sharp_deg=45)])
+
+
+def level_obstacles():
+    """从 Assets/Data/LevelConfig.asset 读出所有障碍物（给下面的 dressing 用）。"""
+    import io
+    import re
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    text = io.open(os.path.join(root, "Assets", "Data", "LevelConfig.asset"), encoding="utf-8").read()
+    sec = re.search(r"\n  obstacles:(.*?)(?=\n  \w+:|\Z)", text, re.S).group(1)
+    out = []
+    for m in re.finditer(r"- label: ?(\S*)\n\s+kind: (\d)\n\s+position: \{x: ([-\d.e]+), y: ([-\d.e]+), z: ([-\d.e]+)\}\n\s+size: \{x: ([-\d.e]+), y: ([-\d.e]+), z: ([-\d.e]+)\}\n\s+yaw: ([-\d.e]+)", sec):
+        v = [float(m.group(i)) for i in range(3, 10)]
+        out.append({"label": m.group(1), "kind": int(m.group(2)), "x": v[0], "y": v[1], "z": v[2], "sx": v[3], "sy": v[4], "sz": v[5], "yaw": v[6]})
+    return out
+
+
+class Face:
+    """一面墙的一个面。u = 沿墙走多远（墙的中点是 0），d = 离墙面多远，h = 离地多高。挂上去的东西都不超过 0.3 m 厚
+    （人的身体半径是 0.35：贴墙不到 0.35 m 厚的东西不带碰撞也走不进去——ART.md 的规矩）。坐标：Blender 的 (x, y) = Unity 的 (x, z)。"""
+
+    def __init__(self, part, px, py, heading_deg, side):
+        th = math.radians(heading_deg)
+        self.p, self.o = part, Vector((px, py, 0))
+        self.t = Vector((math.sin(th), math.cos(th), 0))
+        self.n = Vector((math.cos(th), -math.sin(th), 0)) * side
+        self.rot = Matrix.Rotation(math.radians(90 - heading_deg), 3, "Z")
+
+    def at(self, u, d, h):
+        return self.o + self.t * u + self.n * d + Vector((0, 0, h))
+
+    def box(self, size, u, d, h, mat=0):                    # size = (沿墙, 出墙, 高)
+        self.p.box(size, self.at(u, d, h), mat, rot=self.rot)
+
+    def pipe_up(self, r, length, u, d, h, mat=0):
+        self.p.cyl(r, r, length, self.at(u, d, h), mat=mat, segs=8)
+
+    def pipe_along(self, r, length, u, d, h, mat=0):
+        self.p.cyl(r, r, length, self.at(u, d, h), mat=mat, segs=8, axis="X", rot=self.rot)
+
+    def disc_out(self, r, depth, u, d, h, mat=0):
+        self.p.cyl(r, r, depth, self.at(u, d, h), mat=mat, segs=12, axis="Y", rot=self.rot)
+
+
+def dressing():
+    """给现有建筑的墙和屋顶挂东西：一个 fbx、一个物体（dressing_buildings），位置是世界坐标，照 LevelConfig 现算（种子写死）。
+    只有网格，没有碰撞。**改了布局之后要重跑**（和 ArtKit 的路中线一样）。不动的：A 区的墙（手摆过了）、地图边界墙、矮于 2.5 m 的墙。
+    材质：M_steel 钢、M_paint 设备的灰漆、M_dark 黑（格栅、电缆、灯罩）、M_shutter 卷帘门、M_sign 牌子。"""
+    S, P, D, SH, SG = 0, 1, 2, 3, 4
+    obs = level_obstacles()
+    rects = []
+    for o in obs:
+        c, s = abs(math.cos(math.radians(o["yaw"]))), abs(math.sin(math.radians(o["yaw"])))
+        rects.append((o["x"], o["z"], (o["sx"] * c + o["sz"] * s) / 2, (o["sx"] * s + o["sz"] * c) / 2, o["kind"]))
+
+    def blocked(x, y, skip, r):
+        return any(i != skip and k != 5 and abs(x - cx) < hx + r and abs(y - cy) < hy + r for i, (cx, cy, hx, hy, k) in enumerate(rects))
+
+    rng = random.Random(20261125)
+    p = Part("dressing_buildings", ["M_steel", "M_paint", "M_dark", "M_shutter", "M_sign"])
+    count = {}
+
+    def note(name):
+        count[name] = count.get(name, 0) + 1
+
+    for i, o in enumerate(obs):
+        if o["kind"] != 1 or o["label"].startswith(("Boundary_", "A_")) or o["sy"] < 2.5:
+            continue
+        along_x = o["sx"] > o["sz"]
+        length, thick, heading = (o["sx"], o["sz"], o["yaw"] + 90) if along_x else (o["sz"], o["sx"], o["yaw"])
+        if length < 3.0 or thick > 1.2:
+            continue
+        H = o["sy"]
+        wall_shutter = rng.random() < 0.22 and length >= 4.6 and H >= 2.9        # 卷帘门一面墙定一次：两个面都有，像一扇真的门
+        for side in (1, -1):
+            th = math.radians(heading)
+            nx, ny = math.cos(th) * side, -math.sin(th) * side
+            f = Face(p, o["x"] + nx * thick / 2, o["z"] + ny * thick / 2, heading, side)
+            slots = int(length // 3.0)
+            rolls = [(rng.uniform(-0.4, 0.4), rng.random(), rng.random()) for _ in range(slots)]     # 先把随机数取完：后面跳过谁都不影响别的墙
+            shutter = wall_shutter and not blocked(f.at(0, 0.6, 0).x, f.at(0, 0.6, 0).y, i, 0.0)
+            if shutter:
+                top = min(H - 0.35, 2.9)
+                for sx in (-1, 1):
+                    f.box((0.12, 0.12, top), sx * 1.56, 0.06, top / 2)                               # 门框
+                f.box((3.24, 0.2, 0.28), 0, 0.1, top + 0.14)                                         # 卷筒盒
+                for k in range(int(top / 0.14)):
+                    f.box((3.0, 0.05 + 0.02 * (k % 2), 0.13), 0, 0.04, 0.07 + k * 0.14, SH)          # 帘片
+                f.box((3.0, 0.08, 0.08), 0, 0.05, 0.04)                                              # 底梁
+                note("shutter")
+            for k, (jitter, roll, pick) in enumerate(rolls):
+                u = -length / 2 + (k + 0.5) * length / slots + jitter
+                if abs(u) > length / 2 - 0.8 or (shutter and abs(u) < 2.1) or roll > 0.55:
+                    continue
+                q = f.at(u, 0.6, 0)
+                if blocked(q.x, q.y, i, 0.0):                # 这一段墙面贴着别的东西（箱子、机器）：不挂
+                    continue
+                if pick < 0.2:                               # 落水管
+                    f.pipe_up(0.055, H - 0.25, u, 0.1, 0.1 + (H - 0.25) / 2)
+                    for h in (0.6, 1.8, H - 0.5):
+                        f.box((0.2, 0.1, 0.04), u, 0.05, h)
+                    f.box((0.12, 0.2, 0.1), u, 0.14, 0.08)
+                    note("downpipe")
+                elif pick < 0.38:                            # 配电箱 + 线管
+                    f.box((0.45, 0.14, 0.6), u, 0.07, 1.35, P)
+                    f.box((0.38, 0.012, 0.5), u, 0.146, 1.35)
+                    f.pipe_up(0.022, H - 1.85, u + 0.12, 0.05, (1.65 + H - 0.2) / 2)
+                    f.pipe_along(0.022, 1.2, u + 0.72, 0.05, H - 0.2)
+                    note("junction")
+                elif pick < 0.52:                            # 通风格栅
+                    f.box((0.9, 0.06, 0.6), u, 0.03, 2.05)
+                    for j in range(5):
+                        f.box((0.8, 0.03, 0.05), u, 0.07, 1.83 + j * 0.11, D)
+                    note("vent")
+                elif pick < 0.66:                            # 空调外机
+                    f.box((0.85, 0.26, 0.55), u, 0.15, 2.0, P)
+                    f.disc_out(0.2, 0.02, u, 0.285, 2.0, D)
+                    for sx in (-1, 1):
+                        f.box((0.05, 0.26, 0.05), u + sx * 0.3, 0.15, 1.7)
+                    note("ac")
+                elif pick < 0.78:                            # 壁灯（不亮：厂子停了）
+                    h = min(2.5, H - 0.35)
+                    f.box((0.14, 0.05, 0.2), u, 0.025, h)
+                    f.box((0.1, 0.2, 0.04), u, 0.12, h + 0.06)
+                    f.box((0.14, 0.12, 0.16), u, 0.2, h - 0.04, D)
+                    note("lamp")
+                elif pick < 0.88:                            # 牌子
+                    f.box((0.9, 0.025, 0.55), u, 0.0125, 1.75, SG)
+                    f.box((0.9, 0.03, 0.08), u, 0.015, 1.52, D)
+                    note("sign")
+                else:                                        # 电缆桥架
+                    f.box((2.2, 0.14, 0.05), u, 0.1, H - 0.45)
+                    for j in (-1, 0, 1):
+                        f.box((0.04, 0.14, 0.2), u + j * 0.9, 0.1, H - 0.34)
+                    f.pipe_along(0.03, 2.2, u, 0.07, H - 0.405, D)
+                    f.pipe_along(0.025, 2.2, u, 0.13, H - 0.41, D)
+                    note("tray")
+
+    # 屋顶上的机组：只放在能进人的屋子的屋顶上（够大的那些），0.4 m 高——加上去顶面还在 4 m 以下
+    for o in obs:
+        if o["kind"] != 5 or o["label"].startswith(("Dock", "IFRack")) or min(o["sx"], o["sz"]) < 5.0 or o["y"] + o["sy"] + 0.4 > 4.0:
+            continue
+        th = math.radians(o["yaw"])
+        for _ in range(1 if o["sx"] * o["sz"] < 70 else 2):
+            ox, oz, turn = rng.uniform(-o["sx"] / 2 + 1.3, o["sx"] / 2 - 1.3), rng.uniform(-o["sz"] / 2 + 1.3, o["sz"] / 2 - 1.3), rng.random() < 0.5
+            wx, wy = o["x"] + ox * math.cos(th) + oz * math.sin(th), o["z"] - ox * math.sin(th) + oz * math.cos(th)
+            top = o["y"] + o["sy"]
+            rot = Matrix.Rotation(-th + (math.pi / 2 if turn else 0), 3, "Z")
+            p.box((1.1, 0.8, 0.34), (wx, wy, top + 0.17), P, rot=rot)
+            p.cyl(0.26, 0.26, 0.04, (wx, wy, top + 0.36), mat=D, segs=12)
+            p.box((1.16, 0.86, 0.04), (wx, wy, top + 0.02), S, rot=rot)
+            note("roof_unit")
+    print("DRESSING", count)
+    export("dressing_buildings.fbx", [p.finish(bevel=0.0, sharp_deg=45)])
+
+
 JOBS = {"wall": wall_panels, "container": containers, "pole": lamp_pole, "pallet": pallet, "wire": wall_wire,
         "cdog": creature_dog, "cgunner": creature_gunner, "pulse": pulse_rifle, "camo": camo, "soldier": soldiers, "elite": elite,
         "truck": truck, "forklift": forklift, "tower": guard_tower, "silo": silo, "pipes": pipe_stack, "fuel": fuel_station,
+        "water": water_tower, "kiosk": kiosk, "rack": pipe_rack, "dumpster": dumpster, "reel": cable_reel, "dressing": dressing,
         "rifle": rifle, "drone": drone,
         "chimney": chimney, "pylon": pylon, "gantry": gantry, "machine": machine, "transformer": transformer,
         "shed": shed, "roof": roof_panel, "boundary": boundary, "skyline": skyline,

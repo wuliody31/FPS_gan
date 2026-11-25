@@ -128,11 +128,16 @@ namespace FPSGan.Gameplay
                 else if (!cursorLocked && mouse != null && mouse.leftButton.wasPressedThisFrame)
                     LockCursor(true);
 
+                // 灵敏度：[ 降低、] 提高、\ 回到基准。能调的范围在 CombatConfig.player.sensitivityMin / Max，选好的值记在 PlayerPrefs（LookSettings）
+                if (kb.leftBracketKey.wasPressedThisFrame) LookSettings.Step(T, -1);
+                if (kb.rightBracketKey.wasPressedThisFrame) LookSettings.Step(T, 1);
+                if (kb.backslashKey.wasPressedThisFrame) LookSettings.Set(T, 1f);
+
                 if (cursorLocked && mouse != null && !LookSuppressed)
                 {
                     // 开镜时视野变窄，灵敏度按比例降低，手感才一致
                     float fovScale = Mathf.Lerp(1f, T.adsFov / 60f, AimBlend);
-                    Vector2 delta = mouse.delta.ReadValue() * (T.mouseSensitivity * fovScale);
+                    Vector2 delta = mouse.delta.ReadValue() * (T.mouseSensitivity * LookSettings.Multiplier(T) * fovScale);
                     transform.Rotate(0f, delta.x, 0f, Space.Self);
                     pitch = Mathf.Clamp(pitch - delta.y, -pitchLimit, pitchLimit);
                 }
