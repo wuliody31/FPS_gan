@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """
-把做这个游戏时的"调用轨迹"从 Claude Code 的会话记录和 git 历史里挖出来，生成 SOP_TRACE.md（SOP.md 的依据）。
+把做这个游戏时的"调用轨迹"从 Claude Code 的会话记录和 git 历史里挖出来，生成 SOP_TRACE.md。
   python AgentScripts/trace_calls.py                 # 读 ~/.claude/projects/C--Users-Lenovo-FPS-gan/*.jsonl，写项目根目录的 SOP_TRACE.md
   python AgentScripts/trace_calls.py <会话记录目录> <输出.md>
 
@@ -68,15 +68,32 @@ def expand_loops(cmd):
     return cmd
 
 
+RX_FUNC = re.compile(r'\b(\w+)\(\) \{\s(.*?);\s*\}', re.S)
+RX_ARG = r"""(?:'[^']*'|"(?:[^"\\]|\\.)*"|[^\s;|&<>()'"]+)"""
+
+
 def expand_functions(cmd):
-    """`f() { … "$1" … }; f X 'args'; f Y` → 函数体里的 $1 换成每次调用的头一个参数。只管函数体里有 unity command 的。"""
-    for m in list(re.finditer(r'\b(\w+)\(\) \{ (.*?); \}', cmd, re.S)):
+    """`f() { … --file "$1" --entry "$2" ${3:+--args "$3"} … }; f X Y '[1]'` → 每一次调用就地换成函数体，$1 $2 … 换成这次调用的参数。
+    只管函数体里有 unity command 的；调用只认命令位置上的（行首，; & | ( 之后，if / then / else / do / ! 之后）。"""
+    pos = 0
+    for _ in range(8):
+        m = RX_FUNC.search(cmd, pos)
+        if not m:
+            break
         name, body = m.group(1), m.group(2)
-        if "unity command" not in body or "$1" not in body:
+        if "unity command" not in body or not re.search(r'\$\{?[1-9]', body):
+            pos = m.end()
             continue
-        rest = cmd[m.end():]
-        calls = re.findall(r'(?:^|[;&|(]\s*|\bdo\s+|\bthen\s+)' + re.escape(name) + r' ([\w./"\'-]+)', rest)
-        cmd = cmd[:m.start()] + cmd[m.end():] + " ; " + " ; ".join(re.sub(r'"?\$\{?1\}?"?', a.strip('"\''), body) for a in calls)
+
+        def call(c):
+            args = [a[1:-1] if a[0] in "'\"" else a for a in re.findall(RX_ARG, c.group(2))]
+            b = re.sub(r'\$\{([1-9]):\+(.*?)\}', lambda p: p.group(2) if int(p.group(1)) <= len(args) else "", body)
+            return c.group(1) + re.sub(r'\$\{?([1-9])\}?', lambda p: args[int(p.group(1)) - 1] if int(p.group(1)) <= len(args) else "", b)
+
+        head = cmd[:m.start()]
+        cmd = head + re.sub(r'((?:^|[;&|(]|\b(?:if|then|else|do)\b|!)[ \t]*)' + re.escape(name) + r'\b((?:[ \t]+' + RX_ARG + r')*)',
+                            call, cmd[m.end():], flags=re.M)
+        pos = len(head)
     return cmd
 
 
@@ -84,10 +101,10 @@ RX_RUN = re.compile(r'unity command "script run" --file "?(\S+?\.cs)"? --entry "
 RX_UNITY = re.compile(r'unity command "([a-z_.]+(?: [a-z_]+)?)"')
 RX_CLI = re.compile(r'\bunity (open|editors|processes)\b')
 RX_BLENDER = re.compile(r'(?:blender(?:\.exe)?"?|"\$B(?:L)?")\s+-b\s+--python\s+(\S+?\.py)\s+--\s+"?(\S+?)"?((?:\s+[a-z_]+\b)*)')
-RX_PY = re.compile(r'(?<![\w/-])python[\d.]*(?:\s+-I)?\s+((?:AgentScripts|Temp|/tmp)/\S+?\.py)')
+RX_PY = re.compile(r'(?<![\w/-])python[\d.]*(?:\s+-[A-Za-z]+)*\s+((?:AgentScripts|Temp|/tmp)/\S+?\.py)')
 RX_SH = re.compile(r'(?:\bbash\s+|\$\(|^|[;&|]\s*)((?:/tmp|AgentScripts/sh)/\w+\.sh)')
 RX_EXE = re.compile(r'FPS_gan\.exe"?\s+(-selftest|-autoplay)')
-RX_GIT = re.compile(r'\bgit (commit|tag -a|tag [a-z0-9.-]+ |merge|fetch \. \S+|checkout -b|lfs)')
+RX_GIT = re.compile(r'\bgit (commit|tag -a|tag (?!-)[a-z0-9.-]+ |merge|fetch \. \S+|checkout -b|lfs)')
 RX_KILL = re.compile(r'\btaskkill\b|Stop-Process')
 
 
@@ -134,7 +151,8 @@ def helper_bodies():
     calls = {}
     for _ in range(3):
         for name, body in bodies.items():
-            body = re.sub(r'^\s*#.*$', '', body, flags=re.M)
+            # 搬家之后它们互相用 "$HERE/x.sh" 调用：换回看得见的路径再认
+            body = re.sub(r'^\s*#.*$', '', body, flags=re.M).replace('"$HERE/', SH_HOME)
             calls[name] = [(k, p) for k, p in key_calls(body, calls, depth=1)]
     return calls
 
@@ -235,7 +253,7 @@ def main():
     w = out.append
     w("# SOP_TRACE.md — 调用轨迹（脚本生成，不要手改）")
     w("")
-    w("> 由 `python AgentScripts/trace_calls.py` 从 Claude Code 的会话记录和 git 历史生成；怎么照着做见 `SOP.md`。")
+    w("> 由 `python AgentScripts/trace_calls.py` 从 Claude Code 的会话记录和 git 历史生成。这些调用各是干什么的、按什么顺序用，见 `CLAUDE.md` 的“反馈闭环”和“美术是怎么接进来的”（单独的一份 SOP 文档还没写）。")
     w(f"> 生成时间 {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}，时间都是本机时间。会话记录不在版本库里，所以这份文件是提交的。")
     w("")
     w("## 1. 数据来源和它的局限")
@@ -251,7 +269,7 @@ def main():
     w(f"- 从 {tools['Bash']} 条 Bash 命令里认出 **{len(calls)} 次关键调用**、{len(set(k for _, k in calls))} 种。")
     w(f"- git 提交 {len(commits)} 个。**最早的 {len(early)} 个（{local(early[0][1])} – {local(early[-1][1])}，M0 / M1 / tension-pass）早于现存最早的会话记录**：那一段没有调用记录，§4 里只有提交说明。")
     w("- 认不出来的：命令里靠变量传的入口（" + str(unresolved) + " 次，记成\"变量\"）；管道和 heredoc 里临时写的 python（改文件用的一次性补丁，不算流水线）；编辑器里用户自己点的操作（会话记录里没有）。")
-    w("- 辅助脚本（`AgentScripts/sh/*.sh`）当时放在 `/tmp` 下，这里按搬进版本库之后的名字记；它们里面的调用也展开算进来了（按现在脚本的内容，不是当时的）。")
+    w("- 辅助脚本（`AgentScripts/sh/*.sh`）当时放在 `/tmp` 下，这里按搬进版本库之后的名字记；它们里面的调用也展开算进来了（按现在脚本的内容，不是当时的）。脚本里带条件的调用也按一次算，所以 `unity:capture game_view` 偏多（`botrun.sh` 只有给了截图前缀才截图），轮询循环里的 `console get` 只算一次、偏少。")
     w("")
     w("## 2. 关键调用的次数")
     w("")
@@ -285,7 +303,7 @@ def main():
         w("")
     w("## 3. 碰过的文件")
     w("")
-    w("写 = 整个写出来（Write），改 = 局部改（Edit），读 = 读进上下文（Read），跑 = 被命令执行。次数来自会话记录；脚本自己读写的文件（比如 `ArtKit.Build` 写出来的 prefab）不在里面，见 `SOP.md` §2 的\"生成物\"。")
+    w("写 = 整个写出来（Write），改 = 局部改（Edit），读 = 读进上下文（Read），跑 = 被命令执行。次数来自会话记录；脚本自己读写的文件（比如 `ArtKit.Build` 写出来的 prefab）不在里面：那些生成物在 `Assets/Art/Prefabs/`、`Assets/Art/Generated/`、`Assets/Data/`、`Assets/Scenes/` 下。")
     w("")
 
     def table(title, pick, limit=300):
@@ -369,4 +387,5 @@ def main():
     print(f"sessions={len(sessions)} toolCalls={sum(tools.values())} keyCalls={len(calls)} distinct={len(count)} unresolved={unresolved} files={len(touched)} prompts={len(prompts)} commits={len(commits)} -> {OUT} ({len(out)} lines)")
 
 
-main()
+if __name__ == "__main__":
+    main()

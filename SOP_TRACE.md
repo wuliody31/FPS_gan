@@ -1,7 +1,7 @@
 # SOP_TRACE.md — 调用轨迹（脚本生成，不要手改）
 
-> 由 `python AgentScripts/trace_calls.py` 从 Claude Code 的会话记录和 git 历史生成；怎么照着做见 `SOP.md`。
-> 生成时间 2026-11-25 18:09，时间都是本机时间。会话记录不在版本库里，所以这份文件是提交的。
+> 由 `python AgentScripts/trace_calls.py` 从 Claude Code 的会话记录和 git 历史生成。这些调用各是干什么的、按什么顺序用，见 `CLAUDE.md` 的“反馈闭环”和“美术是怎么接进来的”（单独的一份 SOP 文档还没写）。
+> 生成时间 2026-11-26 10:35，时间都是本机时间。会话记录不在版本库里，所以这份文件是提交的。
 
 ## 1. 数据来源和它的局限
 
@@ -14,77 +14,68 @@
 | `a74fa999` | 11-18 11:03 | 11-20 16:14 | 612 | 19.2 MB |
 | `297e82bb` | 11-20 16:18 | 11-23 15:08 | 470 | 24.5 MB |
 | `714878b7` | 11-23 15:16 | 11-25 17:37 | 530 | 43.2 MB |
-| `2c810524` | 11-25 17:40 | 11-25 18:09 | 46 | 0.6 MB |
+| `2c810524` | 11-25 17:40 | 11-26 10:35 | 148 | 2.3 MB |
 
-- 一共 **3077 次工具调用**（按调用 id 去重）：Bash 1578、Edit 563、Read 427、Write 125、TaskUpdate 112、Grep 102、TaskCreate 76、TaskOutput 52、WebSearch 26、Glob 7、WebFetch 4、TaskList 2、Agent 2、TaskStop 1。
-- 从 1578 条 Bash 命令里认出 **1879 次关键调用**、143 种。
-- git 提交 70 个。**最早的 15 个（11-13 15:08 – 11-16 14:17，M0 / M1 / tension-pass）早于现存最早的会话记录**：那一段没有调用记录，§4 里只有提交说明。
-- 认不出来的：命令里靠变量传的入口（70 次，记成"变量"）；管道和 heredoc 里临时写的 python（改文件用的一次性补丁，不算流水线）；编辑器里用户自己点的操作（会话记录里没有）。
-- 辅助脚本（`AgentScripts/sh/*.sh`）当时放在 `/tmp` 下，这里按搬进版本库之后的名字记；它们里面的调用也展开算进来了（按现在脚本的内容，不是当时的）。
+- 一共 **3179 次工具调用**（按调用 id 去重）：Bash 1619、Edit 600、Read 435、Write 128、TaskUpdate 119、Grep 105、TaskCreate 78、TaskOutput 52、WebSearch 26、Glob 7、WebFetch 4、TaskList 3、Agent 2、TaskStop 1。
+- 从 1619 条 Bash 命令里认出 **2792 次关键调用**、138 种。
+- git 提交 71 个。**最早的 15 个（11-13 15:08 – 11-16 14:17，M0 / M1 / tension-pass）早于现存最早的会话记录**：那一段没有调用记录，§4 里只有提交说明。
+- 认不出来的：命令里靠变量传的入口（0 次，记成"变量"）；管道和 heredoc 里临时写的 python（改文件用的一次性补丁，不算流水线）；编辑器里用户自己点的操作（会话记录里没有）。
+- 辅助脚本（`AgentScripts/sh/*.sh`）当时放在 `/tmp` 下，这里按搬进版本库之后的名字记；它们里面的调用也展开算进来了（按现在脚本的内容，不是当时的）。脚本里带条件的调用也按一次算，所以 `unity:capture game_view` 偏多（`botrun.sh` 只有给了截图前缀才截图），轮询循环里的 `console get` 只算一次、偏少。
 
 ## 2. 关键调用的次数
 
-**unity-pipeline 命令**（826 次）
+**unity-pipeline 命令**（1127 次）
 
 | 调用 | 次数 |
 |---|---|
 | `unity:script recompile_status` | 219 |
-| `unity:console clear` | 127 |
+| `unity:console clear` | 187 |
+| `unity:console get` | 138 |
+| `unity:editor playmode stop` | 131 |
+| `unity:editor playmode start` | 128 |
 | `unity:script recompile` | 89 |
-| `unity:console get` | 78 |
-| `unity:editor playmode stop` | 71 |
-| `unity:editor playmode start` | 68 |
+| `unity:capture game_view` | 81 |
 | `unity:console status` | 61 |
 | `unity:build status` | 25 |
-| `unity:capture game_view` | 21 |
 | `unity:build run` | 21 |
 | `unity:editor save_all` | 15 |
-| `unity:(cli) editors` | 9 |
+| `unity:(cli) editors` | 10 |
 | `unity:editor set_auto_tick` | 8 |
 | `unity:capture scene_view` | 7 |
 | `unity:(cli) open` | 5 |
 | `unity:build get_settings` | 1 |
 | `unity:(cli) processes` | 1 |
 
-**编辑器脚本（`script run` 的入口）**（567 次）
+**编辑器脚本（`script run` 的入口）**（952 次）
 
 | 调用 | 次数 |
 |---|---|
-| `run:DevSwitch.Get` | 126 |
+| `run:DevSwitch.Set` | 270 |
+| `run:DevSwitch.Get` | 255 |
 | `run:Tune.Set` | 54 |
-| `run:BakeNav.Run` | 36 |
-| `run:VerifyScene.Run` | 30 |
-| `run:DevSwitch.Set` | 25 |
+| `run:BakeNav.Run` | 53 |
+| `run:VerifyScene.Run` | 38 |
+| `run:CheckLayout.Run` | 33 |
+| `run:ArtKit.Build` | 28 |
+| `run:CheckArt.Run` | 27 |
+| `run:LevelData.ApplyToAsset` | 20 |
 | `run:DevSwitch.Order` | 20 |
-| `run:CheckArt.Run` | 20 |
-| `run:ArtKit.Build` | 19 |
-| `run:CheckLayout.Run` | 18 |
 | `run:ArtShots.Run` | 18 |
 | `run:DevSwitch.Only` | 16 |
-| `run:（BakeNav 的某个入口，变量）` | 15 |
-| `run:（CheckLayout 的某个入口，变量）` | 15 |
-| `run:LevelData.ApplyToAsset` | 13 |
 | `run:ArtIntake.Describe` | 13 |
+| `run:Tune.Get` | 12 |
 | `run:Probe.Run` | 12 |
 | `run:CharShots.Run` | 12 |
 | `run:CharShots.Ads` | 10 |
-| `run:（ArtKit 的某个入口，变量）` | 8 |
-| `run:（VerifyScene 的某个入口，变量）` | 7 |
-| `run:（CheckArt 的某个入口，变量）` | 7 |
-| `run:（ArtIntake 的某个入口，变量）` | 6 |
-| `run:（Scaffold 的某个入口，变量）` | 5 |
-| `run:Tune.Get` | 5 |
-| `run:（Tune 的某个入口，变量）` | 4 |
+| `run:ArtIntake.Run` | 9 |
+| `run:Look.Apply` | 7 |
+| `run:Tune.SetWaves` | 4 |
 | `run:Tune.SetCapBase` | 4 |
 | `run:FrameView.Top` | 4 |
-| `run:Look.Apply` | 4 |
 | `run:LookProbe.Lights` | 4 |
 | `run:Tune.Cards` | 3 |
 | `run:Tune.AddMissingCards` | 3 |
-| `run:ArtIntake.Run` | 3 |
-| `run:（Look 的某个入口，变量）` | 3 |
 | `run:CheckArtCoverage.Run` | 3 |
-| `run:Tune.SetWaves` | 2 |
 | `run:Tune.SetGunnerWaves` | 2 |
 | `run:FrameView.Run` | 2 |
 | `run:Tune.SetWeapon` | 2 |
@@ -110,93 +101,95 @@
 | `blender:preview_fbx.py` | 27 |
 | `blender:sky_stats.py` | 4 |
 
-**python 脚本**（166 次）
+**python 脚本**（309 次）
 
 | 调用 | 次数 |
 |---|---|
+| `py:AgentScripts/sh/readlog.py` | 130 |
 | `py:AgentScripts/runcheck.py` | 18 |
 | `py:AgentScripts/art/sheet.py` | 15 |
 | `py:AgentScripts/art/infill_layout.py` | 12 |
-| `py:AgentScripts/art/fetch_polyhaven.py` | 6 |
+| `py:AgentScripts/art/fetch_polyhaven.py` | 10 |
+| `py:AgentScripts/trace_calls.py` | 8 |
 | `py:AgentScripts/art/bake_textures.py` | 5 |
-| `py:AgentScripts/trace_calls.py` | 4 |
 | `py:AgentScripts/sh/errs.py` | 2 |
-| `py:AgentScripts/sh/readlog.py` | 2 |
 | `py:AgentScripts/sh/rstatus.py` | 1 |
-| `Temp/` 和 `/tmp` 下的一次性脚本（48 个：改文件的补丁、画布局图、比对结果） | 101 |
+| `py:AgentScripts/pack_zip.py` | 1 |
+| `Temp/` 和 `/tmp` 下的一次性脚本（51 个：改文件的补丁、画布局图、比对结果） | 107 |
 
-**辅助 shell 脚本、打包后的程序、git、系统**（258 次）
+**辅助 shell 脚本、打包后的程序、git、系统**（342 次）
 
 | 调用 | 次数 |
 |---|---|
+| `sh:AgentScripts/sh/botrun.sh` | 71 |
 | `sh:AgentScripts/sh/botsum.sh` | 60 |
 | `sh:AgentScripts/sh/selftest.sh` | 57 |
-| `git:commit` | 54 |
+| `git:commit` | 55 |
+| `exe:FPS_gan.exe -autoplay` | 24 |
+| `sh:AgentScripts/sh/botbuild.sh` | 21 |
 | `exe:FPS_gan.exe -selftest` | 19 |
 | `os:结束卡住的进程` | 14 |
-| `exe:FPS_gan.exe -autoplay` | 13 |
-| `sh:AgentScripts/sh/botrun.sh` | 11 |
-| `sh:AgentScripts/sh/botbuild.sh` | 10 |
-| `git:lfs` | 8 |
+| `git:lfs` | 10 |
 | `sh:AgentScripts/sh/verify_all.sh` | 3 |
 | `git:merge` | 2 |
-| `git:tag` | 2 |
 | `sh:AgentScripts/sh/verify_one.sh` | 2 |
 | `sh:AgentScripts/sh/selftest_only.sh` | 2 |
+| `git:tag` | 1 |
 | `git:fetch` | 1 |
 
 ## 3. 碰过的文件
 
-写 = 整个写出来（Write），改 = 局部改（Edit），读 = 读进上下文（Read），跑 = 被命令执行。次数来自会话记录；脚本自己读写的文件（比如 `ArtKit.Build` 写出来的 prefab）不在里面，见 `SOP.md` §2 的"生成物"。
+写 = 整个写出来（Write），改 = 局部改（Edit），读 = 读进上下文（Read），跑 = 被命令执行。次数来自会话记录；脚本自己读写的文件（比如 `ArtKit.Build` 写出来的 prefab）不在里面：那些生成物在 `Assets/Art/Prefabs/`、`Assets/Art/Generated/`、`Assets/Data/`、`Assets/Scenes/` 下。
 
 **文档**（7 个）
 
 | 文件 | 写 | 改 | 读 | 跑 |
 |---|---|---|---|---|
-| `HANDOFF.md` |  | 94 | 26 |  |
-| `SPEC.md` |  | 88 | 17 |  |
-| `CLAUDE.md` |  | 27 | 7 |  |
+| `HANDOFF.md` |  | 105 | 27 |  |
+| `SPEC.md` |  | 94 | 21 |  |
+| `CLAUDE.md` |  | 33 | 8 |  |
+| `ART.md` | 1 | 2 | 1 |  |
 | `ART_PLAN.md` | 1 |  | 1 |  |
-| `ART.md` | 1 |  |  |  |
 | `ART_BIBLE.md` | 1 |  |  |  |
 | `SOP_TRACE.md` |  |  | 1 |  |
 
-**编辑器脚本和流水线脚本（`AgentScripts/`）**（43 个）
+**编辑器脚本和流水线脚本（`AgentScripts/`）**（44 个）
 
 | 文件 | 写 | 改 | 读 | 跑 |
 |---|---|---|---|---|
-| `AgentScripts/DevSwitch.cs` | 1 | 2 | 2 | 188 |
-| `AgentScripts/Tune.cs` |  | 6 | 3 | 80 |
+| `AgentScripts/DevSwitch.cs` | 1 | 2 | 2 | 562 |
+| `AgentScripts/sh/readlog.py` |  |  |  | 130 |
+| `AgentScripts/Tune.cs` |  | 6 | 3 | 85 |
+| `AgentScripts/sh/botrun.sh` |  |  |  | 71 |
 | `AgentScripts/sh/botsum.sh` |  |  |  | 60 |
+| `AgentScripts/BakeNav.cs` |  | 5 | 2 | 53 |
 | `AgentScripts/sh/selftest.sh` |  |  |  | 57 |
-| `AgentScripts/BakeNav.cs` |  | 5 | 2 | 51 |
-| `AgentScripts/VerifyScene.cs` | 1 |  |  | 37 |
+| `AgentScripts/VerifyScene.cs` | 1 |  |  | 38 |
 | `AgentScripts/art/gen_props.py` | 1 | 3 | 7 | 31 |
+| `AgentScripts/Scaffold.cs` |  | 15 | 4 | 20 |
 | `AgentScripts/CheckLayout.cs` | 1 |  | 1 | 33 |
-| `AgentScripts/Scaffold.cs` |  | 15 | 4 | 18 |
-| `AgentScripts/ArtKit.cs` | 1 | 4 | 5 | 27 |
+| `AgentScripts/ArtKit.cs` | 1 | 4 | 5 | 28 |
 | `AgentScripts/CheckArt.cs` | 1 |  | 1 | 27 |
 | `AgentScripts/art/preview_fbx.py` | 1 |  | 1 | 27 |
 | `AgentScripts/CharShots.cs` | 1 |  | 1 | 22 |
 | `AgentScripts/ArtIntake.cs` | 1 |  |  | 22 |
 | `AgentScripts/runcheck.py` | 1 | 2 |  | 18 |
+| `AgentScripts/sh/botbuild.sh` |  |  |  | 21 |
+| `AgentScripts/trace_calls.py` | 2 | 9 | 2 | 8 |
 | `AgentScripts/ArtShots.cs` | 1 |  |  | 18 |
 | `AgentScripts/art/sheet.py` |  |  |  | 15 |
 | `AgentScripts/art/infill_layout.py` | 1 | 1 |  | 12 |
 | `AgentScripts/Look.cs` | 3 | 3 | 2 | 7 |
-| `AgentScripts/sh/botrun.sh` |  |  |  | 11 |
-| `AgentScripts/sh/botbuild.sh` |  |  |  | 10 |
-| `AgentScripts/trace_calls.py` | 2 | 1 | 1 | 4 |
-| `AgentScripts/art/fetch_polyhaven.py` | 1 |  |  | 6 |
+| `AgentScripts/art/fetch_polyhaven.py` | 1 |  |  | 10 |
 | `AgentScripts/FrameView.cs` |  |  |  | 6 |
 | `AgentScripts/art/bake_textures.py` | 1 |  |  | 5 |
 | `AgentScripts/LookProbe.cs` | 1 |  | 1 | 4 |
 | `AgentScripts/art/sky_stats.py` | 1 |  |  | 4 |
 | `AgentScripts/sh/errs.py` |  | 2 | 1 | 2 |
 | `AgentScripts/SmokeBuild.cs` |  |  |  | 4 |
+| `AgentScripts/pack_zip.py` | 1 | 2 |  | 1 |
 | `AgentScripts/CheckArtCoverage.cs` |  |  |  | 3 |
 | `AgentScripts/sh/verify_all.sh` |  |  |  | 3 |
-| `AgentScripts/sh/readlog.py` |  |  |  | 2 |
 | `AgentScripts/sh/selftest_only.sh` |  |  |  | 2 |
 | `AgentScripts/sh/verify_one.sh` |  |  |  | 2 |
 | `AgentScripts/DrawStats.cs` |  |  |  | 1 |
@@ -278,7 +271,7 @@
 
 | 文件 | 写 | 改 | 读 | 跑 |
 |---|---|---|---|---|
-| `Build/FPS_gan.exe` |  |  |  | 32 |
+| `Build/FPS_gan.exe` |  |  |  | 43 |
 
 **截图、日志（读来看结果的）**（101 个）
 
@@ -298,13 +291,14 @@
 | `Temp/art/prev/creature_dog.png` |  |  | 2 |  |
 | …另有 89 个 | 0 | 0 | 90 | 0 |
 
-**`Temp/` 和 `/tmp` 下的一次性东西（补丁脚本、草稿、预览图；会丢，只是过程）**（167 个）
+**`Temp/` 和 `/tmp` 下的一次性东西（补丁脚本、草稿、预览图；会丢，只是过程）**（170 个）
 
 | 文件 | 写 | 改 | 读 | 跑 |
 |---|---|---|---|---|
 | `/tmp/rstatus.py` |  |  |  | 36 |
 | `Temp/art/cmp_infill.py` | 1 |  |  | 8 |
 | `Temp/art/Probe.cs` |  |  |  | 8 |
+| `Temp/sop/test_expand.py` | 1 | 2 |  | 4 |
 | `Temp/art/patch_handoff97.py` | 1 | 3 |  | 1 |
 | `C:/Users/Lenovo/AppData/Local/Temp/selftest.sh` |  | 4 | 3 |  |
 | `Temp/art/sheet.py` | 1 |  |  | 3 |
@@ -313,8 +307,7 @@
 | `/tmp/handoff_tools/tail.py` |  |  |  | 3 |
 | `/tmp/readlog.py` |  |  |  | 3 |
 | `Temp/art/drone_clear.py` |  |  |  | 3 |
-| `Temp/art/patch_soldier.py` | 1 |  |  | 2 |
-| …另有 155 个 | 26 | 1 | 113 | 42 |
+| …另有 158 个 | 28 | 1 | 113 | 46 |
 
 **项目外面的（会话记录、记忆、别处的文件）**（35 个）
 
@@ -390,40 +383,40 @@
 
 ### 11-16 14:27 `0c7b871` HANDOFF: M2a-1 验收补完（自检全绿、bot 1 局通关）
 - ▸ 11-16 14:18 用户：继续
-- `unity:(cli) editors` → `unity:editor set_auto_tick` → `unity:script recompile` → `run:DevSwitch.Get` → `sh:AgentScripts/sh/selftest.sh` → `unity:editor playmode start` → `unity:editor playmode stop` → `run:DevSwitch.Set` ×2 → `sh:AgentScripts/sh/botsum.sh` → `run:DevSwitch.Mute` → `git:commit`（另有 1 次一次性补丁脚本）
+- `unity:(cli) editors` → `unity:editor set_auto_tick` → `unity:script recompile` → `run:DevSwitch.Get` ×3 → `sh:AgentScripts/sh/selftest.sh` → `run:DevSwitch.Set` ×6 → `unity:editor playmode start` ×2 → `py:AgentScripts/sh/readlog.py` ×2 → `unity:editor playmode stop` ×2 → `sh:AgentScripts/sh/botsum.sh` → `sh:AgentScripts/sh/botrun.sh` → `unity:capture game_view` → `run:DevSwitch.Mute` → `git:commit`（另有 1 次一次性补丁脚本）
 
 ### 11-16 15:02 `ebd4098` M2a-2：无人机 + 可见弹道 + 警报波次按威胁点混编
-- `unity:script recompile` ×2 → `run:（Tune 的某个入口，变量）` ×4 → `run:（Scaffold 的某个入口，变量）` → `run:（BakeNav 的某个入口，变量）` ×2 → `sh:AgentScripts/sh/selftest.sh` ×2 → `unity:editor playmode start` ×3 → `unity:editor playmode stop` ×3 → `run:VerifyScene.Run` → `run:Probe.Run` ×2 → `run:（VerifyScene 的某个入口，变量）` ×2 → `git:commit` → `sh:AgentScripts/sh/botrun.sh` → `unity:capture game_view` → `run:DevSwitch.Set` ×2 → `sh:AgentScripts/sh/botsum.sh`（另有 4 次一次性补丁脚本）
+- `unity:script recompile` ×2 → `run:Tune.SetWaves` ×2 → `run:Tune.Get` ×7 → `run:LevelData.ApplyToAsset` ×2 → `run:BakeNav.Run` ×3 → `sh:AgentScripts/sh/selftest.sh` ×2 → `run:DevSwitch.Get` ×4 → `run:DevSwitch.Set` ×9 → `unity:editor playmode start` ×4 → `py:AgentScripts/sh/readlog.py` ×4 → `unity:editor playmode stop` ×4 → `run:VerifyScene.Run` ×3 → `run:Probe.Run` ×2 → `git:commit` → `sh:AgentScripts/sh/botrun.sh` ×2 → `unity:capture game_view` ×2 → `sh:AgentScripts/sh/botsum.sh`（另有 4 次一次性补丁脚本）
 
 ### 11-16 15:24 `685ba39` HANDOFF: M2a-2 完成（自检 39 行全绿、bot 3 局通关）
 - ▸ 11-16 15:18 用户：继续
-- `sh:AgentScripts/sh/botsum.sh` ×2 → `run:DevSwitch.Set` ×2 → `git:commit` ×2 → `run:DevSwitch.Get` ×3
+- `sh:AgentScripts/sh/botsum.sh` ×2 → `sh:AgentScripts/sh/botrun.sh` ×2 → `run:DevSwitch.Get` ×5 → `run:DevSwitch.Set` ×6 → `unity:editor playmode start` ×2 → `unity:capture game_view` ×2 → `py:AgentScripts/sh/readlog.py` ×2 → `unity:editor playmode stop` ×2 → `git:commit` ×2
 
 ### 11-16 15:28 `2722173` SPEC v0.6 草稿：EMP、无人机、混编警报波次（精英待补）
 - `git:commit` → `run:DevSwitch.Get`
 
 ### 11-16 16:38 `39ec7f6` M2a-3：精英「破城者」+ 迫击炮 + 散热口 + Boss 血条 + bot 顺序开关
 - ▸ 11-16 16:20 用户：继续
-- `run:Probe.Run` ×2 → `unity:editor playmode stop` ×4 → `run:DevSwitch.Get` ×5 → `unity:script recompile` ×3 → `run:LevelData.ApplyToAsset` → `run:BakeNav.Run` → `run:VerifyScene.Run` → `run:Tune.Get` ×2 → `sh:AgentScripts/sh/selftest.sh` ×3 → `unity:editor playmode start` ×3 → `run:Tune.Set` → `git:commit` ×2 → `run:DevSwitch.Order` ×3 → `sh:AgentScripts/sh/botsum.sh` ×3（另有 3 次一次性补丁脚本）
+- `run:Probe.Run` ×2 → `unity:editor playmode stop` ×7 → `run:DevSwitch.Get` ×11 → `unity:script recompile` ×3 → `run:LevelData.ApplyToAsset` → `run:BakeNav.Run` → `run:VerifyScene.Run` → `run:Tune.Get` ×2 → `sh:AgentScripts/sh/selftest.sh` ×3 → `run:DevSwitch.Set` ×12 → `unity:editor playmode start` ×6 → `py:AgentScripts/sh/readlog.py` ×6 → `run:Tune.Set` → `git:commit` ×2 → `run:DevSwitch.Order` ×3 → `sh:AgentScripts/sh/botsum.sh` ×3 → `sh:AgentScripts/sh/botrun.sh` ×3 → `unity:capture game_view` ×3（另有 3 次一次性补丁脚本）
 
 ### 11-16 18:19 `6f93906` M2a 收尾：SPEC v0.6、CLAUDE.md / HANDOFF 更新；红圈亮度、HUD 提示、bot 的 EMP 间隔
 - ▸ 11-16 17:40 用户：继续做
-- `run:DevSwitch.Get` ×7 → `unity:script recompile` ×4 → `sh:AgentScripts/sh/selftest.sh` ×4 → `unity:editor playmode start` ×4 → `unity:editor playmode stop` ×4 → `run:DevSwitch.Order` ×4 → `sh:AgentScripts/sh/botsum.sh` ×2 → `unity:(cli) open` → `unity:editor set_auto_tick` → `git:commit`（另有 5 次一次性补丁脚本）
+- `run:DevSwitch.Get` ×13 → `unity:script recompile` ×4 → `sh:AgentScripts/sh/selftest.sh` ×4 → `run:DevSwitch.Set` ×12 → `unity:editor playmode start` ×6 → `py:AgentScripts/sh/readlog.py` ×6 → `unity:editor playmode stop` ×6 → `run:DevSwitch.Order` ×4 → `sh:AgentScripts/sh/botsum.sh` ×2 → `sh:AgentScripts/sh/botrun.sh` ×2 → `unity:capture game_view` ×2 → `unity:(cli) open` → `unity:editor set_auto_tick` → `git:commit`（另有 5 次一次性补丁脚本）
 
 ### 11-17 13:54 `6905b92` 试玩反馈（一）：队友削弱 + 新敌人「枪兵」+ 数量调到适中
 - ▸ 11-17 10:13 用户：1队友数值降低，2精英怪强度不足，补充新特殊玩法增强精英怪能力3增加怪物数量3增加持枪人形怪物，补充完上三点进入M2b
 - ▸ 11-17 11:08 用户：继续
 - ▸ 11-17 13:13 用户：[Your previous response had no visible output. Please continue and produce a user-visible response.]
 - ▸ 11-17 13:31 用户：调整狗，枪兵，无人机数量适中
-- `run:DevSwitch.Get` ×9 → `run:Tune.Set` ×11 → `unity:script recompile` ×3 → `run:Tune.SetWaves` ×2 → `run:Tune.SetGunnerWaves` ×2 → `run:LevelData.ApplyToAsset` ×2 → `run:BakeNav.Run` ×2 → `run:VerifyScene.Run` ×2 → `sh:AgentScripts/sh/selftest.sh` ×3 → `unity:editor playmode start` ×3 → `unity:editor playmode stop` ×3 → `run:DevSwitch.Order` ×2 → `sh:AgentScripts/sh/botsum.sh` ×5 → `git:commit`（另有 4 次一次性补丁脚本）
+- `run:DevSwitch.Get` ×17 → `run:Tune.Set` ×11 → `unity:script recompile` ×3 → `run:Tune.SetWaves` ×2 → `run:Tune.SetGunnerWaves` ×2 → `run:LevelData.ApplyToAsset` ×2 → `run:BakeNav.Run` ×2 → `run:VerifyScene.Run` ×2 → `sh:AgentScripts/sh/selftest.sh` ×3 → `run:DevSwitch.Set` ×16 → `unity:editor playmode start` ×8 → `py:AgentScripts/sh/readlog.py` ×8 → `unity:editor playmode stop` ×8 → `run:DevSwitch.Order` ×2 → `sh:AgentScripts/sh/botsum.sh` ×5 → `sh:AgentScripts/sh/botrun.sh` ×5 → `unity:capture game_view` ×5 → `git:commit`（另有 4 次一次性补丁脚本）
 
 ### 11-17 16:03 `2756303` 试玩反馈（二）：精英加强——冲撞 / 机炮 / 震地 / 狂暴三连炮，护甲加厚
 - ▸ 11-17 15:24 用户：continue
-- `unity:script recompile` ×4 → `run:Tune.Set` ×2 → `sh:AgentScripts/sh/selftest.sh` ×2 → `unity:editor playmode start` ×2 → `unity:editor playmode stop` ×2 → `run:DevSwitch.Order` ×4 → `sh:AgentScripts/sh/botsum.sh` ×7 → `run:DevSwitch.Get` ×2 → `git:commit`（另有 4 次一次性补丁脚本）
+- `unity:script recompile` ×4 → `run:Tune.Set` ×2 → `sh:AgentScripts/sh/selftest.sh` ×2 → `run:DevSwitch.Get` ×11 → `run:DevSwitch.Set` ×18 → `unity:editor playmode start` ×9 → `py:AgentScripts/sh/readlog.py` ×9 → `unity:editor playmode stop` ×9 → `run:DevSwitch.Order` ×4 → `sh:AgentScripts/sh/botsum.sh` ×7 → `sh:AgentScripts/sh/botrun.sh` ×7 → `unity:capture game_view` ×7 → `git:commit`（另有 4 次一次性补丁脚本）
 
 ### 11-18 10:26 `632acf4` M2b-1：AI Director——压力值 / 三态机 / 散兵预算 / 遭遇卡 / 预兆
 - ▸ 11-18 10:09 用户：continue
-- `run:DevSwitch.Get` ×4 → `unity:script recompile` ×2 → `run:Tune.SetCapBase` → `run:Tune.Cards` → `run:BakeNav.Run` → `run:VerifyScene.Run` → `sh:AgentScripts/sh/selftest.sh` ×3 → `unity:editor playmode start` ×3 → `unity:editor playmode stop` ×3 → `run:DevSwitch.Order` ×5 → `sh:AgentScripts/sh/botsum.sh` ×8 → `unity:(cli) open` → `unity:editor set_auto_tick` → `git:commit`（另有 3 次一次性补丁脚本）
+- `run:DevSwitch.Get` ×15 → `unity:script recompile` ×2 → `run:Tune.SetCapBase` → `run:Tune.Cards` → `run:BakeNav.Run` → `run:VerifyScene.Run` → `sh:AgentScripts/sh/selftest.sh` ×3 → `run:DevSwitch.Set` ×22 → `unity:editor playmode start` ×11 → `py:AgentScripts/sh/readlog.py` ×11 → `unity:editor playmode stop` ×11 → `run:DevSwitch.Order` ×5 → `sh:AgentScripts/sh/botsum.sh` ×8 → `sh:AgentScripts/sh/botrun.sh` ×8 → `unity:capture game_view` ×8 → `unity:(cli) open` → `unity:editor set_auto_tick` → `git:commit`（另有 3 次一次性补丁脚本）
 
 ### 11-18 11:03 `46897f5` WIP: M2b-2 手电与暗处（上下文中断存档）
 - ▸ 11-18 10:47 用户：继续
@@ -436,41 +429,41 @@
 
 ### 11-18 11:54 `e071d36` M2b-2：手电与暗处——暗伏卡进牌组、场景重建、HUD / 音效、自检 light A–D、bot 断电后开手电
 - ▸ 11-18 11:28 用户：把扔出道具改为两个能力，一个道具负责瞬间移动产生位移，一个对范围产生伤害
-- `run:DevSwitch.Get` ×3 → `unity:script recompile` ×3 → `run:BakeNav.Run` → `run:VerifyScene.Run` → `sh:AgentScripts/sh/selftest.sh` ×2 → `unity:editor playmode start` ×2 → `unity:editor playmode stop` ×2 → `sh:AgentScripts/sh/botsum.sh` → `git:commit`（另有 1 次一次性补丁脚本）
+- `run:DevSwitch.Get` ×6 → `unity:script recompile` ×3 → `run:BakeNav.Run` → `run:VerifyScene.Run` → `sh:AgentScripts/sh/selftest.sh` ×2 → `run:DevSwitch.Set` ×6 → `unity:editor playmode start` ×3 → `py:AgentScripts/sh/readlog.py` ×3 → `unity:editor playmode stop` ×3 → `sh:AgentScripts/sh/botsum.sh` → `sh:AgentScripts/sh/botrun.sh` → `unity:capture game_view` → `git:commit`（另有 1 次一次性补丁脚本）
 
 ### 11-18 12:59 `2700dde` M2b-2b: 投掷道具分成两个能力（EMP 手雷加范围伤害 + 瞬移信标）
-- `run:DevSwitch.Get` ×7 → `unity:script recompile` ×3 → `run:BakeNav.Run` → `run:VerifyScene.Run` → `sh:AgentScripts/sh/selftest.sh` ×3 → `unity:editor playmode start` ×3 → `unity:editor playmode stop` ×3 → `run:Tune.Set` → `sh:AgentScripts/sh/botsum.sh` ×2 → `run:DevSwitch.Set` → `git:commit`（另有 2 次一次性补丁脚本）
+- `run:DevSwitch.Get` ×12 → `unity:script recompile` ×3 → `run:BakeNav.Run` → `run:VerifyScene.Run` → `sh:AgentScripts/sh/selftest.sh` ×3 → `run:DevSwitch.Set` ×11 → `unity:editor playmode start` ×5 → `py:AgentScripts/sh/readlog.py` ×5 → `unity:editor playmode stop` ×5 → `run:Tune.Set` → `sh:AgentScripts/sh/botsum.sh` ×2 → `sh:AgentScripts/sh/botrun.sh` ×2 → `unity:capture game_view` ×2 → `git:commit`（另有 2 次一次性补丁脚本）
 
 ### 11-18 13:06 `1c646e8` M2b-2 收尾：bot 3 局 + SPEC §7.4 / §6.8 / v0.8.1、CLAUDE.md、HANDOFF
 - `run:DevSwitch.Set` → `git:commit`
 
 ### 11-18 14:37 `eabab8b` M2b-3：第 2 名队友（支援位）+ 指令轮盘（跟随 / 坚守 / 集火 / 协助）+ 掩护位
-- `run:DevSwitch.Get` ×5 → `unity:script recompile` ×4 → `run:LevelData.ApplyToAsset` → `run:BakeNav.Run` → `run:VerifyScene.Run` → `run:Tune.Set` → `run:Tune.Get` → `sh:AgentScripts/sh/selftest.sh` ×2 → `unity:editor playmode start` ×2 → `unity:editor playmode stop` ×2 → `sh:AgentScripts/sh/botsum.sh` ×4 → `run:DevSwitch.Set` ×2 → `git:commit`（另有 5 次一次性补丁脚本）
+- `run:DevSwitch.Get` ×11 → `unity:script recompile` ×4 → `run:LevelData.ApplyToAsset` → `run:BakeNav.Run` → `run:VerifyScene.Run` → `run:Tune.Set` → `run:Tune.Get` → `sh:AgentScripts/sh/selftest.sh` ×2 → `run:DevSwitch.Set` ×14 → `unity:editor playmode start` ×6 → `py:AgentScripts/sh/readlog.py` ×6 → `unity:editor playmode stop` ×6 → `sh:AgentScripts/sh/botsum.sh` ×4 → `sh:AgentScripts/sh/botrun.sh` ×4 → `unity:capture game_view` ×4 → `git:commit`（另有 5 次一次性补丁脚本）
 
 ### 11-18 16:00 `19cdb4f` M2b-4a：倒地 / 流血 / 扶起（手枪和拖拽按用户指示跳过）
 - ▸ 11-18 14:50 用户：M2b-4b先不做，跳过做下一个阶段
 - ▸ 11-18 15:24 用户：告诉我接下来几个阶段会做些什么
-- `run:DevSwitch.Get` ×6 → `unity:script recompile` ×4 → `run:BakeNav.Run` → `run:VerifyScene.Run` → `run:Tune.Set` → `sh:AgentScripts/sh/selftest.sh` ×2 → `unity:editor playmode start` ×2 → `unity:editor playmode stop` ×2 → `sh:AgentScripts/sh/botsum.sh` ×6 → `run:DevSwitch.Set` ×2 → `git:commit`（另有 4 次一次性补丁脚本）
+- `run:DevSwitch.Get` ×14 → `unity:script recompile` ×4 → `run:BakeNav.Run` → `run:VerifyScene.Run` → `run:Tune.Set` → `sh:AgentScripts/sh/selftest.sh` ×2 → `run:DevSwitch.Set` ×18 → `unity:editor playmode start` ×8 → `py:AgentScripts/sh/readlog.py` ×8 → `unity:editor playmode stop` ×8 → `sh:AgentScripts/sh/botsum.sh` ×6 → `sh:AgentScripts/sh/botrun.sh` ×6 → `unity:capture game_view` ×6 → `git:commit`（另有 4 次一次性补丁脚本）
 
 ### 11-18 16:01 `a51b5ac` SPEC §13：M2b 一行改成现在的进度（哪些做了、哪些跳过、哪些没做）
 - `git:commit`
 
 ### 11-18 16:29 `fe863b0` M2b-6：bot 学会"协助"和扶人；记录 M2b-5 按用户指示跳过
 - ▸ 11-18 16:14 用户：现在开始M2b-5 跳过1. M2b-6 bot 适配与 M2b 验收：bot 学会用"协助"、扶人， M2c 撤离防守、登船、结算：守信标 60 秒（三个入口、三次脉冲、提前预警），然后 20 秒登船窗口，登船即胜利，做完这一步游戏才有"…
-- `run:DevSwitch.Get` → `unity:script recompile` → `sh:AgentScripts/sh/botsum.sh` ×2 → `run:DevSwitch.Set` → `git:commit`（另有 1 次一次性补丁脚本）
+- `run:DevSwitch.Get` ×3 → `unity:script recompile` → `sh:AgentScripts/sh/botsum.sh` ×2 → `sh:AgentScripts/sh/botrun.sh` ×2 → `run:DevSwitch.Set` ×5 → `unity:editor playmode start` ×2 → `unity:capture game_view` ×2 → `py:AgentScripts/sh/readlog.py` ×2 → `unity:editor playmode stop` ×2 → `git:commit`（另有 1 次一次性补丁脚本）
 
 ### 11-18 17:06 `c1f1d3c` M2c：撤离防守 + 登船 + 胜利结算——一局现在能打到"赢"
-- `run:DevSwitch.Get` ×2 → `unity:script recompile` ×2 → `run:LevelData.ApplyToAsset` → `run:BakeNav.Run` → `run:VerifyScene.Run` → `run:Tune.Set` → `sh:AgentScripts/sh/selftest.sh` → `unity:editor playmode start` → `unity:editor playmode stop` → `sh:AgentScripts/sh/botsum.sh` ×3 → `run:DevSwitch.Set` → `git:commit`（另有 2 次一次性补丁脚本）
+- `run:DevSwitch.Get` ×6 → `unity:script recompile` ×2 → `run:LevelData.ApplyToAsset` → `run:BakeNav.Run` → `run:VerifyScene.Run` → `run:Tune.Set` → `sh:AgentScripts/sh/selftest.sh` → `run:DevSwitch.Set` ×9 → `unity:editor playmode start` ×4 → `py:AgentScripts/sh/readlog.py` ×4 → `unity:editor playmode stop` ×4 → `sh:AgentScripts/sh/botsum.sh` ×3 → `sh:AgentScripts/sh/botrun.sh` ×3 → `unity:capture game_view` ×3 → `git:commit`（另有 2 次一次性补丁脚本）
 
 ### 11-18 18:07 `f8340dc` M2d：bot 3 局调参——扶起进度不再往回掉，bot 扶人认准一个人、登船前先算时间
 - ▸ 11-18 17:13 用户：继续
 - ▸ 11-18 18:00 用户：持枪者无人机数量再增加一些，强度稍微强一些，地图建筑物再多再丰富一些，make it more fun
-- `unity:(cli) editors` → `run:DevSwitch.Get` ×2 → `py:AgentScripts/runcheck.py` ×4 → `run:Tune.Set` → `unity:script recompile` → `sh:AgentScripts/sh/selftest.sh` → `unity:editor playmode start` → `unity:editor playmode stop` → `sh:AgentScripts/sh/botsum.sh` ×3 → `git:commit`
+- `unity:(cli) editors` → `run:DevSwitch.Get` ×6 → `py:AgentScripts/runcheck.py` ×4 → `run:Tune.Set` → `unity:script recompile` → `sh:AgentScripts/sh/selftest.sh` → `run:DevSwitch.Set` ×8 → `unity:editor playmode start` ×4 → `py:AgentScripts/sh/readlog.py` ×4 → `unity:editor playmode stop` ×4 → `sh:AgentScripts/sh/botsum.sh` ×3 → `sh:AgentScripts/sh/botrun.sh` ×3 → `unity:capture game_view` ×3 → `git:commit`
 
 ### 11-19 10:35 `3640977` v0.9：枪兵 / 无人机加量加强 + 地图建筑（试玩反馈）
 - ▸ 11-18 18:27 用户：暂停
 - ▸ 11-19 10:06 用户：继续
-- `run:DevSwitch.Get` ×5 → `unity:editor playmode stop` ×2 → `unity:script recompile` → `run:FrameView.Top` ×2 → `unity:capture scene_view` ×4 → `run:LevelData.ApplyToAsset` → `run:BakeNav.Run` → `run:VerifyScene.Run` ×2 → `run:CheckLayout.Run` → `run:Tune.Set` → `run:Tune.AddMissingCards` → `sh:AgentScripts/sh/selftest.sh` → `unity:editor playmode start` → `unity:(cli) editors` ×5 → `unity:(cli) open` → `unity:editor set_auto_tick` → `sh:AgentScripts/sh/botsum.sh` ×3 → `py:AgentScripts/runcheck.py` → `run:FrameView.Run` → `git:commit`
+- `run:DevSwitch.Get` ×9 → `unity:editor playmode stop` ×5 → `unity:script recompile` → `run:FrameView.Top` ×2 → `unity:capture scene_view` ×4 → `run:LevelData.ApplyToAsset` → `run:BakeNav.Run` → `run:VerifyScene.Run` ×2 → `run:CheckLayout.Run` → `run:Tune.Set` → `run:Tune.AddMissingCards` → `sh:AgentScripts/sh/selftest.sh` → `run:DevSwitch.Set` ×8 → `unity:editor playmode start` ×4 → `py:AgentScripts/sh/readlog.py` ×4 → `unity:(cli) editors` ×5 → `unity:(cli) open` → `unity:editor set_auto_tick` → `sh:AgentScripts/sh/botsum.sh` ×3 → `sh:AgentScripts/sh/botrun.sh` ×3 → `unity:capture game_view` ×3 → `py:AgentScripts/runcheck.py` → `run:FrameView.Run` → `git:commit`
 
 ### 11-19 13:05 `fd0948e` WIP: v0.10-1 画面基线 + 枪兵去特效 / 敌人配色加深（用户叫停时的存档）
 - ▸ 11-19 10:41 用户：make it more fun and make it more interesting and attractive
@@ -484,18 +477,18 @@
 - ▸ 11-19 12:40 用户：停止一切画面工作。严格按顺序执行，不得跳步： 第一步：暂停现有任务清单，只写入唯一任务「写 HANDOFF.md 交接文档」，其余任务全部标记 cancelled/移除。 第二步：把当前会话所有关键内容整理成交接文档，写入项目根目录 HAN…
 - ▸ 11-19 12:42 用户：读取本项目的 CLAUDE.md 和源码目录结构，以及 ~/.claude/projects/ 下本项目最近的 .jsonl 会话记录文件， 提取最后 100 条消息里的：已完成工作、关键技术决策（光照/调色/武器系统等）、进行中任务、下一…
 - ▸ 11-19 13:04 用户：继续。按 HANDOFF.md §3 顺序做： 第 14 条：把工作区（含 HANDOFF.md）存成 WIP 提交到 m2b。 然后第 15 条：瞬移信标加到三个（blinkStart 1→3、blinkMax 2→3），跑自检确认。 然…
-- `unity:(cli) editors` → `run:DevSwitch.Get` ×4 → `unity:capture game_view` ×4 → `unity:script recompile` ×6 → `run:Look.Apply` ×4 → `run:BakeNav.Run` ×5 → `run:LookProbe.Lights` ×2 → `run:LevelData.ApplyToAsset` ×2 → `run:VerifyScene.Run` → `sh:AgentScripts/sh/selftest.sh` ×2 → `unity:editor playmode start` ×2 → `unity:editor playmode stop` ×2 → `git:commit`
+- `unity:(cli) editors` → `run:DevSwitch.Get` ×6 → `unity:capture game_view` ×4 → `unity:script recompile` ×6 → `run:Look.Apply` ×4 → `run:BakeNav.Run` ×5 → `run:LookProbe.Lights` ×2 → `run:LevelData.ApplyToAsset` ×2 → `run:VerifyScene.Run` → `sh:AgentScripts/sh/selftest.sh` ×2 → `run:DevSwitch.Set` ×4 → `unity:editor playmode start` ×2 → `py:AgentScripts/sh/readlog.py` ×2 → `unity:editor playmode stop` ×2 → `git:commit`
 
 ### 11-19 13:15 `854d90b` v0.9.1：瞬移信标加到三个（试玩反馈）
-- `run:Tune.Set` ×2 → `unity:script recompile` ×3 → `sh:AgentScripts/sh/selftest.sh` → `unity:editor playmode start` → `unity:editor playmode stop` → `git:commit`
+- `run:Tune.Set` ×2 → `unity:script recompile` ×3 → `sh:AgentScripts/sh/selftest.sh` → `run:DevSwitch.Get` → `run:DevSwitch.Set` ×2 → `unity:editor playmode start` → `py:AgentScripts/sh/readlog.py` → `unity:editor playmode stop` → `git:commit`
 
 ### 11-19 14:26 `dfb066b` v0.9.1：队友指令更灵敏 + 四个模式的规则；主视角手电调暗（试玩反馈）
 - ▸ 11-19 14:03 用户：主视角人物手电灯光太亮了
 - ▸ 11-19 14:19 用户：增加space跳跃，反弹调为F键，在美化前最好再做什么调整，能否把游戏构建得更好玩，确认什么时候开始美化场景环境和人物与怪物建模
-- `unity:script recompile` ×6 → `run:DevSwitch.Only` ×2 → `sh:AgentScripts/sh/selftest.sh` ×6 → `unity:editor playmode start` ×6 → `unity:editor playmode stop` ×6 → `sh:AgentScripts/sh/botsum.sh` ×2 → `run:DevSwitch.Get` → `run:Tune.Set` → `run:BakeNav.Run` → `run:VerifyScene.Run` → `run:LookProbe.Lights` → `py:AgentScripts/runcheck.py` → `git:commit`
+- `unity:script recompile` ×6 → `run:DevSwitch.Only` ×2 → `sh:AgentScripts/sh/selftest.sh` ×6 → `run:DevSwitch.Get` ×9 → `run:DevSwitch.Set` ×16 → `unity:editor playmode start` ×8 → `py:AgentScripts/sh/readlog.py` ×8 → `unity:editor playmode stop` ×8 → `sh:AgentScripts/sh/botsum.sh` ×2 → `sh:AgentScripts/sh/botrun.sh` ×2 → `unity:capture game_view` ×2 → `run:Tune.Set` → `run:BakeNav.Run` → `run:VerifyScene.Run` → `run:LookProbe.Lights` → `py:AgentScripts/runcheck.py` → `git:commit`
 
 ### 11-19 15:05 `5be5437` v0.9.1：空格跳跃 + 猛击 / 弹反改到 F（用户途中指示）；bot 3 局结果和待拍板的事记进文档
-- `unity:script recompile` ×2 → `run:Tune.Set` → `run:DevSwitch.Only` ×2 → `sh:AgentScripts/sh/selftest.sh` ×2 → `unity:editor playmode start` ×2 → `unity:editor playmode stop` ×3 → `sh:AgentScripts/sh/botsum.sh` ×5 → `run:DevSwitch.Set` → `run:DevSwitch.Get` ×2 → `py:AgentScripts/runcheck.py` → `git:commit`
+- `unity:script recompile` ×2 → `run:Tune.Set` → `run:DevSwitch.Only` ×2 → `sh:AgentScripts/sh/selftest.sh` ×2 → `run:DevSwitch.Get` ×9 → `run:DevSwitch.Set` ×15 → `unity:editor playmode start` ×7 → `py:AgentScripts/sh/readlog.py` ×7 → `unity:editor playmode stop` ×8 → `sh:AgentScripts/sh/botsum.sh` ×5 → `sh:AgentScripts/sh/botrun.sh` ×5 → `unity:capture game_view` ×5 → `py:AgentScripts/runcheck.py` → `git:commit`
 
 ### 11-19 15:42 `74592d6` v0.9.2：删掉拖拽倒地队友（用户指示；从没实现过，删的是设计和两处注释）
 - ▸ 11-19 15:32 用户：打击感（镜头震动、枪口闪光）打击感再强一些，亲手试玩感觉不错，队友指挥能力需要更强一些，跟随就在身边多少的范围内，保护就负责清理小怪，现在两个队友站在boss前面一动不动，直接被打死，不把拖队友放入游戏直接删除，增加空投提供更强力武器
@@ -513,15 +506,15 @@
 ### 11-20 11:49 `305c521` v0.9.2：最后一颗子弹（精英最后 1/4 血量由一枪定胜负）；队友躲枪兵 / 无人机；文档收尾
 - ▸ 11-19 17:54 用户：这关boss有点难在最后1/4血量时，增加剧情队友托付给主角最后颗子弹，胜负直接由这颗子弹能否能射到精英怪判断，射不到直接失败
 - ▸ 11-20 10:05 用户：继续
-- `run:DevSwitch.Get` ×4 → `py:AgentScripts/runcheck.py` ×3 → `unity:(cli) open` → `unity:editor set_auto_tick` → `unity:script recompile` → `run:Tune.Set` ×2 → `run:DevSwitch.Only` ×4 → `sh:AgentScripts/sh/selftest.sh` ×3 → `unity:editor playmode start` ×6 → `unity:editor playmode stop` ×6 → `sh:AgentScripts/sh/botrun.sh` ×3 → `unity:capture game_view` ×3 → `run:DevSwitch.Set` ×3 → `git:commit`（另有 4 次一次性补丁脚本）
+- `run:DevSwitch.Get` ×10 → `py:AgentScripts/runcheck.py` ×3 → `unity:(cli) open` → `unity:editor set_auto_tick` → `unity:script recompile` → `run:Tune.Set` ×2 → `run:DevSwitch.Only` ×4 → `sh:AgentScripts/sh/selftest.sh` ×3 → `run:DevSwitch.Set` ×12 → `unity:editor playmode start` ×6 → `py:AgentScripts/sh/readlog.py` ×6 → `unity:editor playmode stop` ×6 → `sh:AgentScripts/sh/botrun.sh` ×3 → `unity:capture game_view` ×3 → `git:commit`（另有 4 次一次性补丁脚本）
 
 ### 11-20 13:32 `4b07c76` v0.9.3：重机枪调低、boss 增强、斩杀线 1/6（试玩反馈"现在有点简单了"）
 - ▸ 11-20 12:03 用户：把重机枪子弹数值调低，boss再增强一些，现在有点简单了，斩杀线设到1/6，使这个游戏变得更有趣
 - ▸ 11-20 13:30 用户：再增加游戏环境建筑，地形增加，怪物增加
-- `run:DevSwitch.Get` ×5 → `unity:script recompile` ×3 → `run:Tune.SetWeapon` ×2 → `run:Tune.Set` ×12 → `run:Tune.Weapons` → `sh:AgentScripts/sh/selftest.sh` ×2 → `unity:editor playmode start` ×6 → `unity:editor playmode stop` ×6 → `run:DevSwitch.Only` ×2 → `sh:AgentScripts/sh/botrun.sh` ×4 → `unity:capture game_view` ×4 → `run:DevSwitch.Set` ×4 → `run:DevSwitch.Order` ×2 → `py:AgentScripts/runcheck.py` → `git:commit`（另有 4 次一次性补丁脚本）
+- `run:DevSwitch.Get` ×11 → `unity:script recompile` ×3 → `run:Tune.SetWeapon` ×2 → `run:Tune.Set` ×12 → `run:Tune.Weapons` → `sh:AgentScripts/sh/selftest.sh` ×2 → `run:DevSwitch.Set` ×12 → `unity:editor playmode start` ×6 → `py:AgentScripts/sh/readlog.py` ×6 → `unity:editor playmode stop` ×6 → `run:DevSwitch.Only` ×2 → `sh:AgentScripts/sh/botrun.sh` ×4 → `unity:capture game_view` ×4 → `run:DevSwitch.Order` ×2 → `py:AgentScripts/runcheck.py` → `git:commit`（另有 4 次一次性补丁脚本）
 
 ### 11-20 14:16 `2ab7eeb` v0.9.4：更多建筑、能走上去的高台和岩石、怪物总量增加（用户途中指示）
-- `run:Tune.Cards` → `unity:script recompile` ×2 → `run:Tune.Set` → `run:Tune.SetCapBase` → `run:Tune.AddMissingCards` → `run:DevSwitch.Get` ×7 → `run:FrameView.Top` ×2 → `unity:capture scene_view` ×3 → `run:LevelData.ApplyToAsset` → `run:BakeNav.Run` ×2 → `run:VerifyScene.Run` ×2 → `run:CheckLayout.Run` ×3 → `run:FrameView.Run` → `sh:AgentScripts/sh/selftest.sh` → `unity:editor playmode start` ×4 → `unity:editor playmode stop` ×4 → `sh:AgentScripts/sh/botrun.sh` ×3 → `unity:capture game_view` ×3 → `run:DevSwitch.Set` ×3 → `py:AgentScripts/runcheck.py` → `git:commit`（另有 6 次一次性补丁脚本）
+- `run:Tune.Cards` → `unity:script recompile` ×2 → `run:Tune.Set` → `run:Tune.SetCapBase` → `run:Tune.AddMissingCards` → `run:DevSwitch.Get` ×11 → `run:FrameView.Top` ×2 → `unity:capture scene_view` ×3 → `run:LevelData.ApplyToAsset` → `run:BakeNav.Run` ×2 → `run:VerifyScene.Run` ×2 → `run:CheckLayout.Run` ×3 → `run:FrameView.Run` → `sh:AgentScripts/sh/selftest.sh` → `run:DevSwitch.Set` ×8 → `unity:editor playmode start` ×4 → `py:AgentScripts/sh/readlog.py` ×4 → `unity:editor playmode stop` ×4 → `sh:AgentScripts/sh/botrun.sh` ×3 → `unity:capture game_view` ×3 → `py:AgentScripts/runcheck.py` → `git:commit`（另有 6 次一次性补丁脚本）
 
 ### 11-20 14:35 `e60acf1` 🏷 `m2-accepted` HANDOFF：美术开工前还要改什么（评估，未开工）——场景文件是二进制、外观和逻辑耦合、断电 vs 烘焙、从没打过包
 - ▸ 11-20 14:29 用户：深度思考在开始做游戏美术之前还有什么要改的
@@ -532,7 +525,7 @@
 - `run:DevSwitch.Get` → `git:merge` → `git:lfs` → `git:tag` → `git:fetch` → `git:commit`
 
 ### 11-20 14:56 `757a680` 美术管线 1：场景文件变回文本；NavMesh 数据另存成资产；美术 / 音频走 Git LFS
-- `unity:script recompile` → `run:BakeNav.Run` → `run:VerifyScene.Run` → `run:CheckLayout.Run` → `sh:AgentScripts/sh/selftest.sh` → `unity:editor playmode start` → `unity:editor playmode stop` → `git:lfs` ×2 → `git:commit`
+- `unity:script recompile` → `run:BakeNav.Run` → `run:VerifyScene.Run` → `run:CheckLayout.Run` → `sh:AgentScripts/sh/selftest.sh` → `run:DevSwitch.Get` → `run:DevSwitch.Set` ×2 → `unity:editor playmode start` → `py:AgentScripts/sh/readlog.py` → `unity:editor playmode stop` → `git:lfs` ×2 → `git:commit`
 
 ### 11-20 15:54 `4481442` 美术管线 2：冒烟包——游戏第一次在编辑器外跑通；打包后的程序能用命令行跑自检和 bot
 - `exe:FPS_gan.exe -selftest` ×4 → `run:SmokeBuild.Start` ×2 → `unity:script recompile` ×2 → `run:SmokeBuild.Scenes` → `run:DevSwitch.Get` ×2 → `unity:editor set_auto_tick` → `run:SmokeBuildCancel.Run` → `unity:build get_settings` → `unity:build run` ×7 → `os:结束卡住的进程` → `exe:FPS_gan.exe -autoplay` → `unity:editor save_all` → `git:commit`
@@ -541,12 +534,12 @@
 - ▸ 11-20 16:13 用户：请把当前会话的所有关键内容整理成一份交接文档，直接写入项目根目录 HANDOFF.md： 1. 项目目标、技术栈、关键约束 2. 已完成的工作（文件路径 + 改动摘要） 3. 所有关键技术决策及理由 4. 进行中的任务、当前进度、下一步计划…
 - ▸ 11-20 16:14 用户：唯一任务：写 HANDOFF.md 交接文档。
 - ▸ 11-20 16:18 用户：读取本项目的 CLAUDE.md 和源码目录结构，以及 ~/.claude/projects/ 下本项目最近的 .jsonl 会话记录文件， 提取最后 20 条消息里的：已完成工作、关键技术决策、进行中任务、下一步计划， 整理写入项目根目录…
-- `unity:script recompile` → `run:DevSwitch.Only` → `sh:AgentScripts/sh/selftest.sh` → `unity:editor playmode start` → `unity:editor playmode stop` → `unity:(cli) processes` → `git:merge` → `git:commit`（另有 4 次一次性补丁脚本）
+- `unity:script recompile` → `run:DevSwitch.Only` → `sh:AgentScripts/sh/selftest.sh` → `run:DevSwitch.Get` → `run:DevSwitch.Set` ×2 → `unity:editor playmode start` → `py:AgentScripts/sh/readlog.py` → `unity:editor playmode stop` → `unity:(cli) processes` → `git:merge` → `git:commit`（另有 4 次一次性补丁脚本）
 
 ### 11-20 17:58 `6bf5b82` 美术管线 3（存档，未收尾）：外观接口接通——角色 / 障碍物改成"不缩放的根 + 碰撞体 + Visual"，玩法脚本不再按名字找方块
 - ▸ 11-20 17:33 用户：继续尝试
 - ▸ 11-20 17:55 用户：保存，暂停
-- `run:DevSwitch.Get` ×3 → `run:DevSwitch.Only` ×3 → `unity:script recompile` ×2 → `run:BakeNav.Run` → `run:VerifyScene.Run` → `run:CheckLayout.Run` → `sh:AgentScripts/sh/selftest.sh` ×2 → `unity:editor playmode start` ×2 → `unity:editor playmode stop` ×2 → `git:commit`
+- `run:DevSwitch.Get` ×5 → `run:DevSwitch.Only` ×3 → `unity:script recompile` ×2 → `run:BakeNav.Run` → `run:VerifyScene.Run` → `run:CheckLayout.Run` → `sh:AgentScripts/sh/selftest.sh` ×2 → `run:DevSwitch.Set` ×4 → `unity:editor playmode start` ×2 → `py:AgentScripts/sh/readlog.py` ×2 → `unity:editor playmode stop` ×2 → `git:commit`
 
 ### 11-23 10:18 `bfa9668` HANDOFF：美术资产调研的要点（现成资产包候选、核显的约束、待用户拍板的事）——头脑风暴前的存档
 - ▸ 11-23 09:44 用户：继续做美术部分，深度调研unity已有游戏美术资产，优先找一套完整的游戏美术包，替代游戏中的建模，要求美观度逼近3A大作，设计专门的游戏美术supervisor监督美术设计达到类3A级别，先和我头脑风暴游戏美术设计，要求最高标准，绝不粗制滥…
@@ -562,32 +555,32 @@
 - `git:commit` → `run:DevSwitch.Get`
 
 ### 11-23 11:27 `f0c6e63` 美术管线 3：外观接口收尾——CheckArt、ART.md、打包后的自检 101 行通过；SPEC v0.9.5、CLAUDE.md
-- `run:DevSwitch.Only` ×2 → `sh:AgentScripts/sh/selftest.sh` ×3 → `unity:editor playmode start` ×3 → `unity:editor playmode stop` ×3 → `run:CheckArt.Run` → `unity:build run` → `exe:FPS_gan.exe -selftest` → `git:commit`
+- `run:DevSwitch.Only` ×2 → `sh:AgentScripts/sh/selftest.sh` ×3 → `run:DevSwitch.Get` ×3 → `run:DevSwitch.Set` ×6 → `unity:editor playmode start` ×3 → `py:AgentScripts/sh/readlog.py` ×3 → `unity:editor playmode stop` ×3 → `run:CheckArt.Run` → `unity:build run` → `exe:FPS_gan.exe -selftest` → `git:commit`
 
 ### 11-23 11:49 `12fe197` 美术第 1 步（一）：画面规范 ART_BIBLE.md、美术审查员子代理、Poly Haven 下载脚本、Assets/Art 的导入规则
 - `py:AgentScripts/art/fetch_polyhaven.py` ×6 → `run:Probe.Run` → `git:commit` ×2 → `unity:script recompile` → `unity:capture game_view`
 
 ### 11-23 11:59 `cf63318` 美术第 1 步（二）：固定机位截图 ArtShots、入库脚本 ArtIntake、下载脚本改下 jpg 贴图；HANDOFF §0c 记进度和做法
-- `run:ArtShots.Run` → `os:结束卡住的进程` → `git:commit`
+- `run:ArtShots.Run` → `os:结束卡住的进程` → `py:AgentScripts/art/fetch_polyhaven.py` ×3 → `git:commit`
 
 ### 11-23 12:28 `ab59bfe` 美术素材入库：Poly Haven（CC0）18 套材质、25 个模型、2 张夜空；HDRP 材质和许可台账（走 Git LFS）
 - `unity:script recompile` ×2 → `run:ArtIntake.Run` → `git:lfs` ×2 → `git:commit`
 
 ### 11-23 13:19 `8ef960f` 美术第 2 步（一）：灯光重做——月光 8 → 0.6 lux、去掉补光、HDRI 夜空、灯有了灯具；美术表支持地面 / 灯具 / 装饰 / 沿长边排墙板
-- `blender:sky_stats.py` ×4 → `run:DevSwitch.Get` → `unity:script recompile` → `run:（Look 的某个入口，变量）` → `run:（Scaffold 的某个入口，变量）` ×2 → `run:（BakeNav 的某个入口，变量）` ×4 → `run:（VerifyScene 的某个入口，变量）` → `run:（CheckLayout 的某个入口，变量）` ×5 → `run:Probe.Run` ×3 → `run:ArtShots.Run` → `run:ArtIntake.Describe` → `sh:AgentScripts/sh/selftest.sh` → `unity:editor playmode start` → `unity:editor playmode stop` → `blender:gen_props.py` ×2 → `git:commit`
+- `blender:sky_stats.py` ×4 → `run:DevSwitch.Get` ×2 → `unity:script recompile` → `run:Look.Apply` → `run:LevelData.ApplyToAsset` ×2 → `run:BakeNav.Run` ×4 → `run:VerifyScene.Run` → `run:CheckLayout.Run` ×5 → `run:Probe.Run` ×3 → `run:ArtShots.Run` → `run:ArtIntake.Describe` → `sh:AgentScripts/sh/selftest.sh` → `run:DevSwitch.Set` ×2 → `unity:editor playmode start` → `py:AgentScripts/sh/readlog.py` → `unity:editor playmode stop` → `blender:gen_props.py` ×2 → `git:commit`
 
 ### 11-23 14:00 `7ef5215` 美术第 2 步（二）：A 区样板角——地面、墙、掩体、集装箱、箱子、油桶、补给箱、中继器、灯具、装饰换上美术
-- `run:ArtIntake.Describe` ×12 → `run:ArtIntake.Run` ×2 → `unity:script recompile` ×4 → `run:（ArtKit 的某个入口，变量）` ×5 → `run:ArtShots.Run` ×6 → `run:（Look 的某个入口，变量）` → `run:（Scaffold 的某个入口，变量）` → `run:（BakeNav 的某个入口，变量）` ×6 → `run:（VerifyScene 的某个入口，变量）` ×3 → `run:（CheckLayout 的某个入口，变量）` ×6 → `py:AgentScripts/art/sheet.py` ×7 → `run:Probe.Run` ×4 → `blender:gen_props.py` ×3 → `py:AgentScripts/art/bake_textures.py` ×3 → `run:ArtKit.Build` → `run:（CheckArt 的某个入口，变量）` ×4 → `run:（ArtIntake 的某个入口，变量）` ×2 → `sh:AgentScripts/sh/selftest.sh` → `unity:editor playmode start` → `unity:editor playmode stop` → `unity:editor save_all` → `git:commit` → `unity:build run`
+- `run:ArtIntake.Describe` ×12 → `run:ArtIntake.Run` ×4 → `unity:script recompile` ×4 → `run:ArtKit.Build` ×6 → `run:Look.Apply` → `run:LevelData.ApplyToAsset` → `run:BakeNav.Run` ×6 → `run:VerifyScene.Run` ×3 → `run:CheckLayout.Run` ×6 → `run:ArtShots.Run` ×6 → `py:AgentScripts/art/sheet.py` ×7 → `run:Probe.Run` ×4 → `blender:gen_props.py` ×3 → `py:AgentScripts/art/bake_textures.py` ×3 → `run:CheckArt.Run` ×4 → `sh:AgentScripts/sh/selftest.sh` → `run:DevSwitch.Get` → `run:DevSwitch.Set` ×2 → `unity:editor playmode start` → `py:AgentScripts/sh/readlog.py` → `unity:editor playmode stop` → `unity:editor save_all` → `git:commit` → `unity:build run`
 
 ### 11-23 14:09 `29788d9` HANDOFF：样板角的帧率（780M 1080p 最低 114）；用户新指示——角色模型、全图建筑、更多敌人（§3 第 27 条）
 - ▸ 11-23 14:02 用户：怪物，队友人物，主角自身手部的建模全部改为3A级别，场景增多符合主题的系列建筑让整个游戏地图更丰富，怪物更多建筑更密集
 - `exe:FPS_gan.exe -autoplay` → `git:commit`
 
 ### 11-23 14:26 `f448d85` 美术：全图换装 + 第 1 轮审查的修改（审查结论：不过，8 条必须改的已处理 7 条）
-- `blender:gen_props.py` ×3 → `unity:script recompile` ×2 → `run:（ArtIntake 的某个入口，变量）` ×3 → `run:（ArtKit 的某个入口，变量）` ×2 → `py:AgentScripts/art/bake_textures.py` ×2 → `run:（Look 的某个入口，变量）` → `run:（Scaffold 的某个入口，变量）` → `run:（CheckArt 的某个入口，变量）` → `run:（BakeNav 的某个入口，变量）` → `run:（VerifyScene 的某个入口，变量）` → `run:（CheckLayout 的某个入口，变量）` → `run:ArtShots.Run` → `py:AgentScripts/art/sheet.py` ×2 → `unity:editor save_all` → `git:commit`
+- `blender:gen_props.py` ×3 → `py:AgentScripts/art/fetch_polyhaven.py` → `unity:script recompile` ×2 → `run:ArtIntake.Run` ×3 → `run:ArtKit.Build` ×2 → `py:AgentScripts/art/bake_textures.py` ×2 → `run:Look.Apply` → `run:LevelData.ApplyToAsset` → `run:CheckArt.Run` → `run:BakeNav.Run` → `run:VerifyScene.Run` → `run:CheckLayout.Run` → `run:ArtShots.Run` → `py:AgentScripts/art/sheet.py` ×2 → `unity:editor save_all` → `git:commit`
 
 ### 11-23 14:45 `5a6ab35` 美术 + 布局：外圈加密 26 组建筑（+120 个障碍物）、敌人 25 → 33、第一人称步枪和无人机的模型；套上美术时灰盒在生成时就藏起来
-- `py:AgentScripts/art/infill_layout.py` → `run:Tune.Get` ×2 → `unity:script recompile` ×2 → `run:Tune.Set` → `run:Tune.SetCapBase` → `run:（CheckLayout 的某个入口，变量）` ×3 → `run:（CheckArt 的某个入口，变量）` ×2 → `unity:editor save_all` ×2 → `sh:AgentScripts/sh/selftest.sh` → `unity:editor playmode start` → `unity:editor playmode stop` → `blender:gen_props.py` ×2 → `run:（ArtIntake 的某个入口，变量）` → `run:（ArtKit 的某个入口，变量）` → `run:（BakeNav 的某个入口，变量）` ×2 → `run:ArtShots.Run` ×2 → `py:AgentScripts/art/sheet.py` → `git:commit` → `unity:build run`
+- `py:AgentScripts/art/infill_layout.py` → `run:Tune.Get` ×2 → `unity:script recompile` ×2 → `run:Tune.Set` → `run:Tune.SetCapBase` → `run:ArtKit.Build` ×2 → `run:LevelData.ApplyToAsset` → `run:BakeNav.Run` ×3 → `run:VerifyScene.Run` → `run:CheckLayout.Run` ×3 → `run:CheckArt.Run` ×2 → `unity:editor save_all` ×2 → `sh:AgentScripts/sh/selftest.sh` → `run:DevSwitch.Get` → `run:DevSwitch.Set` ×2 → `unity:editor playmode start` → `py:AgentScripts/sh/readlog.py` → `unity:editor playmode stop` → `blender:gen_props.py` ×2 → `run:ArtIntake.Run` → `run:ArtShots.Run` ×2 → `py:AgentScripts/art/sheet.py` → `git:commit` → `unity:build run`
 
 ### 11-23 16:44 `761dbd9` art: 狗/枪兵换成参考图生物模型，主角换脉冲卡宾枪
 - ▸ 11-23 14:56 用户：[Image #2] 用这两张图片分别设计狗和枪兵怪物，修改主角武器建模，换为更好看的武器类型
@@ -606,17 +599,22 @@
 
 ### 11-25 14:00 `4774553` v0.9.6：第三遍布局（货车、加油棚、岗楼、筒仓、水泥管）、路中线和冷却塔；文档跟上实际状态；审查第 2 轮
 - ▸ 11-25 11:09 用户：：HANDOFF.md SPEC.md、CLAUDE.md更新到实际结果位置，检查下一步还需要做什么优化，同时扩增地图建筑，丰富游戏场景
-- `run:DevSwitch.Get` ×6 → `blender:gen_props.py` ×2 → `blender:preview_fbx.py` ×6 → `py:AgentScripts/art/infill_layout.py` ×4 → `run:LevelData.ApplyToAsset` ×2 → `run:ArtKit.Build` ×5 → `run:BakeNav.Run` ×4 → `run:VerifyScene.Run` ×4 → `run:CheckLayout.Run` ×4 → `run:CheckArt.Run` ×5 → `run:ArtShots.Run` ×5 → `py:AgentScripts/art/sheet.py` ×2 → `run:CharShots.Run` ×2 → `run:CharShots.Ads` ×2 → `unity:capture game_view` ×3 → `run:Probe5.Run` → `run:Probe6.Run` → `unity:editor save_all` ×3 → `unity:build run` ×3 → `os:结束卡住的进程` ×5 → `exe:FPS_gan.exe -selftest` ×5 → `sh:AgentScripts/sh/botbuild.sh` ×4 → `exe:FPS_gan.exe -autoplay` ×4 → `py:AgentScripts/runcheck.py` ×2 → `sh:AgentScripts/sh/verify_all.sh` → `unity:script recompile` → `run:Probe7.Run` → `sh:AgentScripts/sh/verify_one.sh` ×2 → `git:commit`（另有 15 次一次性补丁脚本）
+- `run:DevSwitch.Get` ×6 → `blender:gen_props.py` ×2 → `blender:preview_fbx.py` ×6 → `py:AgentScripts/art/infill_layout.py` ×4 → `run:LevelData.ApplyToAsset` ×2 → `run:ArtKit.Build` ×5 → `run:BakeNav.Run` ×4 → `run:VerifyScene.Run` ×4 → `run:CheckLayout.Run` ×4 → `run:CheckArt.Run` ×5 → `run:ArtShots.Run` ×5 → `py:AgentScripts/art/sheet.py` ×2 → `run:CharShots.Run` ×2 → `run:CharShots.Ads` ×2 → `unity:capture game_view` ×3 → `run:Probe5.Run` → `run:Probe6.Run` → `unity:editor save_all` ×3 → `unity:build run` ×3 → `os:结束卡住的进程` ×5 → `exe:FPS_gan.exe -selftest` ×5 → `sh:AgentScripts/sh/botbuild.sh` ×9 → `exe:FPS_gan.exe -autoplay` ×9 → `py:AgentScripts/runcheck.py` ×2 → `sh:AgentScripts/sh/verify_all.sh` → `unity:script recompile` → `run:Probe7.Run` → `sh:AgentScripts/sh/verify_one.sh` ×2 → `git:commit`（另有 15 次一次性补丁脚本）
 
 ### 11-25 16:28 `d0ceb07` v0.9.7：第四遍建筑和建筑挂件、巡逻的敌人 45、boss 加强、枪模惯性、鼠标灵敏度可调
 - ▸ 11-25 14:13 用户：1画风先就这样2增加环境建筑，加一些类似的asset美化建筑，增加怪物数量，提高boss难度，手感还可以可以再优化一些
 - ▸ 11-25 15:19 用户：灵敏度给出可修改的范围，供玩家选择
-- `run:DevSwitch.Get` ×7 → `run:CheckArtCoverage.Run` ×3 → `run:Probe8.Run` → `blender:gen_props.py` ×2 → `blender:preview_fbx.py` ×5 → `py:AgentScripts/art/infill_layout.py` ×2 → `run:Tune.SetCapBase` → `run:Tune.Set` ×14 → `unity:script recompile` ×5 → `run:LevelData.ApplyToAsset` → `run:ArtKit.Build` → `run:BakeNav.Run` → `run:VerifyScene.Run` ×2 → `run:CheckLayout.Run` ×2 → `run:CheckArt.Run` → `run:ArtShots.Run` → `py:AgentScripts/art/sheet.py` ×2 → `run:CharShots.Ads` → `run:CharShots.Run` → `unity:editor save_all` ×4 → `unity:build run` ×4 → `sh:AgentScripts/sh/verify_all.sh` ×2 → `os:结束卡住的进程` ×5 → `exe:FPS_gan.exe -selftest` ×5 → `py:AgentScripts/runcheck.py` ×2 → `unity:capture game_view` ×2 → `run:DrawStats.Run` → `sh:AgentScripts/sh/selftest_only.sh` ×2 → `git:commit`（另有 11 次一次性补丁脚本）
+- `run:DevSwitch.Get` ×7 → `run:CheckArtCoverage.Run` ×3 → `run:Probe8.Run` → `blender:gen_props.py` ×2 → `blender:preview_fbx.py` ×5 → `py:AgentScripts/art/infill_layout.py` ×2 → `run:Tune.Set` ×14 → `run:Tune.SetCapBase` → `unity:script recompile` ×5 → `run:LevelData.ApplyToAsset` → `run:ArtKit.Build` → `run:BakeNav.Run` → `run:VerifyScene.Run` ×2 → `run:CheckLayout.Run` ×2 → `run:CheckArt.Run` → `run:ArtShots.Run` → `py:AgentScripts/art/sheet.py` ×2 → `run:CharShots.Ads` → `run:CharShots.Run` → `unity:editor save_all` ×4 → `unity:build run` ×4 → `sh:AgentScripts/sh/verify_all.sh` ×2 → `os:结束卡住的进程` ×5 → `exe:FPS_gan.exe -selftest` ×5 → `sh:AgentScripts/sh/botbuild.sh` ×6 → `exe:FPS_gan.exe -autoplay` ×6 → `py:AgentScripts/runcheck.py` ×2 → `unity:capture game_view` ×2 → `run:DrawStats.Run` → `sh:AgentScripts/sh/selftest_only.sh` ×2 → `git:commit`（另有 11 次一次性补丁脚本）
 
-### — `未提交` 最后一个提交之后（包括生成这份文件的这次会话）
+### 11-25 18:10 `7c452a5` SOP（一）：调用轨迹 SOP_TRACE.md、生成它的 trace_calls.py、辅助脚本从 /tmp 搬进 AgentScripts/sh/
 - ▸ 11-25 17:04 用户：把制作游戏的调用轨迹和所有调用文件都整理出来，复现成一套SOP
 - ▸ 11-25 17:40 用户：先读 HANDOFF.md 和 CLAUDE.md。 当前工作区有未提交的 AgentScripts/sh/、trace_calls.py、SOP_TRACE.md， 先 git status 并检查脚本语法；确认完整后提交。 然后继续 M…
-- `git:commit` → `git:tag` → `py:AgentScripts/trace_calls.py` ×4 → `git:lfs` → `os:结束卡住的进程` → `py:AgentScripts/sh/errs.py` ×2 → `py:AgentScripts/sh/readlog.py` ×2 → `py:AgentScripts/sh/rstatus.py`（另有 4 次一次性补丁脚本）
+- `git:commit` ×2 → `py:AgentScripts/trace_calls.py` ×5 → `git:lfs` → `os:结束卡住的进程` → `py:AgentScripts/sh/errs.py` ×2 → `py:AgentScripts/sh/readlog.py` ×2 → `py:AgentScripts/sh/rstatus.py`（另有 4 次一次性补丁脚本）
+
+### — `未提交` 最后一个提交之后（包括生成这份文件的这次会话）
+- ▸ 11-26 10:07 用户：直接做且只进行两个任务：1检查handoff和spec，claude等文件是否更新，2然后把制作游戏的调用轨迹和所有调用文件和游戏本体都整理出来整合成zip给我
+- ▸ 11-26 10:10 用户：直接做且只进行两个任务：1检查handoff和spec，claude等文件是否更新，2然后把制作游戏的调用轨迹和所有调用文件和游戏本体都 整理出来整合成zip给我
+- `py:AgentScripts/trace_calls.py` ×3 → `unity:(cli) editors` → `run:DevSwitch.Get` → `git:lfs` ×2 → `py:AgentScripts/pack_zip.py`（另有 6 次一次性补丁脚本）
 
 ## 5. `AgentScripts/` 清单（直接从文件里读的）
 
@@ -661,6 +659,7 @@
 | `AgentScripts/sh/selftest_only.sh` | `用法：selftest_only.sh` | 在打包后的程序里跑整套自检（720p 窗口），打印行数 / DONE / 异常数和灵敏度探针那一行；卡在退出上的进程按进程号结束 |
 | `AgentScripts/sh/verify_all.sh` | `用法：verify_all.sh <标签>` | 包内整套自检 + bot 3 局（日志存成 Autoplay/build_<标签>_1..3.log），顺序跑；每一步之后确认自己起的进程退了（卡在退出上的按进程号结束） |
 | `AgentScripts/sh/verify_one.sh` | `用法：verify_one.sh <标签>` | 包内整套自检 + bot 1 局，另外打印"最后一颗子弹"的自检行和 bot 日志行（verify_all.sh 的单局版） |
+| `AgentScripts/pack_zip.py` | `python AgentScripts/pack_zip.py [输出目录]        # 在项目根目录跑；默认输出到工程旁边的 FPS_gan_dist/` | 把"调用轨迹 + 所有调用文件 + 游戏本体"打成一个 zip（交付 / 存档用）。只读工程，不碰编辑器。 |
 | `AgentScripts/runcheck.py` | `python AgentScripts/runcheck.py Autoplay/run_xxx.log [更多日志...]` | bot 日志体检（M2d 调参用）： |
-| `AgentScripts/trace_calls.py` | `python AgentScripts/trace_calls.py                 # 读 ~/.claude/projects/C--Users-Lenovo-FPS-gan/*.jsonl，写项目根目录的 SOP_TR` | 把做这个游戏时的"调用轨迹"从 Claude Code 的会话记录和 git 历史里挖出来，生成 SOP_TRACE.md（SOP.md 的依据）。 |
+| `AgentScripts/trace_calls.py` | `python AgentScripts/trace_calls.py                 # 读 ~/.claude/projects/C--Users-Lenovo-FPS-gan/*.jsonl，写项目根目录的 SOP_TR` | 把做这个游戏时的"调用轨迹"从 Claude Code 的会话记录和 git 历史里挖出来，生成 SOP_TRACE.md。 |
 

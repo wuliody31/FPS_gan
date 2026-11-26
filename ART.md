@@ -116,11 +116,14 @@ Tools/ （工程外：C:/Users/Lenovo/FPS_gan_tools/） ← 便携版 Blender、
 
 | 步骤 | 命令 | 说明 |
 |---|---|---|
-| 下载 | `python AgentScripts/art/fetch_polyhaven.py <id> …` | 只下 CC0 的 Poly Haven；自动记台账 |
-| 入库 | `ArtIntake.Run` | 配贴图导入设置、打 mask map、建材质、加 LOD、生成包装 prefab |
-| 登记 | `ArtIntake.Assign` | 往 `ArtSet` 里加 / 改一行（不动别的行） |
-| 检查 | `CheckArt.Run` | 信号灯齐不齐、带没带碰撞体、外形出没出盒子、着色器、LOD |
+| 下载 | `python AgentScripts/art/fetch_polyhaven.py <id> …` | 只下 CC0 的 Poly Haven；自动记台账；mask map 在这一步从 arm 贴图打好 |
+| 生成 | Blender 跑 `AgentScripts/art/gen_props.py`（命令在 `CLAUDE.md`） | Poly Haven 里没有的全部模型：墙板、集装箱、建筑、载具、角色、第一人称的枪和手；改了布局之后重跑它的 `dressing` 任务（建筑的挂件） |
+| 入库 | `ArtIntake.Run` | 下载来的贴图 → HDRP 材质，模型的材质槽重映射过去（贴图的导入设置在 `Assets/Scripts/Editor/ArtImportRules.cs`）；`ArtIntake.Describe` 看一个模型的尺寸、面数、LOD |
+| 拼装和登记 | `ArtKit.Build` | 把素材拼成 `Assets/Art/Prefabs/` 下的包装 prefab，并**整张重写** `ArtSet.asset`——不要在 Inspector 里手改 `ArtSet`，改 `AgentScripts/ArtKit.cs` |
 | 重建 | `BakeNav.Run` → `VerifyScene.Run` → `CheckLayout.Run` | 和改布局一样 |
-| 玩法没变 | 自检 `bodies` 一行 + 整套 101 行 | 换外观前后逐行对 |
+| 检查 | `CheckArt.Run`、`CheckArtCoverage.Run` | 前者：信号灯齐不齐、带没带碰撞体、外形出没出盒子、着色器、LOD；后者：布局里有没有障碍物还是灰盒（`greybox` 要是 0） |
+| 玩法没变 | 自检 `bodies` 一行 + 整套 102 行 | 换外观前后逐行对 |
 | 包里没问题 | 冒烟包跑自检 | 改了材质 / 着色器 / 资产引用之后必做 |
-| 画面 | `ArtShots.Run`（固定机位）→ 美术审查员 | 见 `ART_BIBLE.md` §7 |
+| 画面 | `ArtShots.Run`（固定机位，环境）、`CharShots.Run`（角色近景和第一人称）、`CharShots.Ads`（开镜）→ 美术审查员 | 见 `ART_BIBLE.md` §7 |
+
+> 这张表 2026-11-26 照实际的流水线改过：原来写的"登记 = `ArtIntake.Assign`"这个入口现在没有（`ArtIntake` 只有 `Run` 和 `Describe`），登记是 `ArtKit.Build` 做的。完整的顺序和坑在 `CLAUDE.md`"美术是怎么接进来的"。

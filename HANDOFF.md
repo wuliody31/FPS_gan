@@ -3,20 +3,21 @@
 > **用户输入"继续"时：先读完本文件，然后从 §3"下一步"里第一条没打勾的做起，不要重新讨论已定的设计，不要向用户复述本文件。**
 > 每到一个检查点（编译通过 / 场景重建 / 自检全绿 / bot 跑完 / 提交）就更新 §0 和 §3 并提交。
 > 配套文件：`CLAUDE.md`（铁律、场景生成流程、反馈闭环、工具链用法）、`SPEC.md`（设计，当前 v0.9.7；v0.6 起各版都待确认；灯光重做记在 v0.9.6 的变更记录里）、`立项卡.md`。
-> **接手先看 §0 和 §0c**（美术换装做到哪了、量过的数、审查第 2 轮的结论），然后是 §3 第 29 条（下一步的候选清单，头三条等用户拍板）。§0a / §0b 是 2026-11-20、11-19 两次断掉的会话的交接，留档；§3 第 25–27 条是美术管线到 v0.9.6 的总账。
+> **接手先看 §0 和 §0c**（美术换装做到哪了、量过的数、审查第 2 轮的结论），然后是 §3 第 29 条（下一步的候选清单，头三条等用户拍板）和第 31 条（2026-11-26 的调用轨迹 / 文档核对 / 交付包，哪些做了、哪些他没再要）。§0a / §0b 是 2026-11-20、11-19 两次断掉的会话的交接，留档；§3 第 25–27 条是美术管线到 v0.9.6 的总账。
 
-## 0. 现状（最后更新：2026-11-25 晚——v0.9.7：照用户"画风先就这样 / 增加环境建筑、美化建筑 / 增加怪物数量 / 提高 boss 难度 / 手感再优化"做完并提交了；途中他又加了一句"灵敏度给出可修改的范围，供玩家选择"，也做了。**没有进行到一半的活；等用户试玩。** 接下来的候选在 §3 第 29 条（画风那一条他定了；性能的账越欠越多）。）
+## 0. 现状（最后更新：2026-11-26 上午——**v0.9.7 之后游戏本身没有再动。** 11-25 傍晚他要"把制作游戏的调用轨迹和所有调用文件都整理出来，复现成一套SOP"，做到一半（轨迹 + 辅助脚本入库，`7c452a5`）连接断了；11-26 他把范围收成两件事——"1检查handoff和spec，claude等文件是否更新，2然后把制作游戏的调用轨迹和所有调用文件和游戏本体都整理出来整合成zip给我"——**这两件做完了**（§3 第 31 条），SOP 文档本身和重放验证他没再要。**没有进行到一半的活；等用户试玩 v0.9.7。** 接下来的候选还是 §3 第 29 条（画风那一条他定了；性能的账越欠越多）。）
 
 | 项 | 值 |
 |---|---|
 | 当前分支 | `m3-art-pipeline`（从标签 `m2-accepted` 切出，没有合并；没有远端仓库） |
-| HEAD | 本次提交（v0.9.7：第四遍布局、建筑挂件、敌人 45、boss 加强、枪模惯性、灵敏度可调）。前面：`4774553` 第三遍布局 + 文档 + 审查第 2 轮、`cd6ea50` 精英机甲 + 主角的手、`11d477f` 枪兵持枪 / 士兵队友 / 第二遍建筑 / 修开镜、`761dbd9` 狗和枪兵照参考图 + 脉冲卡宾枪、`5a6ab35` 第一遍建筑 + 敌人 25 → 35（标题写的"33"是数错了）+ 预算提一档、`f448d85` 全图换装、`7ef5215` A 区样板角、`8ef960f` 灯光重做、`f0c6e63` 外观接口收尾（= v0.9.5） |
+| HEAD | 本次提交（2026-11-26：文档核对、`trace_calls.py` 的展开、打包脚本 `pack_zip.py`；**游戏本身没动**）。前面：`7c452a5` 调用轨迹 `SOP_TRACE.md` + 辅助脚本搬进 `AgentScripts/sh/`、`d0ceb07` v0.9.7（第四遍布局、建筑挂件、敌人 45、boss 加强、枪模惯性、灵敏度可调）、`4774553` 第三遍布局 + 文档 + 审查第 2 轮、`cd6ea50` 精英机甲 + 主角的手、`11d477f` 枪兵持枪 / 士兵队友 / 第二遍建筑 / 修开镜、`761dbd9` 狗和枪兵照参考图 + 脉冲卡宾枪、`5a6ab35` 第一遍建筑 + 敌人 25 → 35（标题写的"33"是数错了）+ 预算提一档、`f448d85` 全图换装、`7ef5215` A 区样板角、`8ef960f` 灯光重做、`f0c6e63` 外观接口收尾（= v0.9.5） |
 | 工作区 | 干净，除了 `ProjectSettings/UnityConnectSettings.asset`（`m_Enabled` 0 → 1）：**不是我改的，没提交**，多半是编辑器自己动的——问用户要不要 |
 | 场景 | `Assets/Scenes/Bootstrap.unity` 2026-11-25 晚重建：障碍物 632（没有灰盒）、巡逻的敌人 45（狗 22 / 枪兵 13 / 无人机 9 / 精英 1）、`ArtSet.asset` 114 行（全是 `ArtKit.Build` 写的） |
 | 能不能编译 / Play | 能：编译 0 错；`VerifyScene` missingScripts=0；`CheckArt` 0 error；`CheckArtCoverage` greybox=0；`CheckLayout` 154 个功能点全在 NavMesh 上、走得到；打包后的整套自检：102 行跑完（多的一行是灵敏度的探针）、0 异常；bot 见 §0c"验证" |
 | 稳定版本 | `main` = 标签 `m2-accepted` = v0.9.4（`e60acf1`）。v0.9.5 – v0.9.7 用户都还没有确认过：他 2026-11-25 试玩过 v0.9.6（第三遍建筑之前的版本），说"手感还可以"，然后要了 v0.9.7 这一批 |
 | 正在做 | 没有进行到一半的活。**等用户试玩 v0.9.7**：boss 和敌人数量是照他的话加的，数值是我定的（SPEC 变更记录 v0.9.7 有对照表）；枪模的惯性没有人试过 |
-| Unity 编辑器 | 开着，不在 Play Mode；`selfTest=False autoPlay=False mute=False order=nearest only=all`（2026-11-25 收工时读的） |
+| Unity 编辑器 | 开着；2026-11-26 上午读的是 `selfTest=False autoPlay=False mute=False order=nearest only=all playing=True`——**用户自己在 Play Mode 里**，所以这一轮没有碰编辑器、没有改 `Assets/` 下的任何文件 |
+| 交付包 | `C:/Users/Lenovo/FPS_gan_dist/FPS_gan_v0.9.7_<提交号>.zip`（约 1.1 GB；`python AgentScripts/pack_zip.py` 生成，里面的 `README.md` 写了内容和用法）。不进版本库；出了新版本重跑脚本就是新的一包 |
 | 画质档 | Performant |
 
 用户 2026-11-16 的两条指示：① 试玩反馈（狗伤害偏高、开镜和后坐力不明显、弹反来不及）→ 已改，用户答复"可以接受，保留改动"；② "继续做下一步" → 即 M2a，范围按 SPEC §13，没有另外约定。
@@ -102,7 +103,7 @@
 - 一个 fbx 里放几个物体时把它们摊开摆（`obj.location`），`ArtKit.Piece(child)` 拿一件的时候会把它归到原点；`Piece(null)` 拿整个模型。
 - 生物的手指这类细东西，体素要比它的半径小一半以上（手用的 4.5 mm），不然重构之后糊成一团；颜色交界处要 `cut_along` 切开，不然是锯齿。
 - `CharShots` 每种角色只拍场景里的第一只：队友拍到的是突击位，支援位没有场景内截图。
-- 包内跑 bot 的进程有一次卡在退出上（见 CLAUDE.md）；`/tmp/verify_all.sh` / `verify_one.sh` 里带了"按命令行认出是自己起的再结束"的收尾。
+- 包内跑 bot 的进程有一次卡在退出上（见 CLAUDE.md）；`AgentScripts/sh/verify_all.sh` / `verify_one.sh`（当时在 `/tmp` 下）里带了"按命令行认出是自己起的再结束"的收尾。
 - 用户贴的参考图在会话断掉之后要从 `~/.claude/image-cache/<会话 id>/` 找回（jsonl 里在 `attachment` 记录里，不在 `user` 消息里）。
 
 ## 0a. 2026-11-20 16:06 断掉的那次会话的交接（美术管线第 3 步，做到一半）
@@ -591,6 +592,20 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
   - [x] 30f. 手感：枪模惯性（`Weapon.ViewInertia`，`feel.view*`）、瞄具框做薄、枪托压低、开镜时枪退到 0.56 m。
   - [x] 30g. 新的检查脚本：`CheckArtCoverage.Run`（布局里哪些障碍物没有美术）、`DrawStats.Run`（绘制统计）。
   - 验证：自检 102 行跑完（多的一行是灵敏度的探针）、0 异常；bot 先试的那一档（狂暴线 0.6）3 局全负（186 s / 240 s / 212 s，都是倒地无人救，精英血量没下过 58%）；拨回 0.5 之后 3 局 2 胜 1 负（331 s 胜 A、257 s 胜 S；155 s 那局打掉了精英、12 s 之后倒地无人救）。精英从启动到被打掉用了 33 – 125 s。
+- [x] 31. **调用轨迹 / 文档核对 / 交付包**（2026-11-25 傍晚 – 11-26，游戏本身没动）。他的两句原话：11-25 17:04 "把制作游戏的调用轨迹和所有调用文件都整理出来，复现成一套SOP"；11-26 "直接做且只进行两个任务：1检查handoff和spec，claude等文件是否更新，2然后把制作游戏的调用轨迹和所有调用文件和游戏本体都整理出来整合成zip给我"。**后一句把范围收窄了：做的是下面打勾的；没打勾的他没有再要，别自己接着做。**
+  - [x] 31a. 调用轨迹：`AgentScripts/trace_calls.py` → `SOP_TRACE.md`（从会话记录和 git 历史生成：每种关键调用的次数、碰过的文件、按提交分段的轨迹、脚本清单）。11-26 补了两处展开：shell 函数的参数（原来有 70 次 `script run` 的入口认不出来，现在 0）、辅助脚本互相调用。它的局限写在 `SOP_TRACE.md` §1。
+  - [x] 31b. 辅助脚本从 `/tmp` 搬进 `AgentScripts/sh/`（`7c452a5`），不再写死 `/tmp` 和项目路径；`.gitattributes` 里 `*.sh` 固定 LF。`errs.py` 的正则原件就是坏的（反斜杠在当初的 heredoc 里丢了），修了。**shell 脚本只过了 `bash -n`，没有从新位置真跑过**——两天里用户都在用编辑器。三个 python 小工具用造出来的输入跑过。
+  - [x] 31c. 文档核对（11-26，拿资产和代码对的）。**改掉的过时处**：
+    - `CLAUDE.md`：目录结构补了 `AgentScripts/sh/`、`SOP_TRACE.md`、`Editor/ArtImportRules.cs`；"反馈闭环"补了辅助脚本、`trace_calls.py`、`pack_zip.py` 和几份从没列过的脚本（`LookProbe` / `SmokeBuild` / `VerifyScaffold` / `VerifyTools` / `art/sheet.py` / `art/sky_stats.py`）；三处说错的——bot 的"最后一颗子弹"写的是 1/4（v0.9.3 起是 1/6）、"枪兵的激光"（v0.10 就去掉了，判定是 `IsAimingAt`）、Director 的模板写的三个（是四个，含枪兵）。
+    - `SPEC.md`：§7.3"最后一颗子弹"里三处还写着 1/4 线 / 0.25；§6.8 的散兵预算和硬上限补了现在的数（[8, 12, 15, 18] / 30）；§13 的 M3 一行补了进度。
+    - `ART.md` §6：流水线那张表照实际的改了（原表没有 `gen_props.py` / `ArtKit.Build` / `CheckArtCoverage` / `CharShots`，写着一个不存在的入口 `ArtIntake.Assign`，自检还是 101 行）。
+    - 本文件：§0、§0c、§5 里"辅助脚本在 `/tmp` 下"的说法。
+    - **对得上、没动的**：Unity 和各个包的版本；`CombatConfig.asset` 里 v0.9.7 的数（精英 2400 血和各项冷却、`capBase`、`maxAwareThreat`、灵敏度范围）以及 `CombatConfig.cs` 里同步过的初始值；布局（障碍物 632，巡逻 45 = 狗 22 / 枪兵 13 / 无人机 9 / 精英 1，`ArtSet` 114 行）；`ART.md` 的尺寸表（对的是自检 `bodies` 那一行）；自检 102 行；`RuntimeServices` / `ObstacleKind` / 命令行参数 / `DevSwitch` 和 `Tune` 的入口；文档里点到的文件都在（`Assets/Audio/` 是给以后留的规则，目录还没有）。
+    - **没有逐条核对的**：SPEC 正文各节的全部数字（它开头就声明"以资产为准"；正文是一层层叠上去的，§4 / §6 / §7 里还留着当时的"硬上限 14 / 16 点""一次召唤 2 只狗"）；CLAUDE.md 里 bot 行为的每一句（只抽查了交战距离 20 / 32 m、瞄准误差、反应时间）；`ART_PLAN.md`（11-23 批准时的方案，留档）。
+  - [x] 31d. 交付包：`python AgentScripts/pack_zip.py` → `C:/Users/Lenovo/FPS_gan_dist/FPS_gan_v0.9.7_<提交号>.zip`（约 1.1 GB、两千多个文件，打完自己校验 CRC）。里面四块：`1_call_trace/`（`SOP_TRACE.md`、git 提交历史、生成脚本）、`2_called_files/`（`AgentScripts/`、文档、子代理定义、还留着的一次性脚本）、`3_game/`（`FPS_gan_Windows/` 能直接玩的程序 + `FPS_gan_UnityProject/` 整个工程的已提交文件）、`4_evidence/`（bot 和自检的日志），顶层一份 `README.md`。**程序没有重打**：`Assembly-CSharp.dll` 是 11-25 16:14 编的，晚于最后改的代码（`GameHud.cs` 16:11），之后 `Assets/` 没有提交过改动。没放进去的：`.git`、`Library/`、会话记录、截图和审查用的图。
+  - [ ] 31e.（他没再要）单独的一份 SOP 文档。
+  - [ ] 31f.（他没再要）重放验证：Blender 全量重新生成后和已提交的 fbx 比、`infill_layout.py` 重跑后和 `Scaffold.cs` 比、编辑器里重跑 `ArtKit.Build` → `BakeNav.Run` 看工作区变不变。没做过，所以"照着能一模一样重做出来"这句话现在不能说。
+  - [ ] 31g. 核对时看到、没处理的（要动 `Assets/`，当时用户在 Play Mode 里）：`CombatConfig.cs` 里 `elite.maxHP` 的 Tooltip 还写着"斩杀线 300 血、要打掉 1500"——2400 血时是 400 / 2000。只是注释，不影响数值。
 - [x] 24.（评估已被采纳：第 25 条照它的顺序在做） **美术开工前还要改什么**（用户 2026-11-20 下午的提问，原话："深度思考在开始做游戏美术之前还有什么要改的"）。**这是评估，一件都没开工，等他挑**。查代码得到的事实和结论（只读地查的，没改任何东西）：
   - A 组：不先做，美术会返工或者丢。
     - A1 **场景文件是二进制的**。`Bootstrap.unity` 的 21 个历史版本全是二进制（工程设置是 Force Text；多半是 `NavMeshSurface.BuildNavMesh()` 造出来的 NavMeshData 嵌在场景里，把整个文件逼成了二进制——没有做实验确认）。后果：不能 diff、不能合并；`.gitattributes` 把 `*.unity` 标成 `text eol=lf`，git 会对它做换行转换——21 个版本我逐个核对过文件头里记的大小和实际大小，都一致、没坏，但那是因为内容里碰巧没有 `0D 0A` 这两个字节。用户手摆的美术会存进这个文件。修法：BakeNav 把 NavMeshData 另存成资产，场景变回文本；模型 / 贴图 / 音频上 Git LFS（现在 `.gitattributes` 里没有 LFS，工程里 0 个 prefab / 材质 / 模型资产）。
@@ -653,7 +668,7 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
 - 性能预算写的是"实时灯同屏 ≤ 8"；场景里现在有 14 盏点光 + 2 盏方向光 + 3 支手电 + 船灯，同屏有几盏没有核对过。
 - 枪兵去掉特效是照用户原话做的，有三个副作用要他试玩时确认：警觉度上升时面罩不再变色（潜行时看不出它起没起疑）；被 EMP 瘫痪（= 可以处决）从闪烁的亮青变成不动的暗青；瞄准的预警只剩 HUD 的一行字和一声提示音。
 - 文字过时、行为没变：自检 `gunner C` 的期望文字里还写着 "walking sideways from the laser"；CLAUDE.md 讲 bot 的那段还写"枪兵的激光指着自己时横着走"（判定用的是 `IsAimingAt`）。
-- CLAUDE.md 还没跟上：目录结构里没有 `Core/HdLight.cs`、`Data/LookProfile.asset`、`AgentScripts/Look.cs` / `LookProbe.cs`；"代码里建灯只走 `HdLight.Add`"、"`LevelConfig.lights` 的强度是坎德拉"、"`Look.Apply` 会覆盖手调"这三条规矩没写进去；`BakeNav` 的说明里没有 LookProfile。SPEC 没有 v0.10 的条目。
+- CLAUDE.md 还没跟上：目录结构里没有 `Core/HdLight.cs`、`Data/LookProfile.asset`、`AgentScripts/Look.cs` / `LookProbe.cs`；"代码里建灯只走 `HdLight.Add`"、"`LevelConfig.lights` 的强度是坎德拉"、"`Look.Apply` 会覆盖手调"这三条规矩没写进去；`BakeNav` 的说明里没有 LookProfile。SPEC 没有 v0.10 的条目。（2026-11-26 核对：CLAUDE.md 的目录结构里现在有 `HdLight`、`LookProfile.asset`、`Look.cs`；`LookProbe.cs`、"点光的强度是坎德拉"、"`Look.Apply` 会覆盖手调"这次补进去了。SPEC 仍然没有单独的 v0.10 条目，灯光重做记在 v0.9.6 的变更记录里。）
 - `Screenshots/` 里的 `selftest_*.png` 现在是 2026-11-19 下午最后一次整套自检截的：散热口、弹反闪白、标记方块、手电都是新值；Bloom 还是旧值（`Look.Apply` 没跑）。
 
 2026-11-19 下午 v0.9.1 留下的：
@@ -672,9 +687,9 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
 - 开关：`unity command "script run" --file AgentScripts/DevSwitch.cs --entry DevSwitch.Set --args '[自检, bot]'`。两个不能同时开；**每跑完一组立刻都关**。bot 切 B、C 的顺序：`DevSwitch.Order --args '["BC"]'` / `'["CB"]'`，用完改回 `'[""]'`。
 - 重建场景：`... --file AgentScripts/BakeNav.cs --entry BakeNav.Run`。改布局先跑 `... --file AgentScripts/Scaffold.cs --entry LevelData.ApplyToAsset`。
 - 调数值：`... --file AgentScripts/Tune.cs --entry Tune.Set --args '["dog.chaseSpeed", 9.5]'`，改完同步 `CombatConfig.cs` 里的初始值。
-- 自检约 5 分钟（`selftest.sh 300 "."`），Console 搜 `[SELFTEST]`，另存几张带 HUD 的截图到 `Screenshots/selftest_*.png`；bot 一局现在 3–4 分钟（`botsum.sh 320`，放后台跑），日志在 `Autoplay/run_*.log`。
+- 自检现在 102 行、约 6 分半（`bash AgentScripts/sh/selftest.sh 380 "."`），Console 搜 `[SELFTEST]`，另存几张带 HUD 的截图到 `Screenshots/selftest_*.png`；bot 一局 3–5 分钟（`bash AgentScripts/sh/botsum.sh 320`，放后台跑），日志在 `Autoplay/run_*.log`。
 - **Play Mode 运行期间不要改 `Assets/` 下的文件**（会触发重编译，把 Play Mode 踢掉）；文档和 `AgentScripts/` 可以改。
-- `/tmp` 下的辅助脚本（会丢，丢了重写）：`readlog.py`、`rstatus.py`、`selftest.sh <秒> <grep>`、`botrun.sh`（全量日志，**别直接输出**；自己开关 bot 开关，发现已在 Play Mode 会拒绝）、`botline.sh`（摘要）、`botsum.sh`（最省，优先用）。
+- 辅助脚本在 `AgentScripts/sh/`（2026-11-25 从 `/tmp` 搬进了版本库，不会再丢；上面 §3 的旧条目里写的 `/tmp/xxx.sh` 指的就是它们）：`readlog.py`、`rstatus.py`、`selftest.sh <秒> <grep>`、`botrun.sh`（全量日志，**别直接输出**；自己开关 bot 开关，发现已在 Play Mode 会拒绝）、`botline.sh`（摘要）、`botsum.sh`（最省，优先用）。
 - **bot / 自检开关用完立刻关，不要留到"收工前"**：2026-11-16 15:17 bot 跑完后开关还开着，用户手动进 Play Mode 时是 bot 在开车、键鼠没反应。每跑完一组就 `DevSwitch.Set '[false, false]'`，单独一条命令，不要和别的步骤串在一起（串在一起的那条被拒绝，开关就没关成）。
 - **进 Play Mode / 停 Play Mode 之前先 `DevSwitch.Get` 看 `playing`**：为 True 而且不是自己刚启动的，说明用户在编辑器里（可能暂停着在看东西）。先做不碰编辑器的活（文档、提交）；改 `Assets/` 下的文件也会触发重编译把它踢掉，所以同样要等。回头再看一次：它已经退出就照常继续；还在而用户已经明确说了继续，才停掉它，并在报告里写明"停掉了一次不是我启动的 Play Mode"。`botrun.sh` / `selftest.sh` 开头有同样的检查，发现已在 Play Mode 会拒绝执行。
 - 命令拆小：一条 Bash 只做一件事；改文档用 Edit 工具，不要用 python heredoc 一次改多处再顺手提交。
@@ -691,6 +706,6 @@ SPEC §13 的 M2a：3 relay 自由顺序 + flag 联动 + 无人机 + 精英（�
 - **bot 跑到一半没了日志，先看 `Editor.log`**：2026-11-19 14:49 第 4 局跑到 55 s 就没有新日志了，`botsum.sh` 干等了 480 s。`Editor.log` 里是 `Loaded scene 'Temp/__Backupscenes/0.backup'`——Play Mode 被正常退出了，不是我的脚本停的（多半是用户在编辑器里按了停止）。这种时候那一局不算，也不要马上再开一局去抢编辑器。
 - Git Bash 的 `/tmp` 在 python 代码里不通（`open('/tmp/x')` 会去找 `C:\tmp`）：临时文件的路径用命令行参数传进去（`python - /tmp/x <<'EOF'`，`sys.argv[1]`），或者干脆用 Edit 工具。
 - **美术流水线的命令**（2026-11-25）：全在 CLAUDE.md"美术是怎么接进来的"里。Blender 在工程外：`C:/Users/Lenovo/FPS_gan_tools/blender-4.2.23-windows-x64/blender.exe`。临时的补丁脚本和预览图在 `Temp/art/`（会丢）。
-- **包里跑自检和 bot 的辅助脚本**（`/tmp` 下，会丢，丢了照这个重写）：`botbuild.sh <标签>` = 包里跑一局 bot（1080p 窗口）、把日志拷成 `Autoplay/build_<标签>.log`、打印结果和帧率的最低 / p10 / 中位数；`verify_all.sh <标签>` = 整套自检 + bot 3 局顺着跑（约 25 分钟，后台跑，`timeout` 给 45 分钟——**后台命令的超时可以超过 10 分钟**，下面那条"一条 Bash 只跑一局"是前台的限制）；`verify_one.sh <标签>` = 自检 + 1 局。每一步之后等进程退出，卡住的按"命令行带 `-quitwhendone`"认出来再结束。
+- **包里跑自检和 bot 的辅助脚本**（也在 `AgentScripts/sh/` 下）：`botbuild.sh <标签>` = 包里跑一局 bot（1080p 窗口）、把日志拷成 `Autoplay/build_<标签>.log`、打印结果和帧率的最低 / p10 / 中位数；`verify_all.sh <标签>` = 整套自检 + bot 3 局顺着跑（约 25 分钟，后台跑，`timeout` 给 45 分钟——**后台命令的超时可以超过 10 分钟**，下面那条"一条 Bash 只跑一局"是前台的限制）；`verify_one.sh <标签>` = 自检 + 1 局。每一步之后等进程退出，卡住的按"命令行带 `-quitwhendone`"认出来再结束。
 - **美术审查**：`art-supervisor` 子代理，提示里只给证据包目录和里面有什么，别替画面说话。它一轮约 8 分钟、要看 40 多张图。
 - **2026-11-20 16:06 会话又断了一次**（多半还是上下文耗尽：那份会话记录有 17 MB，一个下午连着做了 v0.9.3、v0.9.4、美术管线第 1、2 步，又开了第 3 步）。前两步是提交过的，丢的只有第 3 步的半截，但工作区被留在了编译不过的状态，用户没法进 Play Mode。补两条纪律：① 做完一个提交、要开下一大步之前先看上下文还剩多少，不够就停在提交点上更新本文件，不要开新的一步；② 跨文件的改动先写被引用的定义（这次缺的是 `SquadMate.CenterHeight`），再改用到它的地方，这样断在哪一步都还能编译。
