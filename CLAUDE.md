@@ -74,6 +74,8 @@ AgentScripts/art/                  ← 美术流水线里不走 Unity 的那几�
 AgentScripts/sh/                   ← 跑自检 / bot 的辅助 shell 脚本和读输出的小工具（2026-11-25 从 `/tmp` 搬进版本库），见"反馈闭环"里的"辅助脚本"
 SOP_TRACE.md                       ← 调用轨迹（做这个游戏时跑过哪些命令、碰过哪些文件）：`AgentScripts/trace_calls.py` 生成的，不要手改
 ArtReview/<日期>_<名字>/           ← 美术审查的证据包（固定机位截图 + metrics），不进版本库
+README.md、docs/readme/            ← GitHub 仓库主页（https://github.com/wuliody31/FPS_gan ）和它的配图。`main` 和进行中的分支上各有一份、内容一样：
+                                     改它要两边都改，做法和远端仓库的注意事项见 `HANDOFF.md` §0 的"远端仓库""仓库主页"两行
 ```
 
 ## 场景是怎么生成的（改关卡前必读）
